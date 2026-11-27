@@ -4,10 +4,11 @@ import { localizeValidationErrors } from '../utils/validationLabels'
 import PageHeader from './ui/PageHeader.vue'
 import AppIcon from './ui/AppIcon.vue'
 import AuthShell from './auth/AuthShell.vue'
+import GoogleSignInButton from './auth/GoogleSignInButton.vue'
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { authError } from '../api/auth.api'
+import { authError, googleAuthError } from '../api/auth.api'
 const props = defineProps({ registration: Boolean })
 const auth = useAuthStore()
 const router = useRouter()
@@ -24,6 +25,30 @@ const message = ref('')
 const showPassword = ref(false)
 const shell = ref(null),
   card = ref(null)
+async function goToDestination() {
+  const target = route.query.redirect
+  const defaultDestination = auth.isAdmin ? 'admin-dashboard' : 'home'
+  await router.replace(
+    typeof target === 'string' && /^\/(?!\/)/.test(target) && !target.includes('\\')
+      ? target
+      : { name: defaultDestination },
+  )
+}
+/** "Continue with Google": the server links or creates the account, so this also covers sign-up. */
+async function continueWithGoogle(credential) {
+  if (auth.loading) return
+  errors.value = {}
+  message.value = ''
+  try {
+    await auth.loginWithGoogle({ credential, remember: form.remember })
+    form.password = ''
+    form.password_confirmation = ''
+    await goToDestination()
+  } catch (error) {
+    message.value = googleAuthError(error)
+    shell.value?.shake(card.value)
+  }
+}
 async function submit() {
   if (auth.loading) return
   errors.value = {}
@@ -45,13 +70,7 @@ async function submit() {
     }
     form.password = ''
     form.password_confirmation = ''
-    const target = route.query.redirect
-    const defaultDestination = auth.isAdmin ? 'admin-dashboard' : 'home'
-    await router.replace(
-      typeof target === 'string' && /^\/(?!\/)/.test(target) && !target.includes('\\')
-        ? target
-        : { name: defaultDestination },
-    )
+    await goToDestination()
   } catch (error) {
     // The right password, but the address is not confirmed yet: that page offers a new link.
     if (error.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
@@ -202,6 +221,11 @@ async function submit() {
         }}
       </button>
       <p class="auth-divider" aria-hidden="true"><span>hoặc</span></p>
+      <GoogleSignInButton
+        :registration="registration"
+        :disabled="auth.loading"
+        @credential="continueWithGoogle"
+      />
       <div class="auth-switch">
         <span class="auth-switch-question">{{
           registration ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'

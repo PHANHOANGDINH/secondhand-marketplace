@@ -52,7 +52,7 @@ onMounted(async () => {
         .from('.auth-perk', { x: -16, autoAlpha: 0, stagger: 0.1, duration: 0.45 }, '<0.2')
         .from('.auth-form .auth-field', { y: 14, autoAlpha: 0, stagger: 0.07, duration: 0.4 }, '<')
         .from(
-          '.auth-divider, .auth-switch',
+          '.auth-divider, .auth-google, .auth-switch',
           { y: 10, autoAlpha: 0, stagger: 0.08, duration: 0.4 },
           '>-0.1',
         )

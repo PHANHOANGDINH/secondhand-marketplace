@@ -56,6 +56,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
   const login = (data) => authenticate(authApi.login, data)
+  const loginWithGoogle = (data) => authenticate(authApi.googleLogin, data)
   async function register(data) {
     loading.value = true
     try {
@@ -89,6 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
     initialize,
     fetchUser,
     login,
+    loginWithGoogle,
     register,
     logout,
   }

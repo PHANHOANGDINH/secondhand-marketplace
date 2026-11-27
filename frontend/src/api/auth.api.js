@@ -4,6 +4,11 @@ export async function login(credentials) {
   await getCsrfCookie()
   return (await api.post('/api/v1/auth/login', credentials)).data.data
 }
+/** "Continue with Google": the ID token from Google Identity Services; links or creates the account. */
+export async function googleLogin(details) {
+  await getCsrfCookie()
+  return (await api.post('/api/v1/auth/google', details)).data.data
+}
 export async function register(details) {
   await getCsrfCookie()
   return (await api.post('/api/v1/auth/register', details)).data.data
@@ -29,6 +34,16 @@ export async function logout() {
 }
 export async function me() {
   return (await api.get('/api/v1/auth/me')).data.data
+}
+/** Messages for "Continue with Google"; anything else reads like a normal sign-in failure. */
+export function googleAuthError(error) {
+  const code = error.response?.data?.code
+  if (code === 'GOOGLE_ACCOUNT_CONFLICT')
+    return 'Email này đã gắn với một tài khoản Google khác hoặc tài khoản đã bị xóa.'
+  if (code === 'GOOGLE_NOT_CONFIGURED') return 'Đăng nhập bằng Google hiện chưa được bật.'
+  if (error.response?.status === 422)
+    return 'Không xác minh được tài khoản Google. Vui lòng thử lại.'
+  return authError(error)
 }
 export function authError(error) {
   const status = error.response?.status

@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\AuctionStatus;
+use App\Models\Auction;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\Shop;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+
+/**
+ * What the advisor can recommend now: public listings that can be bought at their price, and auctions that
+ * are upcoming or running. `embedText` holds only what rarely changes (it is what gets embedded);
+ * `contextText` and `source` are built fresh from the database when answering, with current prices.
+ */
+class AdvisorCatalog
+{
+    private const CONDITIONS = ['LIKE_NEW' => 'như mới', 'GOOD' => 'tốt', 'FAIR' => 'khá', 'POOR' => 'cũ, còn dùng được'];
+
+    public function __construct(private ProductQuery $products, private AuctionService $auctionQuery) {}
+
+    /** Listings buyable at their price (a listing held by an auction is offered through the auction). */
+    public function listings(): Builder
+    {
+        return $this->products->publicVisible()->whereDoesntHave('auctionClaim');
+    }
+
+    public function auctions(): Builder
+    {
+        return $this->auctionQuery->publicQuery()->whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->where('ends_at', '>', now());
+    }
+
+    /**
+     * Everything to index, keyed "PRODUCT:id" / "AUCTION:id".
+     *
+     * @return array<string, array{type: string, id: int, title: string, text: string}>
+     */
+    public function documents(): array
+    {
+        $products = $this->listings()->get(['id', 'shop_id', 'category_id', 'name', 'description', 'condition']);
+        $auctions = $this->auctions()->get();
+        $auctionProducts = Product::whereIn('id', $auctions->pluck('product_id'))->get(['id', 'shop_id', 'category_id', 'name', 'description', 'condition'])->keyBy('id');
+        $this->preload($products->concat($auctionProducts->values()));
+        $out = [];
+        foreach ($products as $product) {
+            $out['PRODUCT:'.$product->id] = ['type' => 'PRODUCT', 'id' => $product->id, 'title' => $product->name, 'text' => "Tin đang bán: {$product->name}\n".$this->stable($product)];
+        }
+        foreach ($auctions as $auction) {
+            $product = $auctionProducts->get($auction->product_id);
+            if ($product) {
+                $out['AUCTION:'.$auction->id] = ['type' => 'AUCTION', 'id' => $auction->id, 'title' => $product->name, 'text' => "Phiên đấu giá: {$product->name}\n".$this->stable($product)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Fresh context and source for the given documents; ones that stopped qualifying are left out.
+     *
+     * @param  list<array{type: string, id: int}>  $refs
+     * @return array<string, array{text: string, source: array}>
+     */
+    public function fresh(array $refs): array
+    {
+        $productIds = array_column(array_filter($refs, fn ($r) => $r['type'] === 'PRODUCT'), 'id');
+        $auctionIds = array_column(array_filter($refs, fn ($r) => $r['type'] === 'AUCTION'), 'id');
+        $products = $productIds ? $this->listings()->whereIn('products.id', $productIds)->get()->keyBy('id') : collect();
+        $auctions = $auctionIds ? $this->auctions()->whereIn('auctions.id', $auctionIds)->get()->keyBy('id') : collect();
+        $auctionProducts = Product::whereIn('id', $auctions->pluck('product_id'))->get()->keyBy('id');
+        $this->preload($products->values()->concat($auctionProducts->values()));
+        $out = [];
+        foreach ($refs as $ref) {
+            $key = $ref['type'].':'.$ref['id'];
+            if ($ref['type'] === 'PRODUCT' && ($product = $products->get($ref['id']))) {
+                $price = $this->money($product->price);
+                $was = $product->compare_at_price && bccomp((string) $product->compare_at_price, (string) $product->price, 2) > 0 ? ' (giá gốc '.$this->money($product->compare_at_price).')' : '';
+                $out[$key] = [
+                    'text' => "Tin đang bán (mua được ngay): {$product->name}\nGiá: {$price}{$was}\nCòn: {$product->stock_quantity}\n".$this->stable($product),
+                    'source' => ['kind' => 'LISTING', 'product_name' => $product->name, 'price' => (string) $product->price, 'route' => '/products/'.$product->slug],
+                ];
+            }
+            if ($ref['type'] === 'AUCTION' && ($auction = $auctions->get($ref['id'])) && ($product = $auctionProducts->get($auction->product_id))) {
+                $running = $auction->starts_at->isPast();
+                $current = $auction->bids_count > 0 ? $auction->current_price : $auction->start_price;
+                $timing = $running ? 'Đang diễn ra, kết thúc lúc '.$this->time($auction->ends_at) : 'Sắp diễn ra, bắt đầu lúc '.$this->time($auction->starts_at).', kết thúc lúc '.$this->time($auction->ends_at);
+                $out[$key] = [
+                    'text' => "Phiên đấu giá: {$product->name}\n{$timing}\nGiá khởi điểm: ".$this->money($auction->start_price)
+                        .($auction->bids_count > 0 ? "\nGiá cao nhất hiện tại: ".$this->money($auction->current_price)." ({$auction->bids_count} lượt trả giá)" : "\nChưa có lượt trả giá")
+                        ."\nBước giá: ".$this->money($auction->bid_increment)."\n".$this->stable($product),
+                    'source' => ['kind' => 'AUCTION', 'product_name' => $product->name, 'price' => (string) $current, 'route' => '/auctions/'.$auction->id,
+                        'starts_at' => $auction->starts_at->toISOString(), 'ends_at' => $auction->ends_at->toISOString(), 'running' => $running],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /** The soonest upcoming or running auctions, to introduce even when the question is about something else. */
+    public function promoted(int $limit, array $exceptIds = []): array
+    {
+        if ($limit < 1) {
+            return [];
+        }
+
+        return $this->auctions()->whereNotIn('auctions.id', $exceptIds)->orderBy('ends_at')->orderBy('auctions.id')->limit($limit)->pluck('auctions.id')
+            ->map(fn ($id): array => ['type' => 'AUCTION', 'id' => (int) $id])->all();
+    }
+
+    private array $categories = [];
+
+    private array $shops = [];
+
+    private function preload(Collection $products): void
+    {
+        $this->categories = Category::whereIn('id', $products->pluck('category_id'))->with('parent:id,name')->get(['id', 'name', 'parent_id'])->keyBy('id')->all() + $this->categories;
+        $this->shops = Shop::withTrashed()->whereIn('id', $products->pluck('shop_id'))->get(['id', 'name', 'province_code'])->keyBy('id')->all() + $this->shops;
+    }
+
+    /** Name, category, condition, shop and the start of the description: what rarely changes. */
+    private function stable(Product $product): string
+    {
+        $category = $this->categories[$product->category_id] ?? null;
+        $shop = $this->shops[$product->shop_id] ?? null;
+        $province = $shop ? config('provinces.list.'.$shop->province_code) : null;
+        // The first paragraph only: later ones are notes such as picture credits.
+        $about = Str::limit(trim(preg_split('/\R\s*\R/', (string) $product->description)[0] ?? ''), 300);
+        $lines = [
+            $category ? 'Danh mục: '.($category->parent ? $category->parent->name.' > ' : '').$category->name : null,
+            $product->condition ? 'Tình trạng: '.(self::CONDITIONS[$product->condition->value] ?? $product->condition->value) : null,
+            $shop ? 'Gian hàng: '.$shop->name.($province ? ' ('.$province.')' : '') : null,
+            $about !== '' ? 'Mô tả: '.$about : null,
+        ];
+
+        return implode("\n", array_filter($lines));
+    }
+
+    private function money($value): string
+    {
+        return number_format((float) $value, 0, ',', '.').' ₫';
+    }
+
+    private function time($value): string
+    {
+        return $value->setTimezone(SellerReportRange::TIMEZONE)->format('H:i d/m/Y');
+    }
+}

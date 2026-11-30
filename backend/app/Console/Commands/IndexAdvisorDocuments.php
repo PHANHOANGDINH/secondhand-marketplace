@@ -12,7 +12,7 @@ class IndexAdvisorDocuments extends Command
 {
     protected $signature = 'advisor:index {--limit=200 : Most items to embed in one run}';
 
-    protected $description = 'Embed sold items of completed orders for the advisor chatbot';
+    protected $description = 'Embed sold items, public listings and upcoming auctions for the advisor chatbot';
 
     public function handle(AdvisorIndexService $index, GeminiClient $gemini): int
     {

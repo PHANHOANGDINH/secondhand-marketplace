@@ -12,6 +12,9 @@ return [
     // Retrieval: how many sold items go into one answer, and the lowest cosine similarity kept.
     'top_k' => (int) env('ADVISOR_TOP_K', 8),
     'min_score' => (float) env('ADVISOR_MIN_SCORE', 0.3),
+    // Listings and auctions considered per answer, and how many upcoming/live auctions are introduced as well.
+    'catalog_top_k' => (int) env('ADVISOR_CATALOG_TOP_K', 6),
+    'promote_auctions' => (int) env('ADVISOR_PROMOTE_AUCTIONS', 2),
     // Questions per user (each one calls Gemini twice: one embedding, one answer).
     'per_hour' => (int) env('ADVISOR_PER_HOUR', 30),
     'per_minute' => (int) env('ADVISOR_PER_MINUTE', 5),

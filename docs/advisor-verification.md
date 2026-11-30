@@ -64,3 +64,46 @@ Google Gemini theo dạng RAG.
   `advisor:index` → "1 removed", còn 11 món; hỏi "Laptop cũ…" → "sàn chưa có đơn tương tự", không nguồn. Test có kiểm danh sách loại trừ.
 - Dữ liệu còn ít (12 món đã bán) nên nhiều câu hỏi sẽ nhận "sàn chưa có đơn tương tự". Có thể thêm đánh giá / tin đang bán sau.
 - Tìm cosine trong PHP trên toàn bộ vector: phù hợp vài nghìn món; nhiều hơn nên dùng chỉ mục vector.
+
+## Mở rộng 2026-12-01: tin đang bán và phiên đấu giá (marketing)
+Yêu cầu chủ dự án: thêm tin đang đăng bán, đồng thời giới thiệu cho người mua các sản phẩm sắp đấu giá.
+- **Dữ liệu mới** (bảng `advisor_catalog_documents`, migration chỉ thêm bảng): tin công khai mua được ngay (không tính tin
+  đang bị phiên đấu giá giữ) và phiên `SCHEDULED`/`LIVE` chưa kết thúc. Vector chỉ tạo từ phần ít đổi (tên, danh mục, tình
+  trạng, gian hàng, đoạn mô tả đầu; bỏ ghi chú ảnh); **giá, số lượng, giá đấu hiện tại đọc mới từ DB lúc trả lời**, tin đã
+  bán/ẩn và phiên đã kết thúc/hủy bị loại ngay lúc trả lời và khỏi chỉ mục ở lần chạy sau. `advisor:index` chạy mỗi 10 phút.
+- **Trả lời**: ngữ cảnh có 4 mục đánh số liên tục: ĐƠN ĐÃ BÁN (8), TIN ĐANG BÁN (6), PHIÊN ĐẤU GIÁ liên quan, và
+  PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM: các phiên sắp/đang diễn ra kết thúc sớm nhất, tổng cộng tối đa
+  `ADVISOR_PROMOTE_AUCTIONS` (mặc định 2) tính cả phiên liên quan. Quy tắc: gợi ý tin đang bán, so với giá đã bán, giới thiệu
+  phiên đấu giá hấp dẫn nhưng trung thực, kết thúc bằng 1–2 câu giới thiệu phiên; giờ hiển thị theo giờ Việt Nam.
+- **Nguồn**: mỗi nguồn có `kind` (`SOLD`/`LISTING`/`AUCTION`), `route` (`/products/…` hoặc `/auctions/…`), `promoted`;
+  nhận cả cách ghi gộp `[1, 2]`. Câu trả lời bỏ Markdown (`**`, `#`, `*` đầu dòng → `- `) vì khung chat hiện chữ thường.
+- **Khung chat**: nhãn "Đã bán" / "Đang bán" / "Đấu giá" / "Gợi ý đấu giá", dòng chi tiết (giá đã bán, giá hiện tại, giờ bắt
+  đầu/kết thúc), câu gợi ý mới ("Có phiên đấu giá nào sắp diễn ra không?").
+
+| Bước / lệnh | Kết quả |
+| --- | --- |
+| Migration | Rollback trên DB test đạt; DB dev: sao lưu `.runtime/advisor/dev-before-catalog.sql`, snapshot 47 bảng cũ không đổi, thêm `advisor_catalog_documents` |
+| `advisor:index` (Gemini thật) | 75 added: 73 tin đang bán, 2 phiên (Honda Super Cub đang diễn ra, Canon AE-1 Program sắp mở) |
+| Hỏi thật "Mình muốn mua máy ảnh film…" | 2 tin Canon AE-1 đang bán (3,5tr / 3,3tr), phiên Canon AE-1 Program giá khởi điểm 2,5tr + giờ mở, giới thiệu thêm phiên Super Cub (33tr) |
+| Hỏi thật "Nồi cơm điện cũ…" | tin Philips 420.000 ₫ đang bán, so với Panasonic 750k / Zojirushi 980k đã bán, giới thiệu 2 phiên đấu giá |
+| `AdvisorTest` | 7/7, 90 assertion (thêm: chỉ mục tin/phiên từ văn bản ổn định, đổi giá không tạo lại vector, tin bán/phiên hủy rời chỉ mục, giá mới lúc trả lời, tin vừa bán bị loại, phiên liên quan chiếm suất giới thiệu, nguồn gộp, bỏ Markdown) |
+| `pint --test` | đạt |
+| `vitest run` / oxlint / eslint / prettier (file mới) / build | 630/630 / đạt |
+| Toàn bộ backend | chưa chạy lại lần này (chỉ đổi file của chatbot); lần trước 625/627, 2 lỗi `ShopLogoTest` có từ trước |
+
+## Nhân vật Passi (2026-12-01)
+Chủ dự án chọn tên **Passi**, hình **robot nhỏ**. `AdvisorMascot.vue`: SVG vẽ mới theo màu `--bs-primary`, trạng thái `idle`
+(nhún, chớp mắt), `wave` (vẫy tay khi chào), `thinking` (đèn ăng-ten nhấp nháy, mắt nhìn lên khi đang trả lời); tắt chuyển
+động khi hệ điều hành bật giảm chuyển động. Có ở nút mở ("Hỏi Passi", nền sáng viền xanh để robot nổi bật), đầu khung chat,
+lời chào "Xin chào, mình là Passi…", cạnh mỗi câu trả lời và dòng "Passi đang tìm…". Lời dặn Gemini: "Bạn là Passi…".
+Lỗi 5xx giờ báo "Passi đang gặp sự cố…" thay vì "Không thể kết nối máy chủ" (lỗi trong ảnh của chủ dự án là lúc bảng
+`advisor_catalog_documents` chưa migrate, 02:10–02:12). Kiểm chứng: `AdvisorTest` 7/7; vitest 631/631 (`Advisor.spec.js` 4,
+thêm: chào, suy nghĩ, lỗi 500); oxlint, eslint, prettier (file mới), build đạt; ảnh xem trước `.runtime/advisor/passi.png`.
+- **Cập nhật theo góp ý**: nút mở bỏ khung và chữ, chỉ còn Passi 72px (tên ở `aria-label`/`title`, phóng to nhẹ khi rê chuột).
+  Passi vẽ lại dễ thương hơn: đầu tròn to, mắt có ánh sáng, má hồng, trái tim ở bụng, có chân; tay vẫy vẽ trên cùng để
+  không bị đầu che. Cứ 1–2 phút (ngẫu nhiên, chỉ khi khung chat đóng) Passi vẫy tay và hiện bong bóng "Mình tên là Passi,
+  mình có thể giúp gì cho bạn?" trong 10 giây; bấm bong bóng mở chat, bấm × thì không hiện lại trong lần truy cập
+  (`sessionStorage`). vitest 632/632 (thêm test bong bóng bằng đồng hồ giả lập); ảnh `.runtime/advisor/passi-bubble.png`.
+- **Góp ý tiếp**: Passi ở nút mở tự vẫy tay mỗi ~5 giây (trạng thái `hello`; Passi cạnh câu trả lời vẫn đứng yên). Lời chào
+  hiện lần đầu **5 giây** sau khi vào trang, rồi mỗi **30–60 giây**, thêm dòng hướng dẫn "Bấm vào mình để hỏi giá hoặc tìm món
+  nhé!" cho người mới. vitest 633/633 (test: vẫy, chào sau 5 giây, lặp lại, mở chat, ẩn cả lần truy cập).

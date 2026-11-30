@@ -1,14 +1,53 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
+import AdvisorMascot from './AdvisorMascot.vue'
 import { askAdvisor } from '../../api/advisor.api'
 import { domainError } from '../../api/domain.api'
 import { formatPrice } from '../../composables/productPresentation'
 
-// "Tư vấn giá": a chatbot that answers from items already sold on the marketplace (Gemini, RAG on the server).
-// The conversation lives only in this page; answers are plain text, never HTML.
-defineProps({ aboveTabbar: Boolean })
+// "Tư vấn giá" with Passi, the robot: a chatbot that answers from items sold on the marketplace, listings on sale now and upcoming or
+// running auctions (Gemini, RAG on the server). The conversation lives only in this page; answers are plain text.
+const props = defineProps({
+  aboveTabbar: Boolean,
+  // While the chat is closed Passi says hello: soon after the page opens (so newcomers find it), then every
+  // 30–60 seconds, each time for a few seconds.
+  nudgeFirst: { type: Number, default: 5_000 },
+  nudgeMin: { type: Number, default: 30_000 },
+  nudgeMax: { type: Number, default: 60_000 },
+  nudgeFor: { type: Number, default: 10_000 },
+})
+const NUDGE_OFF = 'passi-nudge-off'
 const open = ref(false)
+const bubble = ref(false)
+let nudgeTimer = null
+let hideTimer = null
+function scheduleNudge(first = false) {
+  clearTimeout(nudgeTimer)
+  if (sessionStorage.getItem(NUDGE_OFF)) return
+  const wait = first
+    ? props.nudgeFirst
+    : props.nudgeMin + Math.random() * Math.max(0, props.nudgeMax - props.nudgeMin)
+  nudgeTimer = setTimeout(() => {
+    if (!open.value) {
+      bubble.value = true
+      clearTimeout(hideTimer)
+      hideTimer = setTimeout(() => (bubble.value = false), props.nudgeFor)
+    }
+    scheduleNudge()
+  }, wait)
+}
+// × on the bubble: no more hellos during this visit.
+function dismissBubble() {
+  bubble.value = false
+  sessionStorage.setItem(NUDGE_OFF, '1')
+  clearTimeout(nudgeTimer)
+}
+onMounted(() => scheduleNudge(true))
+onUnmounted(() => {
+  clearTimeout(nudgeTimer)
+  clearTimeout(hideTimer)
+})
 const draft = ref('')
 const turns = ref([])
 const busy = ref(false)
@@ -16,17 +55,34 @@ const error = ref('')
 const list = ref(null)
 const input = ref(null)
 const suggestions = [
-  'Máy ảnh film cũ thường bán giá bao nhiêu?',
-  'iPhone cũ trên sàn bán khoảng bao nhiêu?',
-  'Đồ gia dụng nào đã bán được trên sàn?',
+  'Mình muốn mua máy ảnh film, có gì không?',
+  'Nồi cơm điện cũ bán khoảng bao nhiêu?',
+  'Có phiên đấu giá nào sắp diễn ra không?',
 ]
+const KINDS = { SOLD: 'Đã bán', LISTING: 'Đang bán', AUCTION: 'Đấu giá' }
+const when = (value) =>
+  new Date(value).toLocaleString('vi-VN', { timeStyle: 'short', dateStyle: 'short' })
+const kindLabel = (source) => (source.promoted ? 'Gợi ý đấu giá' : KINDS[source.kind] || '')
+// The line under the name: what was paid, what it costs now, or where the auction stands.
+function detail(source) {
+  const price = formatPrice(source.price)
+  if (source.kind === 'SOLD')
+    return `đã bán ${price}${source.sold_month ? ` · tháng ${source.sold_month}` : ''}`
+  if (source.kind === 'AUCTION')
+    return source.running
+      ? `đang đấu giá, giá hiện tại ${price}, kết thúc ${when(source.ends_at)}`
+      : `bắt đầu ${when(source.starts_at)}, giá khởi điểm ${price}`
+  return `giá ${price}`
+}
 
 async function scrollDown() {
   await nextTick()
   if (list.value) list.value.scrollTop = list.value.scrollHeight
 }
+const launcherMood = computed(() => (busy.value ? 'thinking' : bubble.value ? 'wave' : 'hello'))
 async function toggle() {
   open.value = !open.value
+  bubble.value = false
   if (open.value) {
     await nextTick()
     input.value?.focus()
@@ -38,6 +94,8 @@ function failure(err) {
     return err.response?.data?.message || 'Chatbot tư vấn tạm thời không trả lời được.'
   if (status === 429) return 'Bạn đã hỏi nhiều câu liên tiếp. Vui lòng chờ một lúc rồi hỏi tiếp.'
   if (status === 422) return 'Câu hỏi cần từ 2 đến 500 ký tự.'
+  // The server answered with an error: not a connection problem.
+  if (status >= 500) return 'Passi đang gặp sự cố, bạn thử lại sau ít phút nhé.'
   return domainError(err)
 }
 async function send(text = draft.value) {
@@ -82,15 +140,17 @@ function keydown(event) {
       id="advisor-panel"
       class="advisor-panel"
       role="dialog"
-      aria-label="Tư vấn giá đồ cũ"
+      aria-label="Passi, tư vấn giá đồ cũ"
       data-advisor-panel
       @keydown.esc="open = false"
     >
       <header class="advisor-head">
-        <div>
-          <strong>Tư vấn giá đồ cũ</strong>
+        <AdvisorMascot :size="40" :mood="busy ? 'thinking' : 'idle'" />
+        <div class="advisor-title">
+          <strong>Passi · Tư vấn giá đồ cũ</strong>
           <small class="d-block text-secondary"
-            >Dựa trên các đơn đã bán thành công trên sàn. Giá chỉ để tham khảo.</small
+            >Dựa trên đơn đã bán, tin đang bán và phiên đấu giá của sàn. Giá chỉ để tham
+            khảo.</small
           >
         </div>
         <button type="button" class="btn btn-sm btn-link" aria-label="Đóng" @click="open = false">
@@ -99,9 +159,13 @@ function keydown(event) {
       </header>
       <div ref="list" class="advisor-list" aria-live="polite">
         <div v-if="!turns.length" class="advisor-empty">
-          <p class="small text-secondary mb-2">
-            Hỏi mình về giá đồ cũ, ví dụ món bạn định mua hay định bán thường có giá bao nhiêu.
-          </p>
+          <div class="advisor-hello" data-advisor-hello>
+            <AdvisorMascot :size="64" mood="wave" />
+            <p class="advisor-turn is-bot mb-0">
+              Xin chào, mình là <strong>Passi</strong>, trợ lý tư vấn của Passdi! Mình biết giá các
+              món đã bán, tin đang bán và phiên đấu giá sắp diễn ra. Bạn muốn tìm gì nào?
+            </p>
+          </div>
           <button
             v-for="text in suggestions"
             :key="text"
@@ -113,28 +177,46 @@ function keydown(event) {
             {{ text }}
           </button>
         </div>
-        <article
+        <div
           v-for="(turn, index) in turns"
           :key="index"
-          class="advisor-turn"
+          class="advisor-row"
           :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
-          :data-advisor-turn="turn.role"
         >
-          <p class="advisor-text">{{ turn.text }}</p>
-          <ol v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
-            <li v-for="source in turn.sources" :key="source.number" :value="source.number">
-              <RouterLink v-if="source.product_route" :to="source.product_route">{{
-                source.product_name
-              }}</RouterLink>
-              <span v-else>{{ source.product_name }}</span>
-              · {{ formatPrice(source.price)
-              }}<template v-if="source.sold_month"> · bán {{ source.sold_month }}</template>
-            </li>
-          </ol>
-        </article>
-        <p v-if="busy" class="advisor-typing small text-secondary" data-advisor-busy>
-          Đang tìm trong các đơn đã bán…
-        </p>
+          <AdvisorMascot v-if="turn.role === 'model'" :size="28" />
+          <article
+            class="advisor-turn"
+            :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
+            :data-advisor-turn="turn.role"
+          >
+            <p class="advisor-text">{{ turn.text }}</p>
+            <ol v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
+              <li
+                v-for="source in turn.sources"
+                :key="source.number"
+                :value="source.number"
+                :data-source-kind="source.kind"
+              >
+                <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
+                  kindLabel(source)
+                }}</span>
+                <RouterLink v-if="source.route" :to="source.route">{{
+                  source.product_name
+                }}</RouterLink>
+                <span v-else>{{ source.product_name }}</span>
+                <small class="d-block text-secondary">{{ detail(source) }}</small>
+              </li>
+            </ol>
+          </article>
+        </div>
+        <div v-if="busy" class="advisor-row is-bot" data-advisor-busy>
+          <AdvisorMascot :size="28" mood="thinking" />
+          <p class="advisor-typing small text-secondary">
+            Passi đang tìm trong dữ liệu của sàn<span class="advisor-dots" aria-hidden="true"
+              ><span>.</span><span>.</span><span>.</span></span
+            >
+          </p>
+        </div>
       </div>
       <p v-if="error" class="alert alert-danger py-2 small m-2" role="alert" data-advisor-error>
         {{ error }}
@@ -163,16 +245,32 @@ function keydown(event) {
         </button>
       </form>
     </section>
+    <div v-if="bubble && !open" class="advisor-bubble" role="status" data-advisor-bubble>
+      <button type="button" class="advisor-bubble-text" @click="toggle">
+        Mình tên là <strong>Passi</strong>, mình có thể giúp gì cho bạn?
+        <small class="d-block text-secondary mt-1">Bấm vào mình để hỏi giá hoặc tìm món nhé!</small>
+      </button>
+      <button
+        type="button"
+        class="advisor-bubble-close"
+        aria-label="Ẩn lời chào của Passi"
+        data-advisor-bubble-close
+        @click="dismissBubble"
+      >
+        <AppIcon name="close" :size="14" />
+      </button>
+    </div>
     <button
       type="button"
-      class="btn btn-primary advisor-launcher"
+      class="advisor-launcher"
       :aria-expanded="open"
       aria-controls="advisor-panel"
+      :aria-label="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
+      :title="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
       data-advisor-toggle
       @click="toggle"
     >
-      <AppIcon :name="open ? 'close' : 'message'" :size="20" />
-      <span>Tư vấn giá</span>
+      <AdvisorMascot :size="72" :mood="launcherMood" />
     </button>
   </div>
 </template>
@@ -187,11 +285,67 @@ function keydown(event) {
   gap: 0.75rem;
 }
 .advisor-launcher {
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 22%));
+  transition: transform 0.15s ease;
+}
+.advisor-launcher:hover {
+  transform: scale(1.06);
+}
+.advisor-launcher:focus-visible {
+  outline: 3px solid var(--bs-primary);
+  outline-offset: 4px;
+  border-radius: 50%;
+}
+.advisor-bubble {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  max-width: min(16rem, calc(100vw - 2rem));
+  margin-right: 1.25rem;
+  padding: 0.55rem 0.5rem 0.55rem 0.8rem;
+  border-radius: 1rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  animation: advisor-pop 0.3s ease-out;
+}
+/* the tail points down at Passi */
+.advisor-bubble::after {
+  content: '';
+  position: absolute;
+  right: 1.4rem;
+  bottom: -0.45rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.advisor-bubble-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-size: 0.9rem;
+}
+.advisor-bubble-close {
   display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border-radius: 999px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  padding: 0.15rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--bs-secondary-color);
+}
+@keyframes advisor-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
 }
 .advisor-panel {
   display: flex;
@@ -206,11 +360,32 @@ function keydown(event) {
 }
 .advisor-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.75rem 0.75rem 0.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem 0.5rem;
   border-bottom: 1px solid var(--border);
+}
+.advisor-title {
+  flex: 1;
+  min-width: 0;
+}
+.advisor-hello {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.advisor-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: 92%;
+}
+.advisor-row.is-user {
+  justify-self: end;
+}
+.advisor-row.is-bot {
+  justify-self: start;
 }
 .advisor-list {
   flex: 1;
@@ -229,17 +404,15 @@ function keydown(event) {
   white-space: normal;
 }
 .advisor-turn {
-  max-width: 88%;
+  min-width: 0;
   padding: 0.5rem 0.7rem;
   border-radius: 0.75rem;
 }
 .advisor-turn.is-user {
-  justify-self: end;
   background: var(--bs-primary);
   color: #fff;
 }
 .advisor-turn.is-bot {
-  justify-self: start;
   background: var(--bs-tertiary-bg, #f2f4f3);
 }
 .advisor-text {
@@ -252,8 +425,47 @@ function keydown(event) {
   padding-left: 1.4rem;
   font-size: 0.8rem;
 }
+.advisor-sources li + li {
+  margin-top: 0.25rem;
+}
+.advisor-kind {
+  display: inline-block;
+  margin-right: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--bs-secondary-bg, #e9ecef);
+  font-size: 0.7rem;
+}
+.advisor-kind.is-promoted {
+  background: var(--bs-warning-bg-subtle, #fff4d6);
+  color: var(--bs-warning-text-emphasis, #6b4e00);
+}
 .advisor-typing {
   margin: 0;
+}
+.advisor-dots span {
+  animation: advisor-dot 1.2s infinite;
+}
+.advisor-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.advisor-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes advisor-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .advisor-dots span {
+    animation: none;
+  }
 }
 .advisor-form {
   display: flex;
@@ -268,8 +480,10 @@ function keydown(event) {
   .advisor.above-tabbar {
     bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
-  .advisor-launcher span {
-    display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .advisor-bubble {
+    animation: none;
   }
 }
 </style>

@@ -11,26 +11,47 @@ const router = () =>
 const reply = (over = {}) => ({
   data: {
     data: {
-      answer: 'Máy ảnh Canon AE-1 đã bán 3.500.000 ₫ [1].',
+      answer: 'Đã bán 3.500.000 ₫ [1]; đang bán [2]. Có phiên đấu giá [3] và [4].',
       documents: 12,
       sources: [
         {
           number: 1,
+          kind: 'SOLD',
           product_name: 'Máy ảnh Canon AE-1',
           price: '3500000.00',
           quantity: 1,
           sold_month: '11/2026',
-          product_route: '/products/canon-ae1',
-          score: 0.91,
+          route: null,
         },
         {
           number: 2,
+          kind: 'LISTING',
+          product_name: 'Máy ảnh Canon AE-1 Program',
+          price: '3900000.00',
+          route: '/products/canon-ae1-program',
+          promoted: false,
+        },
+        {
+          number: 3,
+          kind: 'AUCTION',
           product_name: 'Máy ảnh Nikon D90',
-          price: '4800000.00',
-          quantity: 1,
-          sold_month: '10/2026',
-          product_route: null,
-          score: 0.7,
+          price: '2500000.00',
+          route: '/auctions/7',
+          starts_at: '2026-12-02T03:00:00Z',
+          ends_at: '2026-12-08T03:00:00Z',
+          running: false,
+          promoted: false,
+        },
+        {
+          number: 4,
+          kind: 'AUCTION',
+          product_name: 'Honda Super Cub 1958',
+          price: '33000000.00',
+          route: '/auctions/9',
+          starts_at: '2026-11-30T08:00:00Z',
+          ends_at: '2026-12-09T08:00:00Z',
+          running: true,
+          promoted: true,
         },
       ],
       ...over,
@@ -52,7 +73,7 @@ beforeEach(() => {
 })
 afterEach(() => wrappers.splice(0).forEach((wrapper) => wrapper.unmount()))
 
-it('answers a suggested question with the sold items it used', async () => {
+it('answers with what sold, what is on sale and the auctions it introduces', async () => {
   api.request.mockResolvedValueOnce(reply())
   const w = await open()
   expect(w.get('[data-advisor-toggle]').attributes('aria-expanded')).toBe('true')
@@ -61,15 +82,23 @@ it('answers a suggested question with the sold items it used', async () => {
   expect(api.request.mock.calls[0][0]).toMatchObject({
     method: 'post',
     url: '/api/v1/advisor/chat',
-    data: { message: 'Máy ảnh film cũ thường bán giá bao nhiêu?', history: [] },
+    data: { message: 'Mình muốn mua máy ảnh film, có gì không?', history: [] },
   })
   expect(w.get('[data-advisor-turn="model"]').text()).toContain('3.500.000 ₫ [1]')
-  const sources = w.get('[data-advisor-sources]')
-  expect(sources.get('a').attributes('href')).toBe('/products/canon-ae1')
-  expect(sources.text()).toContain('Máy ảnh Canon AE-1 · 3.500.000 ₫ · bán 11/2026')
-  // A listing that is no longer public is named without a link.
-  expect(sources.findAll('a')).toHaveLength(1)
-  expect(sources.text()).toContain('Máy ảnh Nikon D90 · 4.800.000 ₫')
+  const [sold, listing, auction, promoted] = w.findAll('[data-advisor-sources] li')
+  // A sold item whose listing is gone is named without a link.
+  expect(sold.find('a').exists()).toBe(false)
+  expect(sold.text()).toContain('Đã bán')
+  expect(sold.text()).toContain('đã bán 3.500.000 ₫ · tháng 11/2026')
+  expect(listing.get('a').attributes('href')).toBe('/products/canon-ae1-program')
+  expect(listing.text()).toContain('Đang bán')
+  expect(listing.text()).toContain('giá 3.900.000 ₫')
+  expect(auction.get('a').attributes('href')).toBe('/auctions/7')
+  expect(auction.text()).toContain('giá khởi điểm 2.500.000 ₫')
+  expect(auction.text()).toContain('bắt đầu')
+  expect(promoted.get('.advisor-kind').text()).toBe('Gợi ý đấu giá')
+  expect(promoted.get('.advisor-kind').classes()).toContain('is-promoted')
+  expect(promoted.text()).toContain('đang đấu giá, giá hiện tại 33.000.000 ₫, kết thúc')
 })
 
 it('sends the earlier turns with a follow-up and shows answers as plain text', async () => {
@@ -89,7 +118,7 @@ it('sends the earlier turns with a follow-up and shows answers as plain text', a
     message: 'Còn loại rẻ hơn không?',
     history: [
       { role: 'user', text: 'Máy ảnh giá bao nhiêu?' },
-      { role: 'model', text: 'Máy ảnh Canon AE-1 đã bán 3.500.000 ₫ [1].' },
+      { role: 'model', text: 'Đã bán 3.500.000 ₫ [1]; đang bán [2]. Có phiên đấu giá [3] và [4].' },
     ],
   })
   const last = w.findAll('[data-advisor-turn="model"]')[1]
@@ -125,4 +154,89 @@ it('explains why it cannot answer and keeps the question to send again', async (
   await w.get('#advisor-input').setValue(' a ')
   expect(w.get('[data-advisor-send]').attributes('disabled')).toBeDefined()
   expect(api.request).toHaveBeenCalledTimes(2)
+})
+
+it('Passi greets, thinks while an answer is on its way, and explains a server error', async () => {
+  let answer
+  api.request
+    .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    .mockRejectedValueOnce({ response: { status: 500, data: { message: 'Server Error' } } })
+  const w = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(w)
+  // The launcher shows the robot and its name.
+  expect(w.get('[data-advisor-toggle]').attributes('aria-label')).toBe('Hỏi Passi')
+  expect(w.find('[data-advisor-toggle] [data-passi]').exists()).toBe(true)
+  await w.get('[data-advisor-toggle]').trigger('click')
+  expect(w.get('[data-advisor-hello]').text()).toContain('Xin chào, mình là Passi')
+  expect(w.get('[data-advisor-hello] [data-passi]').attributes('data-mood')).toBe('wave')
+  await w.get('#advisor-input').setValue('Máy ảnh giá bao nhiêu?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[data-advisor-busy]').text()).toContain('Passi đang tìm')
+  expect(w.get('[data-advisor-busy] [data-passi]').attributes('data-mood')).toBe('thinking')
+  expect(w.get('.advisor-head [data-passi]').attributes('data-mood')).toBe('thinking')
+  answer(reply({ sources: [] }))
+  await flushPromises()
+  expect(w.find('[data-advisor-busy]').exists()).toBe(false)
+  expect(w.get('.advisor-head [data-passi]').attributes('data-mood')).toBe('idle')
+  // Each answer comes with Passi next to it.
+  expect(w.findAll('.advisor-row.is-bot [data-passi]')).toHaveLength(1)
+  await w.get('#advisor-input').setValue('Còn gì nữa không?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[data-advisor-error]').text()).toBe(
+    'Passi đang gặp sự cố, bạn thử lại sau ít phút nhé.',
+  )
+})
+
+it('Passi waves, says hello soon after the page opens, then again every so often', async () => {
+  vi.useFakeTimers()
+  sessionStorage.clear()
+  const w = mount(AdvisorChat, {
+    props: { nudgeFirst: 5_000, nudgeMin: 30_000, nudgeMax: 30_000, nudgeFor: 10_000 },
+    attachTo: document.body,
+    global: { plugins: [router()] },
+  })
+  wrappers.push(w)
+  const mood = () => w.get('[data-advisor-toggle] [data-passi]').attributes('data-mood')
+  // Waving now and then on its own.
+  expect(mood()).toBe('hello')
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  // The first hello comes after a few seconds, so newcomers know how to start.
+  await vi.advanceTimersByTimeAsync(5_000)
+  const bubble = w.get('[data-advisor-bubble]').text()
+  expect(bubble).toContain('Mình tên là Passi, mình có thể giúp gì cho bạn?')
+  expect(bubble).toContain('Bấm vào mình để hỏi giá hoặc tìm món nhé!')
+  expect(mood()).toBe('wave')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  expect(mood()).toBe('hello')
+  // It comes back half a minute later; clicking it opens the chat.
+  await vi.advanceTimersByTimeAsync(20_000)
+  await w.get('.advisor-bubble-text').trigger('click')
+  expect(w.find('[data-advisor-panel]').exists()).toBe(true)
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  // While the chat is open, no hello.
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  // Closed again: the next hello can be hidden for the rest of the visit.
+  await w.get('[data-advisor-toggle]').trigger('click')
+  await vi.advanceTimersByTimeAsync(30_000)
+  await w.get('[data-advisor-bubble-close]').trigger('click')
+  expect(sessionStorage.getItem('passi-nudge-off')).toBe('1')
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  vi.useRealTimers()
+  sessionStorage.clear()
+})
+
+it('a visitor who hid the hello is not greeted again on the next page', async () => {
+  vi.useFakeTimers()
+  sessionStorage.setItem('passi-nudge-off', '1')
+  const w = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(w)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(w.find('[data-advisor-bubble]').exists()).toBe(false)
+  vi.useRealTimers()
+  sessionStorage.clear()
 })

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ReturnStatus;
 use App\Enums\ShopOrderStatus;
+use App\Models\AdvisorCatalogDocument;
 use App\Models\AdvisorDocument;
 use App\Models\Category;
 use App\Models\OrderItem;
@@ -14,15 +15,18 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Builds the advisor's search index from sold items of completed shop orders (cash collected or paid online),
- * leaving out items refunded through a return. Each item becomes an anonymised text: product, category,
- * condition, unit price, quantity, how it was sold, shop and month. Buyer data is never read.
+ * Builds the advisor's search index:
+ *  - sold items of completed shop orders (cash collected or paid online), leaving out items refunded through
+ *    a return. Each item becomes an anonymised text: product, category, condition, unit price, quantity, how it
+ *    was sold, shop and month. Buyer data is never read.
+ *  - public listings and upcoming/live auctions (AdvisorCatalog), from their stable text only.
+ * Only new or changed texts are embedded; rows that stopped qualifying are removed.
  */
 class AdvisorIndexService
 {
     private const CONDITIONS = ['LIKE_NEW' => 'như mới', 'GOOD' => 'tốt', 'FAIR' => 'khá', 'POOR' => 'cũ, còn dùng được'];
 
-    public function __construct(private GeminiClient $gemini) {}
+    public function __construct(private GeminiClient $gemini, private AdvisorCatalog $catalog) {}
 
     public static function eligible(): Builder
     {
@@ -34,6 +38,49 @@ class AdvisorIndexService
 
     /** @return array{added: int, updated: int, removed: int, pending: int} */
     public function sync(int $limit = 200): array
+    {
+        $orders = $this->syncOrders($limit);
+        $catalog = $this->syncCatalog(max(0, $limit - $orders['added'] - $orders['updated']));
+
+        return array_map(fn (string $key): int => $orders[$key] + $catalog[$key], ['added' => 'added', 'updated' => 'updated', 'removed' => 'removed', 'pending' => 'pending']);
+    }
+
+    /** @return array{added: int, updated: int, removed: int, pending: int} */
+    private function syncCatalog(int $limit): array
+    {
+        $model = $this->gemini->embeddingModel();
+        $dimensions = (int) config('advisor.dimensions');
+        $docs = $this->catalog->documents();
+        $existing = AdvisorCatalogDocument::get(['id', 'source_type', 'source_id', 'content_hash', 'model', 'dimensions'])->keyBy(fn ($doc): string => $doc->source_type.':'.$doc->source_id);
+        // Listings sold or hidden, auctions ended or cancelled: out of the index.
+        $gone = $existing->keys()->diff(array_keys($docs));
+        $removed = $gone->isEmpty() ? 0 : AdvisorCatalogDocument::whereIn('id', $gone->map(fn (string $key) => $existing[$key]->id)->values())->delete();
+        $todo = array_values(array_filter($docs, function (array $doc, string $key) use ($existing, $model, $dimensions): bool {
+            $row = $existing->get($key);
+
+            return ! $row || $row->content_hash !== hash('sha256', $doc['text']) || $row->model !== $model || $row->dimensions !== $dimensions;
+        }, ARRAY_FILTER_USE_BOTH));
+        $batch = array_slice($todo, 0, max(0, $limit));
+        $result = ['added' => 0, 'updated' => 0, 'removed' => $removed, 'pending' => count($todo) - count($batch)];
+        if ($batch === []) {
+            return $result;
+        }
+        $vectors = $this->gemini->embedDocuments(array_map(fn (array $doc): array => ['title' => $doc['title'], 'text' => $doc['text']], $batch));
+        DB::transaction(function () use ($batch, $vectors, $model, &$result): void {
+            foreach ($batch as $index => $doc) {
+                $values = $vectors[$index];
+                $row = AdvisorCatalogDocument::where('source_type', $doc['type'])->where('source_id', $doc['id'])->lockForUpdate()->first();
+                $data = ['content' => $doc['text'], 'content_hash' => hash('sha256', $doc['text']), 'model' => $model, 'dimensions' => count($values), 'embedding' => AdvisorDocument::pack($values)];
+                $row ? $row->update($data) : AdvisorCatalogDocument::create(['source_type' => $doc['type'], 'source_id' => $doc['id'], ...$data]);
+                $result[$row ? 'updated' : 'added']++;
+            }
+        });
+
+        return $result;
+    }
+
+    /** @return array{added: int, updated: int, removed: int, pending: int} */
+    private function syncOrders(int $limit): array
     {
         $model = $this->gemini->embeddingModel();
         $dimensions = (int) config('advisor.dimensions');
@@ -93,7 +140,7 @@ class AdvisorIndexService
                 'Giá bán: '.number_format((float) $item->product_price, 0, ',', '.').' ₫ mỗi sản phẩm, số lượng '.$item->quantity,
                 'Cách bán: '.$how,
                 $shop ? 'Gian hàng: '.$shop->name.($province ? ' ('.$province.')' : '') : null,
-                $item->shopOrder->completed_at ? 'Hoàn tất: tháng '.$item->shopOrder->completed_at->format('m/Y') : null,
+                $item->shopOrder->completed_at ? 'Hoàn tất: tháng '.$item->shopOrder->completed_at->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('m/Y') : null,
             ];
             $texts[$item->id] = implode("\n", array_filter($lines));
         }

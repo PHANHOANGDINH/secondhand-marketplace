@@ -8,6 +8,7 @@ import * as api from '../api/notification.api'
 import { provideNotifications, safeNotificationTarget } from '../composables/useNotifications'
 import Bell from '../components/notifications/NotificationBell.vue'
 import View from '../views/NotificationsView.vue'
+import NotificationList from '../components/notifications/NotificationList.vue'
 const mock = vi.hoisted(() => ({ subscriptions: [] }))
 vi.mock('../composables/auctionEcho', () => ({
   subscribeRealtime: (kind, id, handlers, ready) => {
@@ -166,6 +167,42 @@ it('rejects external, javascript and malformed navigation targets', () => {
     expect(safeNotificationTarget(value)).toBe('/notifications')
   expect(safeNotificationTarget('/auctions/7/checkout')).toBe('/auctions/7/checkout')
   expect(safeNotificationTarget('/seller/orders/5')).toBe('/seller/orders/5')
+})
+it('opens the pages of the newer notifications and of admin work instead of the list', () => {
+  for (const value of [
+    '/my-offers',
+    '/seller/offers',
+    '/seller/finance',
+    '/my-vouchers',
+    '/seller/shop',
+    '/seller/auctions/4',
+    '/admin/reports?report=12',
+    '/admin/products?inspect=8',
+    '/admin/shop-appeals',
+    '/admin/returns',
+    '/admin/payments?reconciliation=1',
+  ])
+    expect(safeNotificationTarget(value)).toBe(value)
+  for (const value of [
+    '/admin/reports?report=12&next=//evil.test',
+    '/admin/products?inspect=0',
+    '/admin/payments?reconciliation=0',
+    '/seller/finance/x',
+  ])
+    expect(safeNotificationTarget(value)).toBe('/notifications')
+})
+it('labels admin work with what to do next', () => {
+  const rows = [
+    { ...row('a1'), type: 'ADMIN_REPORT' },
+    { ...row('a2'), type: 'ADMIN_SHOP_APPEAL' },
+    { ...row('a3'), type: 'OFFER_UPDATED' },
+  ]
+  const wrapper = mount(NotificationList, { props: { rows } })
+  expect(wrapper.findAll('.notification-action').map((node) => node.text())).toEqual([
+    'Xử lý báo cáo →',
+    'Xét kháng nghị →',
+    'Xem thỏa thuận giá →',
+  ])
 })
 it('plain-text notification messages never render injected HTML', async () => {
   stored[0].message = '<img src=x onerror=alert(1)>'

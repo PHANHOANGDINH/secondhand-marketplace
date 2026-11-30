@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
+use App\Events\NotificationCreated;
+use App\Http\Resources\NotificationResource;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Report;
+use App\Models\ReturnRequest;
+use App\Models\Shop;
+use App\Models\ShopAppeal;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/**
+ * Tells every active administrator that new work is waiting: a report, a listing to review, a shop appeal,
+ * a disputed return or a payment to reconcile. Called inside the caller's transaction, so the rows commit
+ * (or roll back) with the work itself; the broadcast is sent after commit. One row per admin and event.
+ */
+class AdminNotificationService
+{
+    public function reported(Report $report): void
+    {
+        $this->send('ADMIN_REPORT', 'report:'.$report->id, "Báo cáo vi phạm mới: {$report->target_type->label()} \"{$report->target_name}\".", '/admin/reports?report='.$report->id);
+    }
+
+    /** `$why`: "reopen" (the seller asks to put it back on sale) or "reported" (hidden after several reports). */
+    public function productToReview(Product $product, string $why): void
+    {
+        $message = $why === 'reopen'
+            ? "Người bán xin mở lại tin \"{$product->name}\", cần duyệt."
+            : "Tin \"{$product->name}\" đã tự ẩn vì nhiều người báo cáo, cần xem xét.";
+        $this->send('ADMIN_PRODUCT_REVIEW', 'product:'.$product->id.':'.$why.':'.$product->updated_at?->toISOString(), $message, '/admin/products?inspect='.$product->id);
+    }
+
+    public function shopAppeal(ShopAppeal $appeal, Shop $shop): void
+    {
+        $this->send('ADMIN_SHOP_APPEAL', 'appeal:'.$appeal->id, "Gian hàng \"{$shop->name}\" gửi kháng nghị xin mở lại.", '/admin/shop-appeals');
+    }
+
+    public function returnDisputed(ReturnRequest $return): void
+    {
+        $this->send('ADMIN_RETURN_DISPUTE', 'return:'.$return->id.':dispute', "Yêu cầu trả hàng #{$return->id} bị khiếu nại, cần quản trị viên quyết định.", '/admin/returns');
+    }
+
+    public function paymentToReconcile(Payment $payment, string $orderCode): void
+    {
+        $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/payments?reconciliation=1');
+    }
+
+    private function send(string $type, string $eventKey, string $message, string $target): void
+    {
+        $admins = User::where('role', UserRole::ADMIN)->where('status', UserStatus::ACTIVE)->orderBy('id')->get();
+        foreach ($admins as $admin) {
+            $data = ['type' => $type, 'message' => $message, 'target_route' => $target];
+            $row = $admin->notifications()->firstOrCreate(['dedup_key' => hash('sha256', $admin->id.'|'.$type.'|'.$eventKey)], ['id' => (string) Str::uuid(), 'type' => $type, 'data' => $data]);
+            if ($row->wasRecentlyCreated) {
+                event(new NotificationCreated($admin->id, (new NotificationResource($row))->resolve()));
+            }
+        }
+    }
+}

@@ -110,6 +110,12 @@ class CommissionTest extends TestCase
         $this->login($admin);
         $this->getJson('/api/v1/admin/finance')->assertOk()->assertJsonPath('data.orders', 2)->assertJsonPath('data.commission', '45000.00')
             ->assertJsonPath('data.net', '45000.00')->assertJsonPath('data.shops.0.balance', '-45000.00')->assertJsonPath('data.shops.0.shop.id', (string) $this->shop->id);
+        // The month picker sends ?month=YYYY-MM: this month counts the orders, another month has none.
+        $this->getJson('/api/v1/admin/finance?month='.now()->format('Y-m'))->assertOk()->assertJsonPath('data.orders', 2);
+        $this->getJson('/api/v1/admin/finance?month='.now()->subMonthNoOverflow()->format('Y-m'))->assertOk()
+            ->assertJsonPath('data.month', now()->subMonthNoOverflow()->format('Y-m'))->assertJsonPath('data.orders', 0)->assertJsonPath('data.commission', '0.00');
+        $this->getJson('/api/v1/admin/finance?month=')->assertOk()->assertJsonPath('data.month', now()->format('Y-m'));
+        $this->getJson('/api/v1/admin/finance?month=2026-13')->assertUnprocessable()->assertJsonValidationErrors('month');
         $url = '/api/v1/admin/finance/shops/'.$this->shop->id.'/payments';
         $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000.00', 'reference' => 'CK1'])->assertConflict();
         $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '80000.00', 'reference' => 'CK1'])->assertConflict();

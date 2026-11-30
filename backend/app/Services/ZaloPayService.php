@@ -179,6 +179,7 @@ class ZaloPayService
                     $locked->order_url = null;
                     $locked->save();
                     $this->audit->record($order->buyer, 'payments', $locked->id, 'payment.reconciliation_required', $locked->status->value, $locked->status->value, 'Verified money after cancellation or a terminal attempt. Manual reconciliation required.');
+                    app(AdminNotificationService::class)->paymentToReconcile($locked, $order->order_code);
 
                     return 1;
                 }

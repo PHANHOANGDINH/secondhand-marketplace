@@ -50,7 +50,7 @@ const links = computed(
               ['/seller/dashboard', 'Thống kê'],
             ],
       admin: [
-        ['/admin', 'Action Center'],
+        ['/admin/dashboard', 'Tổng quan'],
         ['/admin/products', 'Duyệt tin'],
         ['/admin/shops', 'Gian hàng'],
         ['/admin/users', 'Người dùng'],
@@ -82,7 +82,7 @@ async function choose(next) {
   // The buyer account menu only swaps its shortcuts; anywhere else the choice opens that area.
   if (next === fromRoute.value || (props.inline && !fromRoute.value)) return
   if (seller) router.push(hasShop.value === false ? '/seller/shop' : '/seller/dashboard')
-  else router.push(next === 'admin' ? '/admin' : '/')
+  else router.push(next === 'admin' ? '/admin/dashboard' : '/')
 }
 // Asked once, only when the seller shortcuts are about to be shown.
 async function checkShop() {

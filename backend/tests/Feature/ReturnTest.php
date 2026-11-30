@@ -218,10 +218,12 @@ class ReturnTest extends TestCase
         $this->act('seller/', $id, 'reject', 'REQUESTED')->assertUnprocessable()->assertJsonValidationErrors(['reason']);
         $this->act('seller/', $id, 'reject', 'REQUESTED', ['reason' => 'Hàng đúng mô tả'])->assertOk()->assertJsonPath('data.status', 'REJECTED');
 
+        $admin = User::factory()->admin()->create();
         $this->login($this->buyer);
         $this->act('', $id, 'dispute', 'REJECTED', ['reason' => 'Máy có vết nứt không ghi trong mô tả'])->assertOk()->assertJsonPath('data.status', 'DISPUTED');
+        // The dispute is new work for the administrators.
+        $this->assertSame('/admin/returns', $admin->notifications()->where('type', 'ADMIN_RETURN_DISPUTE')->sole()->data['target_route']);
 
-        $admin = User::factory()->admin()->create();
         $this->login($admin);
         $this->getJson('/api/v1/admin/returns?status=DISPUTED')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.actions', ['approve', 'reject']);
         $this->act('admin/', $id, 'approve', 'DISPUTED', ['reason' => 'Ảnh cho thấy lỗi của người bán'])->assertUnprocessable()->assertJsonValidationErrors(['fee_payer']);

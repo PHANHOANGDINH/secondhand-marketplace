@@ -3,6 +3,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import api from '../api/axios'
 import SellerFinanceView from '../views/SellerFinanceView.vue'
 import AdminFinanceView from '../views/AdminFinanceView.vue'
+import { formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 
 const router = () =>
   createRouter({
@@ -90,7 +91,16 @@ it('lets an administrator record that a shop paid its fees', async () => {
   await w.get('[data-shop-balance="9"] button').trigger('click')
   await flushPromises()
   expect(w.get('[data-shop-ledger]').text()).toContain('Ghi nhận gian hàng đã thanh toán phí')
+  // The form says what is owed, and the ledger shows the negative change instead of "—".
+  expect(w.get('[data-pay-hint]').text()).toContain('Gian hàng đang nợ sàn 75.000 ₫')
+  expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 75.000 ₫')
+  expect(w.get('[data-ledger-amount]').text()).toBe('−25.000 ₫')
+  // "38.100" would be 38,1 ₫: the form refuses it instead of recording a wrong amount.
+  await w.get('#pay-amount').setValue('38.100')
+  expect(w.get('[data-pay-preview]').text()).toContain('không dùng dấu chấm')
+  expect(w.get('[data-shop-ledger] form button').attributes('disabled')).toBeDefined()
   await w.get('#pay-amount').setValue('50000')
+  expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 50.000 ₫')
   await w.get('#pay-ref').setValue('CK-1')
   await w.get('[data-shop-ledger] form').trigger('submit')
   await flushPromises()
@@ -98,4 +108,49 @@ it('lets an administrator record that a shop paid its fees', async () => {
     url: '/api/v1/admin/finance/shops/9/payments',
     data: { direction: 'FROM_SHOP', amount: '50000.00', reference: 'CK-1' },
   })
+})
+
+it('asks for this month in local time and for the month the administrator picks', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  // 00:30 on 1 December, local time: in UTC+7 the UTC date is still 30 November.
+  vi.setSystemTime(new Date(2026, 11, 1, 0, 30))
+  api.get.mockResolvedValue({
+    data: {
+      data: {
+        month: '2026-12',
+        commission_rate: '0.0300',
+        orders: 0,
+        gross: '0.00',
+        refunds: '0.00',
+        commission: '0.00',
+        platform_subsidy: '0.00',
+        net: '0.00',
+        shops: [],
+      },
+    },
+  })
+  const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
+  await flushPromises()
+  vi.useRealTimers()
+  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', {
+    params: { month: '2026-12' },
+  })
+  await w.get('#finance-month').setValue('2026-10')
+  await flushPromises()
+  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', {
+    params: { month: '2026-10' },
+  })
+  await w.get('#finance-month').setValue('')
+  await flushPromises()
+  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', { params: {} })
+})
+
+it('formats signed balances and subtracts money without float leftovers', () => {
+  expect(formatSignedPrice('-29400.00')).toBe('−29.400 ₫')
+  expect(formatSignedPrice('50000.00')).toBe('+50.000 ₫')
+  expect(formatSignedPrice('-1200.50', { plus: false })).toBe('−1.200,50 ₫')
+  expect(formatSignedPrice('7000.00', { plus: false })).toBe('7.000 ₫')
+  expect(formatSignedPrice('0.00')).toBe('0 ₫')
+  expect(subtractPrice('1000.10', '0.20')).toBe('999.90')
+  expect(subtractPrice('290000.00', '0.00')).toBe('290000.00')
 })

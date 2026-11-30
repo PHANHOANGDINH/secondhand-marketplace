@@ -140,12 +140,8 @@ const router = createRouter({
       component: () => import('../views/PaymentResultView.vue'),
       meta: { requiresAuth: true },
     },
-    {
-      path: '/admin',
-      name: 'admin-action-center',
-      component: () => import('../views/AdminActionCenterView.vue'),
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
+    // New admin work arrives as notifications; the admin area opens on the overview.
+    { path: '/admin', redirect: '/admin/dashboard' },
     {
       path: '/admin/payments',
       name: 'admin-payments',

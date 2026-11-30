@@ -148,6 +148,9 @@ class ProductService
             }
             $locked->save();
             $this->audit->record($user, 'products', $locked->id, 'product.'.$action, $from->value, $locked->status->value, null);
+            if ($action === 'reopen') {
+                app(AdminNotificationService::class)->productToReview($locked, 'reopen');
+            }
 
             return $locked;
         }, 3);

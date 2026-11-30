@@ -152,7 +152,7 @@ it('seller mode offers "Tạo cửa hàng" when the user has no shop, and admins
   await admin.wrapper.get('[data-mode-option="admin"]').trigger('click')
   expect(admin.wrapper.get('[data-mode-option][aria-pressed="true"]').attributes('aria-label')).toBe('Quản trị')
   const links = admin.wrapper.findAll('.mode-switcher-links a').map((a) => a.attributes('href'))
-  expect(links).toEqual(['/admin', '/admin/products', '/admin/shops', '/admin/users', '/admin/reports', '/admin/payments', '/admin/vouchers'])
+  expect(links).toEqual(['/admin/dashboard', '/admin/products', '/admin/shops', '/admin/users', '/admin/reports', '/admin/payments', '/admin/vouchers'])
   for (const href of links) expect(admin.router.resolve(href).name).not.toBe('not-found')
 })
 

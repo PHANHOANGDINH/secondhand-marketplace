@@ -62,3 +62,19 @@ Chỉ đổi `commission_rate`, `commission`, `amount`; `gross`, `refunds`, `pla
 - Chưa có dòng `PAYMENT` nên không giao dịch chuyển tiền nào bị ảnh hưởng. Không gửi thông báo cho người bán.
 - Diễn tập trên DB test (bản sao dev): đạt; chạy lần 2 không đổi gì. Sao lưu dev: `.runtime/commission-3pct/dev-before.sql`.
 - Snapshot trước/sau: chỉ `seller_ledger_entries` (5 dòng) đổi và `audit_logs` +5; mọi bảng khác không đổi.
+
+## Sửa lỗi chọn tháng ở /admin/finance (2026-11-30)
+- Lỗi: chọn tháng báo "Vui lòng kiểm tra các trường bên dưới" (422) vì `DomainRequest` từ chối tham số `month` chưa khai báo.
+  Test cũ chỉ gọi API không có `?month` nên không bắt được.
+- Sửa: `FinanceMonthRequest` khai báo `month` (YYYY-MM, để trống = tháng này). Tháng mặc định ở giao diện lấy theo giờ máy
+  (trước dùng `toISOString` theo UTC nên từ 0h–7h ngày 1 hiện tháng trước); ô tháng để trống thì không gửi `month`.
+- Kiểm chứng: `CommissionTest` 3/3 (thêm: tháng này, tháng trước = 0 đơn, `month=` rỗng, `month=2026-13` → 422), pint đạt;
+  vitest 642/642 (thêm 1 test chọn tháng), oxlint, eslint, build đạt.
+
+## Sửa hiển thị số dư và form ghi nhận thanh toán (2026-11-30)
+- Lỗi: cột "Số dư thay đổi" hiện "—" cho mọi số âm (khoản gian hàng nợ sàn) vì `formatPrice` chỉ nhận số không âm;
+  "Lợi nhuận sàn" âm cũng hiện "—". Sửa bằng `formatSignedPrice` (−29.400 ₫ / +50.000 ₫), dùng cho cả trang người bán.
+  Doanh thu (gross − hoàn) tính theo xu bằng `subtractPrice`, không còn trừ số thực.
+- Form ghi nhận: nêu rõ "Gian hàng đang nợ sàn …", giải thích số tiền điền sẵn = toàn bộ khoản nợ (sửa nếu trả một phần),
+  hiện "Sẽ ghi nhận: …", chặn "38.100" (sẽ thành 38,1 ₫), tách khung form và tiêu đề "Lịch sử số dư" có chú thích dấu +/−.
+- Kiểm chứng: vitest 643/643 (Finance 5/5), oxlint, eslint, prettier (file đã sạch trước đó), build đạt.

@@ -23,7 +23,7 @@ const rows = ref([]),
   meta = ref(null),
   page = ref(1),
   search = ref(''),
-  // The Action Center links here with the list already filtered.
+  // Admin notifications and links can open this list already filtered.
   status = ref(
     ['PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED'].includes(route.query.status)
       ? route.query.status

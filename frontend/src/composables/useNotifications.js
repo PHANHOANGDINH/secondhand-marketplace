@@ -4,11 +4,21 @@ import * as api from '../api/notification.api'
 import { domainError } from '../api/domain.api'
 export const notificationsKey = Symbol('marketplace-notifications')
 export const useNotifications = () => inject(notificationsKey, null)
+// Only in-app pages a notification may open (anything else falls back to the notification list).
+const SAFE_TARGETS = [
+  /^\/(?:reports|auctions|my-offers|my-vouchers)$/,
+  /^\/auctions\/[1-9]\d*(?:\/checkout)?$/,
+  /^\/(?:orders|seller\/orders|seller\/auctions)\/[1-9]\d*$/,
+  /^\/seller\/(?:reports|offers|finance|shop)$/,
+  /^\/my-ads(?:\?tab=[a-z]+)?$/,
+  // New work for administrators.
+  /^\/admin\/(?:shop-appeals|returns)$/,
+  /^\/admin\/reports\?report=[1-9]\d*$/,
+  /^\/admin\/products\?inspect=[1-9]\d*$/,
+  /^\/admin\/payments\?reconciliation=1$/,
+]
 export function safeNotificationTarget(value) {
-  return typeof value === 'string' &&
-    /^\/(?:reports|auctions|auctions\/[1-9]\d*(?:\/checkout)?|seller\/reports|auctions\/[1-9]\d*|orders\/[1-9]\d*|seller\/orders\/[1-9]\d*|my-ads(?:\?tab=[a-z]+)?)$/.test(
-      value,
-    )
+  return typeof value === 'string' && SAFE_TARGETS.some((pattern) => pattern.test(value))
     ? value
     : '/notifications'
 }

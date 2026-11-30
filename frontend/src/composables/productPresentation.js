@@ -14,6 +14,16 @@ export function formatPrice(value) {
   const fraction = (match[2] || '').padEnd(2, '0')
   return `${integer}${fraction !== '00' ? ',' + fraction : ''} ₫`
 }
+// Balances can be negative (formatPrice shows "—" for those): sign + amount, e.g. "−29.400 ₫", "+50.000 ₫".
+export function formatSignedPrice(value, { plus = true } = {}) {
+  const text = String(value ?? '').trim()
+  const body = formatPrice(text.replace(/^[-+−]/, ''))
+  if (body === '—' || Number(text.replace('−', '-')) === 0) return body
+  return text.startsWith('-') || text.startsWith('−') ? `−${body}` : plus ? `+${body}` : body
+}
+// a − b for DECIMAL strings, in cents so no floating-point leftovers reach formatPrice.
+export const subtractPrice = (a, b) =>
+  ((Math.round(Number(a) * 100) - Math.round(Number(b) * 100)) / 100).toFixed(2)
 export const auctionLockMessage =
   'Sản phẩm đang được giữ cho đấu giá nên tạm thời không thể chỉnh sửa.'
 export const auctionLockRoute = (product) =>

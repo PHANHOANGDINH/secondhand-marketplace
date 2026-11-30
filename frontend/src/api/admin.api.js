@@ -10,7 +10,6 @@ export const moderateReview = async (id, data) =>
   (await mutate('patch', `admin/reviews/${id}/status`, data)).data
 export const listAdminOrders = (params) => read('admin/orders', params)
 export const getAdminOrder = async (id) => (await read(`admin/orders/${id}`)).data
-export const getAdminActionCenter = async () => (await read('admin/action-center')).data
 export const listAdminPayments = (params) => read('admin/payments', params)
 export const getAdminPayment = async (id) =>
   (await read(`admin/payments/${encodeURIComponent(id)}`)).data

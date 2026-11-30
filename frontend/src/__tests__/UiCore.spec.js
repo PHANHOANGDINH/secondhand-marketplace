@@ -182,7 +182,9 @@ it('brand config is the single source for the name, area labels and document tit
   expect(pageTitle('')).toBe(brandLine)
   expect(pageTitle(undefined)).toBe(brandLine)
   // Every named route has a Vietnamese document title.
-  const names = router.getRoutes().map((route) => route.name)
+  const names = router.getRoutes().map((route) => route.name).filter(Boolean)
+  // The old admin landing page is gone: /admin opens the overview.
+  expect(router.getRoutes().find((route) => route.path === '/admin').redirect).toBe('/admin/dashboard')
   expect(names.filter((name) => !(name in pageNames))).toEqual([])
   expect(mount(BrandLogo).attributes('aria-label')).toBe(brand.name)
   expect(mount(PageHeader, { props: { title: 'Đơn mua' } }).find('.buyer-eyebrow').exists()).toBe(false)

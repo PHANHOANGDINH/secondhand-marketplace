@@ -73,6 +73,7 @@ class ShopAppealService
             abort_if($this->nextAppealAt($shop, $appeals)?->isFuture() === true, 409, 'Please wait before appealing again.');
             $appeal = ShopAppeal::create(['shop_id' => $shop->id, 'owner_id' => $owner->id, 'status' => ShopAppealStatus::PENDING, 'message' => trim($message)]);
             $this->audit->record($owner, 'shop_appeals', $appeal->id, 'shop.appeal_submitted', null, ShopAppealStatus::PENDING->value, Str::limit(trim($message), 900));
+            app(AdminNotificationService::class)->shopAppeal($appeal, $shop);
 
             return $appeal;
         }, 3);

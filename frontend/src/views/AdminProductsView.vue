@@ -20,7 +20,7 @@ import CollectionPager from '../components/CollectionPager.vue'
 import ProductGallery from '../components/ProductGallery.vue'
 import DetailSheet from '../components/ui/DetailSheet.vue'
 import FilterSheet from '../components/ui/FilterSheet.vue'
-// The Action Center links here with the list already filtered.
+// Admin notifications and links can open this list already filtered.
 const filters = reactive({
   search: '',
   status: statuses.includes(route.query.status) ? route.query.status : '',

@@ -4,20 +4,30 @@ defineProps({ rows: { type: Array, required: true }, busy: Boolean })
 defineEmits(['open', 'read'])
 const dateLabel = (value) =>
   new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
-const actionLabel = (type) =>
-  type === 'REPORT_RESULT'
-    ? 'Xem báo cáo'
-    : type === 'PRODUCT_HIDDEN'
-      ? 'Xem tin đăng'
-      : type === 'OUTBID'
-        ? 'Ra giá lại'
-        : ['AUCTION_WON', 'WINNER_CHECKOUT_EXPIRING'].includes(type)
-          ? 'Hoàn tất mua hàng'
-          : ['AUCTION_ORDER_CREATED', 'ORDER_PLACED', 'ORDER_PAID', 'ORDER_STATUS_CHANGED'].includes(type)
-            ? 'Xem đơn hàng'
-            : type === 'AUCTION_CHECKOUT_UNAVAILABLE'
-              ? 'Xem các phiên khác'
-              : 'Xem phiên'
+// The link text under each notification; auction notices without their own entry open the auction.
+const ACTION_LABELS = {
+  REPORT_RESULT: 'Xem báo cáo',
+  PRODUCT_HIDDEN: 'Xem tin đăng',
+  OUTBID: 'Ra giá lại',
+  AUCTION_WON: 'Hoàn tất mua hàng',
+  WINNER_CHECKOUT_EXPIRING: 'Hoàn tất mua hàng',
+  AUCTION_ORDER_CREATED: 'Xem đơn hàng',
+  ORDER_PLACED: 'Xem đơn hàng',
+  ORDER_PAID: 'Xem đơn hàng',
+  ORDER_STATUS_CHANGED: 'Xem đơn hàng',
+  RETURN_UPDATED: 'Xem đơn hàng',
+  AUCTION_CHECKOUT_UNAVAILABLE: 'Xem các phiên khác',
+  OFFER_UPDATED: 'Xem thỏa thuận giá',
+  LEDGER_PAYMENT: 'Xem tài chính',
+  VOUCHER_AWARDED: 'Xem mã giảm giá',
+  SHOP_APPEAL_RESULT: 'Xem gian hàng',
+  ADMIN_REPORT: 'Xử lý báo cáo',
+  ADMIN_PRODUCT_REVIEW: 'Xem xét tin đăng',
+  ADMIN_SHOP_APPEAL: 'Xét kháng nghị',
+  ADMIN_RETURN_DISPUTE: 'Xử lý khiếu nại',
+  ADMIN_PAYMENT_RECONCILE: 'Đối soát ngay',
+}
+const actionLabel = (type) => ACTION_LABELS[type] || 'Xem phiên'
 </script>
 <template>
   <ul class="notification-list">

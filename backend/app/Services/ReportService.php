@@ -42,6 +42,7 @@ class ReportService
             abort_if(Report::where('reporter_user_id', $actor->id)->where('target_type', $type)->where('target_id', $target->id)->whereIn('status', ['PENDING', 'IN_REVIEW'])->exists(), 409, 'Bạn đã có báo cáo đang được xem xét cho nội dung này.');
             $report = new Report;
             $report->forceFill(['reporter_user_id' => $actor->id, 'target_type' => $type, 'target_id' => $target->id, 'target_name' => $type === ReportTargetType::VideoComment ? 'Bình luận video #'.$target->id : mb_substr($target->name, 0, 255), 'reason' => $data['reason'], 'description' => $data['description'] ?? null, 'status' => ReportStatus::Pending])->save();
+            app(AdminNotificationService::class)->reported($report);
             if ($type === ReportTargetType::Product) {
                 $this->hideWhenReportedEnough($actor, $target);
             }
@@ -96,6 +97,7 @@ class ReportService
         $reason = "Tạm ẩn vì {$reporters} người dùng báo cáo; đang chờ quản trị viên xem xét.";
         $product->forceFill(['status' => ProductStatus::PENDING, 'moderation_reason' => $reason])->save();
         $this->audit->record($actor, 'products', $product->id, 'product.auto_hidden', ProductStatus::ACTIVE->value, ProductStatus::PENDING->value, $reason);
+        app(AdminNotificationService::class)->productToReview($product, 'reported');
         $owner = User::find(Shop::withTrashed()->whereKey($product->shop_id)->value('owner_id'));
         if (! $owner) {
             return;

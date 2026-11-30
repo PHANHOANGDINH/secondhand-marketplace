@@ -15,7 +15,6 @@ const route = useRoute(),
   open = ref(false),
   toggle = ref(null)
 const links = [
-  ['/admin', 'Việc cần xử lý', 'inbox'],
   ['/admin/dashboard', 'Tổng quan', 'dashboard'],
   ['/admin/finance', 'Doanh thu sàn', 'chart'],
   ['/admin/users', 'Người dùng', 'users'],
@@ -31,9 +30,7 @@ const links = [
   ['/admin/reports', 'Báo cáo vi phạm', 'flag'],
   ['/admin/vouchers', 'Mã giảm giá', 'ticket'],
 ]
-// "/admin" is the Action Center itself, not a prefix that every admin page shares.
-const active = (path) =>
-  route.path === path || (path !== '/admin' && route.path.startsWith(`${path}/`))
+const active = (path) => route.path === path || route.path.startsWith(`${path}/`)
 watch(
   () => route.fullPath,
   () => {

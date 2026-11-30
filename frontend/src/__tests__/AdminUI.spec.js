@@ -39,9 +39,12 @@ async function shell() {
 }
 it('Admin shell retains existing sections and adds the report workflow and active state for query-linked orders', async () => {
   const { wrapper } = await shell()
-  // D5 adds the Action Center, auctions and payment reconciliation to the eight original sections; returns, shop appeals and platform revenue add three more.
-  expect(wrapper.findAll('nav a')).toHaveLength(15)
-  expect(wrapper.get('nav a[href="/admin"]').classes()).not.toContain('active')
+  // D5 adds auctions and payment reconciliation to the eight original sections; returns, shop appeals and platform revenue add three more.
+  // The Action Center page is gone: new admin work arrives as notifications.
+  expect(wrapper.findAll('nav a')).toHaveLength(14)
+  expect(wrapper.text()).not.toContain('Việc cần xử lý')
+  expect(wrapper.find('nav a[href="/admin"]').exists()).toBe(false)
+  expect(wrapper.findAll('nav a.active')).toHaveLength(1)
   expect(wrapper.get('a[href="/admin/reports"]').text()).toContain('Báo cáo vi phạm')
   expect(wrapper.get('nav a.active').attributes('href')).toBe('/admin/orders')
   expect(wrapper.get('nav a.active').attributes('aria-current')).toBe('page')

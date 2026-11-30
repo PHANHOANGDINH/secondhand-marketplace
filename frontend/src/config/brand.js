@@ -65,7 +65,6 @@ export const pageNames = {
   'static-privacy': 'Chính sách bảo mật',
   'admin-vouchers': 'Mã giảm giá',
   'seller-auction': 'Phiên đấu giá của tôi',
-  'admin-action-center': 'Việc cần xử lý',
   'admin-dashboard': 'Tổng quan quản trị',
   'admin-users': 'Người dùng',
   'admin-shops': 'Gian hàng',

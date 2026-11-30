@@ -1,10 +1,9 @@
 <script setup>
-import { formatPrice } from '../composables/productPresentation'
+import { formatPrice, formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 
 // Ledger rows: settled orders (revenue, commission) and payments between the platform and the shop.
 defineProps({ entries: { type: Array, default: () => [] }, seller: Boolean })
 const day = (value) => new Date(value).toLocaleDateString('vi-VN')
-const signed = (value) => (Number(value) > 0 ? '+' : '') + formatPrice(value)
 </script>
 <template>
   <div class="table-responsive">
@@ -56,13 +55,17 @@ const signed = (value) => (Number(value) > 0 ? '+' : '') + formatPrice(value)
             </template>
           </td>
           <td class="text-end">
-            {{ row.type === 'ORDER' ? formatPrice(Number(row.gross) - Number(row.refunds)) : '' }}
+            {{ row.type === 'ORDER' ? formatPrice(subtractPrice(row.gross, row.refunds)) : '' }}
           </td>
           <td class="text-end">
             {{ row.type === 'ORDER' ? '−' + formatPrice(row.commission) : '' }}
           </td>
-          <td class="text-end" :class="Number(row.amount) >= 0 ? 'text-success' : 'text-danger'">
-            {{ signed(row.amount) }}
+          <td
+            class="text-end"
+            :class="Number(row.amount) >= 0 ? 'text-success' : 'text-danger'"
+            data-ledger-amount
+          >
+            {{ formatSignedPrice(row.amount) }}
           </td>
         </tr>
       </tbody>

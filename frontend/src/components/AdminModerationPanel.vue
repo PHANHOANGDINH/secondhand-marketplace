@@ -24,7 +24,7 @@ const rows = ref([]),
   selected = ref(null),
   reason = ref('')
 const route = useRoute()
-// "flagged" narrows users to accounts with several open reports; the Action Center links here with it set.
+// "flagged" narrows users to accounts with several open reports; a link can open it with it set.
 const filters = reactive({
   search: '',
   status: '',

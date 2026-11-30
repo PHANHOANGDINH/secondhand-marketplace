@@ -37,7 +37,7 @@ const rows = ref([]),
   status = ref(''),
   confirmHide = ref(false),
   detailHeading = ref(null)
-// The Action Center links here with the list already filtered.
+// Admin notifications and links can open this list already filtered.
 const filters = reactive({
   status: Object.hasOwn(reportStatuses, route.query.status) ? route.query.status : '',
   target_type: Object.hasOwn(reportTypes, route.query.target_type) ? route.query.target_type : '',

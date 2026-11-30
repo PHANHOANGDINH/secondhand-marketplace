@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain\DomainRequest;
+use App\Http\Requests\Domain\FinanceMonthRequest;
 use App\Http\Requests\Domain\LedgerPaymentRequest;
 use App\Http\Resources\LedgerEntryResource;
 use App\Models\SellerLedgerEntry;
@@ -29,9 +30,9 @@ class FinanceController extends Controller
     }
 
     /** Platform totals for a month (YYYY-MM, default this month) and every shop with a non-zero balance. */
-    public function admin(DomainRequest $request): array
+    public function admin(FinanceMonthRequest $request): array
     {
-        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', (string) $request->query('month')) ? $request->query('month') : now()->format('Y-m');
+        $month = $request->validated('month') ?: now()->format('Y-m');
         $from = $month.'-01 00:00:00';
         $to = now()->parse($from)->addMonth()->format('Y-m-d H:i:s');
         $totals = SellerLedgerEntry::where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $from)->where('created_at', '<', $to)

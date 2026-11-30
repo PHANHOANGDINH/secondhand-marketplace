@@ -43,7 +43,7 @@ it('every area can be reached from the seller and admin areas', async () => {
   for (const button of seller.wrapper.findAll('[data-mode-option]'))
     expect(button.attributes('disabled')).toBeUndefined()
   await choose(seller.wrapper, 'admin')
-  expect(seller.router.currentRoute.value.path).toBe('/admin')
+  expect(seller.router.currentRoute.value.path).toBe('/admin/dashboard')
 
   const admin = await setup('/admin/dashboard')
   await choose(admin.wrapper, 'seller')
@@ -71,7 +71,7 @@ it('the buyer account menu keeps swapping shortcuts without leaving the page', a
   const { wrapper, router } = await setup('/orders', { inline: true })
   await choose(wrapper, 'admin')
   expect(router.currentRoute.value.path).toBe('/orders')
-  expect(wrapper.findAll('.mode-switcher-links a').map((link) => link.attributes('href'))).toContain('/admin')
+  expect(wrapper.findAll('.mode-switcher-links a').map((link) => link.attributes('href'))).toContain('/admin/dashboard')
 })
 
 it('only an administrator is offered the admin area', async () => {

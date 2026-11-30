@@ -230,6 +230,9 @@ class ReturnService
             $this->audit->record($me, 'return_requests', $current->id, 'return.'.$action, $previous->value, $target->value, $note ?? ($data['reference'] ?? $data['tracking_code'] ?? null));
             $current->setRelation('orderItem', $item)->setRelation('shopOrder', $locked);
             app(OrderNotificationService::class)->returnChanged($current, $action, $role);
+            if ($action === 'dispute') {
+                app(AdminNotificationService::class)->returnDisputed($current);
+            }
 
             return $current;
         });

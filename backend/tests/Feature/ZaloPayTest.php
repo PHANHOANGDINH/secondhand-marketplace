@@ -297,6 +297,7 @@ class ZaloPayTest extends TestCase
         [$buyer,$order,$product] = $this->placed();
         $p = $order->payments()->first();
         $part = $order->shopOrders()->first();
+        $admin = User::factory()->admin()->create();
         for ($i = 0; $i < 2; $i++) {
             $this->postJson('/api/v1/orders/'.$order->id.'/shop-orders/'.$part->id.'/cancel', ['expected_status' => 'PENDING', 'reason' => 'Changed plans'])->assertOk();
         }
@@ -305,6 +306,10 @@ class ZaloPayTest extends TestCase
         $this->sendCallback($this->signed($p));
         $this->sendCallback($this->signed($p), 2);
         $this->assertTrue($p->refresh()->reconciliation_required);
+        // Administrators are told once (the replayed callback adds nothing).
+        $note = $admin->notifications()->where('type', 'ADMIN_PAYMENT_RECONCILE')->sole();
+        $this->assertSame('/admin/payments?reconciliation=1', $note->data['target_route']);
+        $this->assertStringContainsString($order->order_code, $note->data['message']);
         $this->assertSame(PaymentStatus::CANCELLED, $p->status);
         $this->assertSame(ShopOrderStatus::CANCELLED, $part->refresh()->status);
         $this->assertSame(3, $product->refresh()->stock_quantity);

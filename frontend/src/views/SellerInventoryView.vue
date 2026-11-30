@@ -8,6 +8,7 @@ import { useFeedback } from '../composables/useFeedback'
 import { domainError } from '../api/domain.api'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
+import ShopLockedBadge from '../components/ui/ShopLockedBadge.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import CollectionPager from '../components/CollectionPager.vue'
@@ -299,7 +300,7 @@ const activeFilters = computed(() => [
               </div>
             </td>
             <td data-label="Trạng thái">
-              <StatusBadge :status="product.status" domain="product" />
+              <StatusBadge :status="product.status" domain="product" /> <ShopLockedBadge :product="product" />
             </td>
             <td data-label="Tồn kho"><InventoryBadge :product="product" /></td>
             <td data-label="Cập nhật" class="small">{{ time(product.updated_at) }}</td>

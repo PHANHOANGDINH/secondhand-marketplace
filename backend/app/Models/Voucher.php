@@ -23,7 +23,12 @@ class Voucher extends Model
 
     public const INACTIVE = 'INACTIVE';
 
-    protected $fillable = ['code', 'scope', 'shop_id', 'type', 'value', 'min_order', 'max_discount', 'usage_limit', 'per_user_limit', 'used_count', 'starts_at', 'ends_at', 'status', 'created_by'];
+    /** PUBLIC: anyone with the code. PRIVATE: only buyers holding it in their wallet (mission rewards). */
+    public const PUBLIC = 'PUBLIC';
+
+    public const PRIVATE = 'PRIVATE';
+
+    protected $fillable = ['code', 'scope', 'shop_id', 'type', 'value', 'min_order', 'max_discount', 'usage_limit', 'per_user_limit', 'used_count', 'starts_at', 'ends_at', 'status', 'visibility', 'mission_id', 'created_by'];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 

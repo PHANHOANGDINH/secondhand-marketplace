@@ -33,6 +33,8 @@ const links = computed(
       buyer: [
         ['/orders', 'Đơn mua'],
         ['/wishlist', 'Yêu thích'],
+        ['/my-offers', 'Trả giá của tôi'],
+        ['/my-vouchers', 'Kho voucher'],
         ['/reports', 'Báo cáo đã gửi'],
         ['/account/addresses', 'Địa chỉ'],
       ],

@@ -11,3 +11,15 @@ Artisan::command('inspire', function () {
 Schedule::command('zalopay:reconcile --limit=100')->everyMinute()->withoutOverlapping();
 
 Schedule::command('auctions:sync --limit=100')->everyMinute()->withoutOverlapping();
+
+// Mission vouchers are given once the return window of a completed order has passed.
+Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->withoutOverlapping();
+
+// Platform commission is settled per shop order after its return window.
+Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
+
+// Followers hear about an auction shortly before it starts and before it ends.
+Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withoutOverlapping();
+
+// Price negotiations past their deadline release the units they held (checks never wait for this).
+Schedule::command('offers:expire --limit=500')->everyMinute()->withoutOverlapping();

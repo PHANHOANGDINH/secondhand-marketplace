@@ -9,12 +9,33 @@ import AuctionCard from '../auction/AuctionCard.vue'
 import DomainFeedback from '../DomainFeedback.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import CollectionPager from '../CollectionPager.vue'
+import { useAuthStore } from '../../stores/auth'
 import '../../styles/auction.css'
 // The tab shown first when the URL does not ask for one.
 // `hideSwitch`: the parent (home tabs) already chose the mode, so the heading and the two buttons are not shown.
-const props = defineProps({ defaultMode: { type: String, default: 'auction' }, hideSwitch: Boolean })
+const props = defineProps({
+  defaultMode: { type: String, default: 'auction' },
+  hideSwitch: Boolean,
+})
 const route = useRoute(),
-  router = useRouter()
+  router = useRouter(),
+  auth = useAuthStore()
+// Videos here are the ones sellers film for items still on sale, so the empty state says that
+// and offers somewhere to go instead of a dead end.
+const emptyCopy = computed(() =>
+  mode.value === 'video'
+    ? {
+        icon: 'play',
+        title: 'Chưa có video sản phẩm nào',
+        description:
+          'Khi người bán quay video cho món đồ đang bán, video sẽ hiện ở đây để bạn xem trước khi mua.',
+      }
+    : {
+        icon: 'gavel',
+        title: 'Chưa có phiên đấu giá',
+        description: 'Phiên đấu giá mới sẽ xuất hiện tại đây.',
+      },
+)
 const mode = ref(
     route.query.video || route.query.discovery === 'video' ? 'video' : props.defaultMode,
   ),
@@ -191,9 +212,22 @@ onBeforeUnmount(() => {
     <button v-if="error" class="btn btn-outline-primary" @click="load()">Tải lại</button>
     <EmptyState
       v-else-if="!busy && !rows.length"
-      :title="mode === 'video' ? 'Chưa có Video đánh giá' : 'Chưa có phiên đấu giá'"
-      description="Nội dung công khai mới sẽ xuất hiện tại đây."
-    />
+      :icon="emptyCopy.icon"
+      :title="emptyCopy.title"
+      :description="emptyCopy.description"
+    >
+      <div v-if="mode === 'video'" class="discovery-empty-actions">
+        <RouterLink class="btn btn-primary" :to="{ path: '/products', query: { sort: 'newest' } }"
+          >Xem tin mới đăng</RouterLink
+        >
+        <RouterLink
+          v-if="auth.isAuthenticated && !auth.isAdmin"
+          class="btn btn-outline-secondary"
+          to="/seller/products"
+          >Thêm video cho món đồ của bạn</RouterLink
+        >
+      </div>
+    </EmptyState>
     <div
       v-else-if="!busy"
       :class="mode === 'video' ? 'video-review-grid' : 'auction-grid auction-rail'"
@@ -243,6 +277,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 0.65rem;
   margin: 1.5rem 0 2rem;
+}
+.discovery-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }
 .video-review-grid {
   display: grid;

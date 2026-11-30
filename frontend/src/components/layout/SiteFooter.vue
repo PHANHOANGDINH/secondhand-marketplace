@@ -1,7 +1,8 @@
 <script setup>
 import { useAuthStore } from '../../stores/auth'
-import { brand, brandLine } from '../../config/brand'
+import { brandLine } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'
+const year = new Date().getFullYear()
 // Every link goes to a page that exists: a route of the app or one of the simple static pages.
 const auth = useAuthStore()
 </script>
@@ -41,7 +42,7 @@ const auth = useAuthStore()
     </div>
     <div class="container site-footer-bottom">
       <BrandLogo compact />
-      <p>{{ brandLine }}. {{ brand.name }} là đồ án học tập, không phải sàn thương mại đang vận hành.</p>
+      <p>© {{ year }} {{ brandLine }}</p>
     </div>
   </footer>
 </template>

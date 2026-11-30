@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
+use App\Models\UserVoucher;
 use App\Models\Voucher;
 use App\Models\VoucherRedemption;
 use Illuminate\Support\Collection;
@@ -58,19 +59,23 @@ class VoucherService
         $wanted = array_values(array_unique(array_filter([$platformCode, ...$shopCodes])));
         $vouchers = collect();
         $used = collect();
+        $held = collect();
         if ($wanted !== []) {
             $vouchers = Voucher::whereIn('code', $wanted)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get()->keyBy('code');
             // The buyer's live (not released) uses of these vouchers, in one query.
             $used = VoucherRedemption::where('user_id', $buyer->id)->whereIn('voucher_id', $vouchers->pluck('id'))->whereNull('released_at')
                 ->selectRaw('voucher_id, COUNT(*) AS total')->groupBy('voucher_id')->pluck('total', 'voucher_id');
+            // Private (mission) vouchers work only for the buyer who holds them.
+            $held = UserVoucher::where('user_id', $buyer->id)->whereIn('voucher_id', $vouchers->pluck('id'))->pluck('voucher_id')->flip();
         }
         $now = now();
-        $check = function (?Voucher $voucher, string $slot, ?Shop $shop, string $base) use ($buyer, $used, $now): ?string {
+        $check = function (?Voucher $voucher, string $slot, ?Shop $shop, string $base) use ($buyer, $used, $held, $now): ?string {
             return match (true) {
                 $voucher === null => 'Mã giảm giá không tồn tại.',
                 $slot === Voucher::PLATFORM && $voucher->scope !== Voucher::PLATFORM => 'Đây là mã của gian hàng, hãy nhập ở ô mã của gian hàng đó.',
                 $slot === Voucher::SHOP && $voucher->scope !== Voucher::SHOP => 'Đây là mã toàn sàn, hãy nhập ở ô mã của sàn.',
                 $slot === Voucher::SHOP && (int) $voucher->shop_id !== (int) $shop->id => 'Mã này không thuộc gian hàng này.',
+                $voucher->visibility === Voucher::PRIVATE && ! $held->has($voucher->id) => 'Mã này chỉ dành cho tài khoản được tặng.',
                 $voucher->status !== Voucher::ACTIVE => 'Mã giảm giá đã ngừng áp dụng.',
                 $now->lt($voucher->starts_at) => 'Mã giảm giá chưa đến thời gian áp dụng.',
                 $now->gt($voucher->ends_at) => 'Mã giảm giá đã hết hạn.',
@@ -241,7 +246,12 @@ class VoucherService
      *
      * @return array<string, mixed>
      */
-    public function preview(User $buyer, array $itemIds, ?string $platformCode, array $shopCodes): array
+    /**
+     * The buyer's cart (or the chosen lines) as shop subtotals, for previews and voucher choices.
+     *
+     * @return array{0: array<int, string>, 1: Collection<int, Shop>}
+     */
+    private function cart(User $buyer, array $itemIds): array
     {
         $items = CartItem::whereHas('cart', fn ($cart) => $cart->where('user_id', $buyer->id))
             ->when($itemIds !== [], fn ($query) => $query->whereIn('id', $itemIds))
@@ -249,14 +259,59 @@ class VoucherService
             ->orderBy('id')->get();
         $subtotals = [];
         $shops = collect();
+        $deals = PriceOfferService::deals($buyer->id, $items->pluck('product_id')->all());
         foreach ($items as $item) {
             if (! $item->product?->shop) {
                 continue;
             }
             $shop = $item->product->shop;
             $shops[$shop->id] = $shop;
-            $subtotals[$shop->id] = bcadd($subtotals[$shop->id] ?? '0.00', bcmul($item->product->price, (string) $item->quantity, 2), 2);
+            $price = PriceOfferService::unitPrice($item->product, $deals->get($item->product_id), $item->quantity);
+            $subtotals[$shop->id] = bcadd($subtotals[$shop->id] ?? '0.00', bcmul($price, (string) $item->quantity, 2), 2);
         }
+
+        return [$subtotals, $shops];
+    }
+
+    /**
+     * Vouchers the buyer can pick at checkout instead of typing a code: public ones of the platform and of the shops
+     * in the cart, plus those in the buyer's wallet. Each is priced alone by plan(), so the reasons match checkout.
+     */
+    public function options(User $buyer, array $itemIds): array
+    {
+        [$subtotals, $shops] = $this->cart($buyer, $itemIds);
+        // Microseconds kept, like the stored times (a Carbon binding would drop them).
+        $now = now()->format('Y-m-d H:i:s.u');
+        $wallet = UserVoucher::where('user_id', $buyer->id)->pluck('voucher_id');
+        $candidates = Voucher::where(fn ($q) => $q->where('scope', Voucher::PLATFORM)->orWhereIn('shop_id', array_keys($subtotals)))
+            ->where('status', Voucher::ACTIVE)->where('starts_at', '<=', $now)->where('ends_at', '>', $now)
+            ->where(fn ($q) => $q->where('visibility', Voucher::PUBLIC)->orWhereIn('id', $wallet))
+            ->orderBy('id')->limit(100)->get();
+        $describe = fn (Voucher $voucher, ?string $error, string $discount): array => [
+            'id' => (string) $voucher->id, 'code' => $voucher->code, 'scope' => $voucher->scope, 'shop_id' => $voucher->shop_id ? (string) $voucher->shop_id : null,
+            'type' => $voucher->type, 'value' => $voucher->value, 'min_order' => $voucher->min_order, 'max_discount' => $voucher->max_discount,
+            'ends_at' => $voucher->ends_at->toISOString(), 'private' => $voucher->visibility === Voucher::PRIVATE, 'saved' => $wallet->contains($voucher->id),
+            'usable' => $error === null, 'reason' => $error, 'discount' => $error === null ? $discount : '0.00',
+        ];
+        $sort = fn (array $rows): array => collect($rows)->sortBy([fn ($a, $b) => $b['usable'] <=> $a['usable'], fn ($a, $b) => bccomp($b['discount'], $a['discount'], 2)])->values()->all();
+        $platform = [];
+        $byShop = array_fill_keys(array_map('strval', array_keys($subtotals)), []);
+        foreach ($candidates as $voucher) {
+            if ($voucher->scope === Voucher::PLATFORM) {
+                $plan = $this->plan($buyer, $subtotals, $shops, $voucher->code, [], false);
+                $platform[] = $describe($voucher, $plan['errors']['platform_voucher'], $plan['platform_discount']);
+            } else {
+                $plan = $this->plan($buyer, $subtotals, $shops, null, [$voucher->shop_id => $voucher->code], false);
+                $byShop[(string) $voucher->shop_id][] = $describe($voucher, $plan['errors']['shop_vouchers'][$voucher->shop_id] ?? null, $plan['parts'][$voucher->shop_id]['discount_shop'] ?? '0.00');
+            }
+        }
+
+        return ['platform' => $sort($platform), 'shops' => (object) array_map($sort, $byShop)];
+    }
+
+    public function preview(User $buyer, array $itemIds, ?string $platformCode, array $shopCodes): array
+    {
+        [$subtotals, $shops] = $this->cart($buyer, $itemIds);
         $plan = $this->plan($buyer, $subtotals, $shops, $platformCode, $shopCodes, false);
 
         return [

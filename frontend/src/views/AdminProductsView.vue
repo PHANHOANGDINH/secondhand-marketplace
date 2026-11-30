@@ -6,6 +6,7 @@ const route = useRoute(),
 import { getStatusLabel } from '../utils/labels'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
+import ShopLockedBadge from '../components/ui/ShopLockedBadge.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import AdminRecordHeader from '../components/admin/AdminRecordHeader.vue'
 import ProductPhoto from '../components/ProductPhoto.vue'
@@ -204,7 +205,7 @@ onMounted(async () => {
                   </div>
                 </td>
                 <td data-label="Trạng thái">
-                  <StatusBadge :status="product.status" domain="product" />
+                  <StatusBadge :status="product.status" domain="product" /> <ShopLockedBadge :product="product" />
                 </td>
                 <td>
                   <IconButton

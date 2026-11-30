@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Enums\PaymentMethod;
+use App\Enums\PriceOfferStatus;
 use App\Enums\ProductStatus;
 use App\Exceptions\CheckoutPlanChanged;
 use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Order;
+use App\Models\PriceOffer;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
@@ -82,6 +84,9 @@ class CheckoutService
                     }
                     $categories = $this->locks->categories();
                     $products = Product::withTrashed()->whereIn('id', $items->pluck('product_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                    // Price negotiations: units held for other buyers, and this buyer's agreed prices.
+                    $offers = PriceOffer::whereIn('product_id', $products->keys())->orderBy('id')->lockForUpdate()->get();
+                    $deals = [];
                     $total = '0.00';
                     $groups = [];
                     foreach ($items as $item) {
@@ -93,10 +98,16 @@ class CheckoutService
                         abort_if($shop?->owner_id === $buyer->id, 403, 'You cannot buy from your own shop.');
                         abort_unless($product && ! $product->trashed() && $product->status === ProductStatus::ACTIVE && $product->stock_quantity >= $item->quantity && $item->quantity >= 1 && $item->quantity <= 99 && $this->locks->eligible($shop, $accounts[$shop->owner_id], $categories, $product->category_id), 409, 'A cart item is unavailable or has insufficient stock. Refresh your cart.');
                         app(FixedPriceEligibility::class)->assertAvailable($product->id);
+                        abort_if($item->quantity > $product->stock_quantity - PriceOfferService::heldForOthers($product->id, $buyer->id, $offers), 409, 'A cart item is held for a buyer negotiating its price. Refresh your cart.');
+                        $deal = $offers->first(fn (PriceOffer $offer): bool => $offer->product_id === $product->id && $offer->buyer_id === $buyer->id && $offer->status === PriceOfferStatus::ACCEPTED && $offer->isLive());
+                        $price = PriceOfferService::unitPrice($product, $deal, $item->quantity);
+                        if ($deal && $price === (string) $deal->agreed_price) {
+                            $deals[] = $deal;
+                        }
                         $image = $product->images()->where('is_primary', true)->lockForUpdate()->first();
                         abort_unless($image, 409, 'A cart item no longer has a primary image.');
-                        $amount = OrderSummary::checked(bcmul($product->price, (string) $item->quantity, 2));
-                        $groups[$shop->id][] = ['product_id' => $product->id, 'product_name' => $product->name, 'product_image' => $image->image_path, 'product_price' => $product->price, 'quantity' => $item->quantity, 'subtotal' => $amount];
+                        $amount = OrderSummary::checked(bcmul($price, (string) $item->quantity, 2));
+                        $groups[$shop->id][] = ['product_id' => $product->id, 'product_name' => $product->name, 'product_image' => $image->image_path, 'product_price' => $price, 'quantity' => $item->quantity, 'subtotal' => $amount];
                         $total = OrderSummary::checked(bcadd($total, $amount, 2));
                     }
                     // Vouchers are locked last, after every lock above, then re-checked in full.
@@ -114,6 +125,9 @@ class CheckoutService
                     }
                     $order = app(OrderCreator::class)->create($buyer, $address, $key, $hash, $method, $channels, $groups, $products, $total, $plan);
                     $this->vouchers->commit($plan, $order, $buyer);
+                    foreach ($deals as $deal) {
+                        app(PriceOfferService::class)->ordered($buyer, $deal, $order->id);
+                    }
                     app(OrderNotificationService::class)->placed($order);
                     $cart->items()->whereIn('id', $items->pluck('id'))->delete();
                     $cart->touch();

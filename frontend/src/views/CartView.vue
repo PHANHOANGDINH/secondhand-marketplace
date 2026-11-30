@@ -25,6 +25,8 @@ const groups = computed(() => {
 const reasons = {
   AUCTION_RESERVED:
     'Sản phẩm đang được giữ cho đấu giá. Bạn có thể mua lại khi quyền mua hết hiệu lực.',
+  OFFER_RESERVED:
+    'Sản phẩm đang được giữ cho một người mua đang thỏa thuận giá. Bạn có thể mua lại khi hết thời gian giữ.',
   PRODUCT_UNAVAILABLE: 'Sản phẩm hiện không còn khả dụng. Bạn có thể xóa khỏi giỏ.',
   INSUFFICIENT_STOCK: 'Tồn kho hiện tại không đủ. Hãy giảm số lượng hoặc xóa sản phẩm.',
   OWN_SHOP: 'Bạn không thể mua sản phẩm của gian hàng mình.',
@@ -111,6 +113,10 @@ onMounted(() => cart.load())
                       item.product?.name || 'Sản phẩm không còn khả dụng'
                     }}</strong>
                     <p class="mb-1">Đơn giá hiện tại: {{ formatPrice(item.unit_price) }}</p>
+                    <p v-if="item.agreed_offer" class="mb-1 small text-success" data-agreed-price>
+                      Giá đã thỏa thuận (giá niêm yết {{ formatPrice(item.list_price) }}), áp dụng
+                      cho tối đa {{ item.agreed_offer.quantity }} sản phẩm.
+                    </p>
                     <p v-if="!item.available" class="text-danger mb-1" role="alert">
                       {{ reasons[item.unavailable_reason] || 'Sản phẩm không còn khả dụng.' }}
                     </p>

@@ -7,10 +7,13 @@ use App\Http\Requests\Domain;
 use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
+use App\Models\MessageAttachment;
 use App\Services\MessagingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConversationController extends Controller
 {
@@ -48,12 +51,22 @@ class ConversationController extends Controller
             $query->orderByDesc('id');
         }
 
-        return MessageResource::collection($query->paginate($request->integer('per_page', 30))->withQueryString());
+        return MessageResource::collection($query->with('attachments')->paginate($request->integer('per_page', 30))->withQueryString());
     }
 
     public function send(Domain\SendMessageRequest $request, Conversation $conversation): JsonResponse
     {
-        return (new MessageResource($this->service->send($request->user(), $conversation, $request->validated('body'))))->response()->setStatusCode(201);
+        return (new MessageResource($this->service->send($request->user(), $conversation, (string) $request->validated('body', ''), $request->file('attachments', []))))->response()->setStatusCode(201);
+    }
+
+    /** A photo or video of a message, only for the two people in the conversation (stored privately). */
+    public function attachment(Domain\DomainRequest $request, Conversation $conversation, MessageAttachment $attachment): StreamedResponse
+    {
+        Gate::authorize('view', $conversation);
+        abort_unless($attachment->message()->where('conversation_id', $conversation->id)->exists(), 404);
+        abort_unless(Storage::disk(MessagingService::DISK)->exists($attachment->path), 404);
+
+        return Storage::disk(MessagingService::DISK)->response($attachment->path, null, ['Content-Type' => $attachment->mime_type, 'Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function read(Domain\ReadConversationRequest $request, Conversation $conversation): JsonResponse

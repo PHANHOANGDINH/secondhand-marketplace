@@ -21,7 +21,8 @@ class VoucherManagementService
 
     public function query(): Builder
     {
-        return Voucher::query()->with('shop:id,name,slug,owner_id,deleted_at')->withExists('redemptions as has_redemptions')->orderByDesc('id');
+        // Mission rewards (PRIVATE, one per buyer) are managed through their mission, not listed one by one.
+        return Voucher::where('visibility', Voucher::PUBLIC)->with('shop:id,name,slug,owner_id,deleted_at')->withExists('redemptions as has_redemptions')->orderByDesc('id');
     }
 
     public function create(User $actor, ?Shop $shop, array $data): Voucher

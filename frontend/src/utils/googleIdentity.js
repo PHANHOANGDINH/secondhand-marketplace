@@ -1,5 +1,5 @@
-// "Continue with Google" uses Google Identity Services: Google's script draws the button and, after the
-// visitor picks an account, hands back an ID token that the API verifies.
+// "Continue with Google": our own button opens Google's account chooser (Google Identity Services,
+// OAuth token client). The access token it returns is checked by the API.
 const SCRIPT_URL = 'https://accounts.google.com/gsi/client'
 
 /** The OAuth Web client id (public). Empty means Google sign-in is not set up. */
@@ -7,9 +7,9 @@ export const googleClientId = () => (import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
 
 let loading = null
 
-/** Loads the script once and resolves with `google.accounts.id`. */
+/** Loads the script once and resolves with `google.accounts.oauth2`. */
 export function loadGoogleIdentity() {
-  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id)
+  if (window.google?.accounts?.oauth2) return Promise.resolve(window.google.accounts.oauth2)
   if (loading) return loading
   loading = new Promise((resolve, reject) => {
     const script = document.createElement('script')
@@ -17,8 +17,8 @@ export function loadGoogleIdentity() {
     script.async = true
     script.defer = true
     script.onload = () =>
-      window.google?.accounts?.id
-        ? resolve(window.google.accounts.id)
+      window.google?.accounts?.oauth2
+        ? resolve(window.google.accounts.oauth2)
         : reject(new Error('Google Identity Services unavailable'))
     script.onerror = () => reject(new Error('Google Identity Services failed to load'))
     document.head.appendChild(script)

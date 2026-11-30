@@ -2,8 +2,10 @@
 
 ## Phạm vi
 Nút "Tiếp tục với Google" (logo Google) trên trang đăng nhập; trang đăng ký hiện "Đăng ký bằng Google".
-Dùng Google Identity Services (GIS): trình duyệt nhận ID token từ Google, API kiểm tra rồi mở session Sanctum
-như đăng nhập thường. Không cài package mới (không Socialite), không cần client secret.
+Dùng Google Identity Services (GIS), OAuth token client: nút của Passdi luôn ghi "Tiếp tục với Google" (không dùng
+nút cá nhân hóa "Tiếp tục bằng tên …" của Google); bấm vào mở bảng chọn tài khoản (`prompt: select_account`) nên
+người dùng chọn/đổi tài khoản mỗi lần. API kiểm tra access token rồi mở session Sanctum như đăng nhập thường.
+Không cài package mới (không Socialite), không cần client secret.
 
 ## Quyết định nghiệp vụ (đã chốt với chủ dự án)
 | Tình huống | Xử lý |
@@ -15,9 +17,10 @@ như đăng nhập thường. Không cài package mới (không Socialite), khô
 | Tài khoản `SUSPENDED` | 403 `ACCOUNT_INACTIVE`, không mở session |
 
 ## Backend
-- `POST /api/v1/auth/google` `{credential, remember?}` — middleware `EnsureSpaSession`, `throttle:login`.
-- `GoogleSignInService::verify`: gọi `oauth2.googleapis.com/tokeninfo`, bắt buộc `aud` = `GOOGLE_CLIENT_ID`,
-  `iss` là accounts.google.com, `exp` còn hạn, `email_verified` = true. Sai → 422 `credential`.
+- `POST /api/v1/auth/google` `{access_token, remember?}` — middleware `EnsureSpaSession`, `throttle:login`.
+- `GoogleSignInService::verify`: `oauth2.googleapis.com/tokeninfo?access_token=` bắt buộc `aud` = `GOOGLE_CLIENT_ID`
+  (token cấp cho app khác bị từ chối, không gọi tiếp) và `expires_in` > 0; rồi `openidconnect.googleapis.com/v1/userinfo`
+  (Bearer) lấy `sub`, email, tên: `sub` phải khớp tokeninfo, `email_verified` = true. Sai → 422 `access_token`.
 - `resolve`: transaction + `lockForUpdate` (tìm theo `google_id`, rồi theo email, kể cả bản ghi xóa mềm);
   trùng unique do 2 request song song → thử lại một lần.
 - Audit log: `user.registered_google`, `user.google_linked`.
@@ -26,9 +29,10 @@ như đăng nhập thường. Không cài package mới (không Socialite), khô
 - Migration `2026_11_23_000000_add_google_id_to_users`: cột `google_id` nullable, unique (additive).
 
 ## Frontend
-- `components/auth/GoogleSignInButton.vue`: tải script GIS một lần (`utils/googleIdentity.js`), vẽ nút
-  chính chủ của Google (`continue_with`/`signup_with`, `locale: vi`, theo theme sáng/tối), popup.
-- Khi đang tải / không tải được: nút giữ chỗ cùng logo, bị vô hiệu, có ghi chú tiếng Việt.
+- `components/auth/GoogleSignInButton.vue`: tải script GIS một lần (`utils/googleIdentity.js`), `initTokenClient`
+  (scope `openid email profile`); nút riêng logo G + "Tiếp tục với Google"/"Đăng ký bằng Google", cùng cỡ nút "Đăng nhập".
+  Bấm → `requestAccessToken({prompt: 'select_account'})` ngay trong sự kiện click (trình duyệt cho mở popup).
+- Đóng bảng chọn / từ chối quyền: im lặng. Popup bị chặn: báo tiếng Việt. Đang tải / không tải được: nút bị vô hiệu.
 - Không có `VITE_GOOGLE_CLIENT_ID`: bản build ẩn nút; khi `npm run dev` hiện nút mờ nhắc cấu hình.
 - `AuthForm.vue`: `continueWithGoogle` dùng chung luồng chuyển hướng an toàn (`redirect`) với đăng nhập thường;
   lỗi hiển thị tiếng Việt (`googleAuthError`).
@@ -49,13 +53,13 @@ như đăng nhập thường. Không cài package mới (không Socialite), khô
 ## Kiểm chứng
 | Lệnh | Kết quả |
 |---|---|
-| `php artisan test` (DB test) | 574/574 đạt, 7127 assertion (mới: `GoogleAuthTest` 9 test) |
+| `php artisan test` (DB test) | 574/574 đạt, 7127 assertion (lần đầu); sau khi đổi sang access token: `GoogleAuthTest` 17/17, `AuthTest` đạt |
 | `pint --test` | đạt |
-| `vitest run` | 610/610 đạt (mới: `GoogleSignIn.spec.js` 5 test) |
+| `vitest run` | 612/612 đạt (`GoogleSignIn.spec.js` 7 test) |
 | `oxlint .` / `eslint .` (không --fix) | 0 lỗi |
 | `vite build` | đạt |
 
 ## Giới hạn
-- Chưa thử popup Google thật vì chưa có client id; test dùng `Http::fake` và mock `google.accounts.id`.
-- `tokeninfo` là một request mạng tới Google mỗi lần đăng nhập; phù hợp quy mô hiện tại.
+- Test dùng `Http::fake` và mock `google.accounts.oauth2`; trên Docker, token giả bị Google từ chối → 422 (đi tới Google thật).
+- Mỗi lần đăng nhập gọi Google 2 request (tokeninfo + userinfo); phù hợp quy mô hiện tại.
 - Không lấy ảnh đại diện Google (`avatar_path` là file lưu cục bộ).

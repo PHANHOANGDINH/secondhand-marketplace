@@ -44,3 +44,58 @@
 | Máy in laser HP LaserJet 1020 | [Joydeep](https://commons.wikimedia.org/wiki/File:HP_LaserJet_1020_printer.jpg) | CC BY-SA 3.0 |
 | Đàn guitar acoustic Yamaha FG-331 | [Veradrive](https://commons.wikimedia.org/wiki/File:Yamaha_Acoustic_Guitar_FG-331v2.jpg) | CC0 |
 | Đàn organ Yamaha PSR-270 | [Housing Works Thrift Shops](https://commons.wikimedia.org/wiki/File:Yamaha_PSR-270_-_angled.jpg) | CC BY-SA 2.0 |
+| Samsung Galaxy S20 5G 128GB xanh nhạt | [Danish971](https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_S20.jpg) | CC BY-SA 4.0 |
+| Samsung Galaxy S20 Ultra 5G kèm ốp | [PantheraLeo1359531](https://commons.wikimedia.org/wiki/File:Gr%C3%B6%C3%9Fenvergleich_Samsung_Galaxy_S10_und_S20_Ultra_5G.jpg) | CC BY 4.0 |
+| iPhone 11 Pro 256GB xám | [TzarN64](https://commons.wikimedia.org/wiki/File:IPhone_XS_and_iPhone_11_Pro_together.jpg) | CC BY-SA 4.0 |
+| Nokia 3310 vỏ xanh dương | [Michael Brandtner](https://commons.wikimedia.org/wiki/File:Nokia_3310_blue.jpg) | Public domain |
+| Lenovo ThinkPad X1 Carbon bàn phím tiếng Nhật | [TAKA@P.P.R.S](https://commons.wikimedia.org/wiki/File:ThinkPad_X1_Carbon_Japanese_Keyboard.jpg) | CC BY-SA 2.0 |
+| Laptop Lenovo ThinkPad T460 văn phòng | [Lydie maliki](https://commons.wikimedia.org/wiki/File:IMG_wiki_permance_1.jpg) | CC0 |
+| MacBook Air 11 inch 2015 | [raneko](https://commons.wikimedia.org/wiki/File:MacBook_vs_MacBook_Air.png) | CC BY 2.0 |
+| MacBook Air 13 inch 2012 kèm giá đỡ | [Matthew Pearce](https://commons.wikimedia.org/wiki/File:MacBook_Air_Station;_May_2012.jpg) | CC BY 2.0 |
+| MacBook Air 13 inch 2017 bạc | [Aleksi Tappura a](https://commons.wikimedia.org/wiki/File:Laptop_on_a_desk_(Unsplash).jpg) | CC0 |
+| iPad mini 6 Wi-Fi 64GB bạc | [KK IN HK](https://commons.wikimedia.org/wiki/File:IPad_Mini.png) | CC BY-SA 4.0 |
+| iPad mini 7 kèm bàn phím bluetooth | [茅野ふたば](https://commons.wikimedia.org/wiki/File:IPad_mini_7.jpg) | CC BY-SA 4.0 |
+| Apple Watch Series 4 44mm nhôm xám (không dây) | [— aconcagua ( talk )](https://commons.wikimedia.org/wiki/File:Apple_Watch_Series_4_40mm_space_gray_Aluminum.jpg) | CC BY-SA 4.0 |
+| Máy ảnh film Canon AE-1 Program còn hộp | [Joe Haupt from USA](https://commons.wikimedia.org/wiki/File:Vintage_Canon_AE-1_Program_35mm_SLR_Camera,_Made_In_Japan_(13385005424).jpg) | CC BY-SA 2.0 |
+| Máy ảnh Canon AE-1 bạc kèm đèn flash | [huzu1959 from Saitama, Japan](https://commons.wikimedia.org/wiki/File:Canon_AE-1_(4893578137).jpg) | CC BY 2.0 |
+| Thân máy Nikon D90 (body) | [Jacek Halicki](https://commons.wikimedia.org/wiki/File:2023_Nikon_D90_(2).jpg) | CC BY-SA 4.0 |
+| Nikon D90 kèm ống Nikkor 18-200mm | [Olaf Oliviero Riemer](https://commons.wikimedia.org/wiki/File:Nikon-D90-DSLR.jpg) | CC BY-SA 3.0 |
+| Tai nghe Sony WH-1000XM3 kèm hộp đựng | [www.digitalpush.net](https://commons.wikimedia.org/wiki/File:Sony-WH-1000XM3-kabellose-Bluetooth-Noise-Cancelling-Kopfhoerer.jpg) | CC BY 4.0 |
+| Tai nghe chống ồn Sony WH-1000XM3 đen | [www.digitalpush.net](https://commons.wikimedia.org/wiki/File:Sony-WH-1000XM3-kabellose-Bluetooth-Noise-Cancelling-Kopfhoerer.5.jpg) | CC BY 4.0 |
+| Bàn phím cơ đèn LED RGB | [SolarMainframe](https://commons.wikimedia.org/wiki/File:Mechanical_Keyboard.jpg) | CC BY-SA 4.0 |
+| Quần jean Levi's 501 rách gối | [Köttbulleledaren](https://commons.wikimedia.org/wiki/File:Levi%27s_501.jpg) | CC BY-SA 4.0 |
+| Quần jean Levi's 501 đen | [Jeangagnon](https://commons.wikimedia.org/wiki/File:Levi%27s_501_black.jpg) | CC BY-SA 4.0 |
+| Giày Adidas Stan Smith gót đen size 42 | [Blunt.](https://commons.wikimedia.org/wiki/File:Adidas_Stan_Smith_wht-blk.jpg) | CC BY-SA 3.0 |
+| Đồng hồ Casio F-91W còn hộp | [Multicherry](https://commons.wikimedia.org/wiki/File:Casio_F-91W_watch_(2023)_(packaging_and_contents)_(ii).jpg) | CC BY-SA 4.0 |
+| Túi vải lính cũ màu nâu | [Unknown author Unknown author](https://commons.wikimedia.org/wiki/File:Backpack,_military_(AM_649317-3).jpg) | CC BY 4.0 |
+| Nồi cơm điện Panasonic SR-L15H8 1,5 lít | [Dinkun Chen](https://commons.wikimedia.org/wiki/File:Panasonic_RICE_COOKER_SR-L15H8.jpg) | CC BY-SA 4.0 |
+| Nồi cơm điện Philips HD4711 | [Ask27](https://commons.wikimedia.org/wiki/File:Philips_HD4711_in_showroom_20100825.jpg) | CC BY-SA 3.0 |
+| Ấm moka Bialetti đỏ dùng bếp từ | [Olgierd Rudak](https://commons.wikimedia.org/wiki/File:Kawiarka_Bialetti_Moka_Induction_(2022-10-09).jpg) | CC BY-SA 4.0 |
+| Bộ 7 cuốn Harry Potter bìa cứng (bản nước ngoài) | [יעקב](https://commons.wikimedia.org/wiki/File:Harry_Potter_books_in_Georgian1768.jpg) | CC0 |
+| Lô sách cổ bìa da để trang trí | [Benjamín Núñez González](https://commons.wikimedia.org/wiki/File:Old_books,_Madrid,_Espa%C3%B1a,_2016_01.JPG) | CC BY-SA 4.0 |
+| Máy tính Casio fx-140 đời cũ | [Mk2010](https://commons.wikimedia.org/wiki/File:Casio_fx-140_10_digit_scientific_calculator.jpg) | CC BY 4.0 |
+| Máy tính lập trình Casio fx-5800P | [軍事用懐中電灯](https://commons.wikimedia.org/wiki/File:CASIO_fx-5800P_SUPER-FX_PLUS_Scientific_Calculator.jpg) | CC BY 4.0 |
+| Máy tính Casio FX-100 College | [Pittigrilli](https://commons.wikimedia.org/wiki/File:Casio_FX-100_College,_scientific_calculator_for_use_in_schools,_1980s.jpg) | CC BY-SA 4.0 |
+| Honda Wave 125i 2022 vành đúc xám | [Chanokchon](https://commons.wikimedia.org/wiki/File:2022_Honda_Wave_125i_(Alloy).png) | CC BY-SA 4.0 |
+| Honda Wave 125i 2021 đỏ đen | [Chanokchon](https://commons.wikimedia.org/wiki/File:2021_Honda_Wave_125i_(Alloy).png) | CC BY-SA 4.0 |
+| Honda Wave 110i 2022 đỏ | [Chanokchon](https://commons.wikimedia.org/wiki/File:2022_Honda_Wave_110i_(Alloy).png) | CC BY-SA 4.0 |
+| Honda Super Cub C100 đời 1958 (xe sưu tầm) | [Mj-bird](https://commons.wikimedia.org/wiki/File:Honda_super_cub,_1st_Gen._1958,_Left_side.jpg) | CC BY-SA 3.0 |
+| Xe đạp địa hình Giant vàng đen | [David Adam Kess](https://commons.wikimedia.org/wiki/File:Giant_Mountain_Bike_at_the_BMX_track_(Parque_La_Carolina).jpg) | CC BY-SA 4.0 |
+| Sofa da đen chần nút kiểu Chesterfield | [www.Pixel.la Free Stock Photos](https://commons.wikimedia.org/wiki/File:Black-couch-furniture-living-room_(24300316346).jpg) | CC0 |
+| Bộ sofa góc da màu nâu kèm bàn tròn | [Marcus Quigmire from Florida, USA](https://commons.wikimedia.org/wiki/File:Living_Room_Couch_(2284467148).jpg) | CC BY-SA 2.0 |
+| Ghế đôi sắt sơn trắng sân vườn | [Love_seat_-_garden_furniture.jpg : Andy Roberts from East London, England deriva](https://commons.wikimedia.org/wiki/File:Love_seat_-_garden_furniture_cropped.jpg) | CC BY 2.0 |
+| Đèn bàn đế đồng bóng Edison kiểu cổ | [Eric Polk](https://commons.wikimedia.org/wiki/File:5_light_fixture_detail.jpg) | CC BY-SA 4.0 |
+| Tủ lạnh mini 50 lít cho phòng trọ | [BrittanyJ](https://commons.wikimedia.org/wiki/File:Inside_Haier_Mini_Refridgerator_(Full).JPG) | CC BY-SA 3.0 |
+| Máy giặt cửa trước 7kg màu bạc | [Fanti Salms](https://commons.wikimedia.org/wiki/File:Front_Load_Washing_Machine.jpg) | CC BY-SA 3.0 |
+| Máy giặt Fagor cửa trước 6kg | [Dany kg](https://commons.wikimedia.org/wiki/File:Fagor_washing_machine_front_FF6314.jpg) | Public domain |
+| Quạt đứng Vinawind màu đen | [Donald Trung](https://commons.wikimedia.org/wiki/File:Vinawind_standing_black_fan_(2017).jpg) | CC BY-SA 4.0 |
+| LEGO set 102 tàu hỏa motor 4.5V (đồ sưu tầm) | [E mln e](https://commons.wikimedia.org/wiki/File:Lego_set_102,_moteur_4.5V,_train_themed.png) | CC BY 4.0 |
+| Bộ tạ tay bọc nhựa nhiều màu 1–5kg | [Ser Amantio di Nicolao](https://commons.wikimedia.org/wiki/File:Colorful_dumbbells_of_various_sizes.jpg) | CC BY-SA 4.0 |
+| Lều cắm trại 2 người màu trắng | [NPS](https://commons.wikimedia.org/wiki/File:Tent_camping_at_Hurricane_River_Campground_(8ab7ecf4-55e8-462b-a159-b0ce7ade5a0d).JPG) | Public domain |
+| Ghế xoay gỗ bọc da kiểu cổ | [Grierson, Aimer and Draffin](https://commons.wikimedia.org/wiki/File:Chair,_swivel_desk_(AM_53362-1).jpg) | CC BY 4.0 |
+| Máy in màu đa năng HP Color LaserJet CM1312nfi | [Sgroey](https://commons.wikimedia.org/wiki/File:HP_Color_LaserJet_CM1312nfi_Multifunction_Printer.jpg) | CC BY-SA 4.0 |
+| Máy in laser HP LaserJet 4000 | [diskdepot.co.uk](https://commons.wikimedia.org/wiki/File:Hp-laserjet-printer.png) | CC BY-SA 3.0 |
+| Đàn guitar Yamaha 12 dây | [Peternick2468](https://commons.wikimedia.org/wiki/File:12_string_Yamaha_acoustic_guitar.jpg) | CC BY-SA 4.0 |
+| Đàn guitar Yamaha FG-312 12 dây đời 1980 | [John Clift](https://commons.wikimedia.org/wiki/File:Yamaha_FG-312_12-String_Acoustic_Guitar_(1977-1981).jpg) | CC BY 2.0 |
+| Đàn guitar Yamaha FG-365SII kèm bao | [own work](https://commons.wikimedia.org/wiki/File:Yamaha_FG-365SII_Acoustic_Guitar.jpg) | CC BY-SA 3.0 |
+| Đàn organ Yamaha PSR-28 | [deepsonic from Switzerland](https://commons.wikimedia.org/wiki/File:Yamaha_PSR-28_(43411869244).jpg) | CC BY-SA 2.0 |

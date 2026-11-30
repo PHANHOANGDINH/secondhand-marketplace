@@ -34,10 +34,26 @@ export const videoStatusLabels = {
 export const productStatusLabels = {
   ...statusLabels, PENDING: 'Chờ xem xét', REJECTED: 'Bị gỡ',
 }
+export const returnStatusLabels = {
+  REQUESTED: 'Chờ người bán phản hồi', APPROVED: 'Đã đồng ý trả hàng', REJECTED: 'Bị từ chối',
+  DISPUTED: 'Đang khiếu nại', RETURN_SHIPPING: 'Đang gửi trả', RECEIVED: 'Người bán đã nhận lại',
+  REFUNDED: 'Đã hoàn tiền', CANCELLED: 'Đã hủy yêu cầu',
+}
+export const returnReasonLabels = {
+  NOT_AS_DESCRIBED: 'Không đúng mô tả', DAMAGED: 'Hàng lỗi, hư hỏng', WRONG_ITEM: 'Giao sai món',
+  MISSING_PARTS: 'Thiếu phụ kiện', CHANGED_MIND: 'Đổi ý, không cần nữa', OTHER: 'Lý do khác',
+}
+// Seller-fault reasons: free for the buyer once the seller or an administrator accepts.
+export const sellerFaultReasons = ['NOT_AS_DESCRIBED', 'DAMAGED', 'WRONG_ITEM', 'MISSING_PARTS']
+export const offerStatusLabels = {
+  PENDING: 'Chờ người bán trả lời', COUNTERED: 'Người bán đề nghị giá khác', ACCEPTED: 'Đã chốt giá',
+  DECLINED: 'Bị từ chối', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', ORDERED: 'Đã đặt hàng',
+}
 export const roleLabels = { USER: 'Người dùng', ADMIN: 'Quản trị viên' }
 const groups = {
   order: orderStatusLabels, payment: paymentStatusLabels, auction: auctionStatusLabels,
   settlement: settlementStatusLabels, video: videoStatusLabels, product: productStatusLabels,
+  return: returnStatusLabels, offer: offerStatusLabels,
 }
 export const getStatusLabel = (value, domain) => {
   const labels = Object.hasOwn(groups, domain) ? groups[domain] : statusLabels

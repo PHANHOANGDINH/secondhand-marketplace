@@ -1,84 +1,64 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { googleClientId, loadGoogleIdentity } from '../../utils/googleIdentity'
-import { useTheme } from '../../composables/useTheme'
 
-// Google's own button (logo, "Tiếp tục với Google", account chooser). Until it is drawn, or when the
-// script cannot load, a look-alike placeholder holds the place so the form does not jump.
+// Always the same "Tiếp tục với Google" button (never Google's personalised one): a click opens
+// Google's account chooser, so the visitor can pick or switch accounts every time.
 const props = defineProps({ registration: Boolean, disabled: Boolean })
-const emit = defineEmits(['credential'])
+// `token`: the access token for the API. `error`: Google could not open or finish the chooser.
+const emit = defineEmits(['token', 'error'])
 const clientId = googleClientId()
-const { isDark } = useTheme()
-const host = ref(null)
 const state = ref(clientId ? 'loading' : 'unconfigured')
 // Without a client id the button only shows while developing, as a reminder to set it up.
 const visible = computed(() => state.value !== 'unconfigured' || import.meta.env.DEV)
-const placeholderTitle = computed(
-  () =>
-    ({
-      unconfigured: 'Chưa cấu hình VITE_GOOGLE_CLIENT_ID',
-      failed: 'Không tải được Google. Vui lòng kiểm tra kết nối mạng.',
-    })[state.value] || '',
-)
-let identity = null
+const label = computed(() => (props.registration ? 'Đăng ký bằng Google' : 'Tiếp tục với Google'))
+let client = null
 let mounted = false
-
-function render() {
-  if (!identity || !host.value) return
-  host.value.replaceChildren()
-  identity.renderButton(host.value, {
-    type: 'standard',
-    theme: isDark.value ? 'filled_black' : 'outline',
-    size: 'large',
-    text: props.registration ? 'signup_with' : 'continue_with',
-    shape: 'rectangular',
-    logo_alignment: 'center',
-    locale: 'vi',
-    // Google accepts 200–400px; fill the form up to that.
-    width: Math.max(200, Math.min(400, Math.floor(host.value.clientWidth || 400))),
-  })
-}
 
 onMounted(async () => {
   mounted = true
   if (!clientId) return
   try {
-    identity = await loadGoogleIdentity()
+    const oauth2 = await loadGoogleIdentity()
+    if (!mounted) return
+    client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'openid email profile',
+      prompt: 'select_account',
+      callback: (response) => {
+        if (response?.access_token) emit('token', response.access_token)
+        // The visitor declined on Google's consent page: nothing to report.
+        else if (response?.error && response.error !== 'access_denied')
+          emit('error', response.error)
+      },
+      // Closing the chooser is a choice, not an error.
+      error_callback: (error) => {
+        if (error?.type !== 'popup_closed') emit('error', error?.type || 'unknown')
+      },
+    })
+    state.value = 'ready'
   } catch {
     if (mounted) state.value = 'failed'
-    return
   }
-  if (!mounted) return
-  identity.initialize({
-    client_id: clientId,
-    callback: ({ credential }) => {
-      if (credential && !props.disabled) emit('credential', credential)
-    },
-    ux_mode: 'popup',
-    context: props.registration ? 'signup' : 'signin',
-    itp_support: true,
-    use_fedcm_for_button: true,
-  })
-  state.value = 'ready'
-  await nextTick()
-  render()
 })
-watch(isDark, render)
 onBeforeUnmount(() => {
   mounted = false
-  identity?.cancel?.()
 })
+
+// Called straight from the click so the browser allows Google's popup.
+function choose() {
+  if (state.value !== 'ready' || props.disabled || !client) return
+  client.requestAccessToken({ prompt: 'select_account' })
+}
 </script>
 <template>
-  <div v-if="visible" class="auth-google" :class="{ 'is-disabled': disabled }">
-    <div v-show="state === 'ready'" ref="host" class="auth-google-host" />
+  <div v-if="visible" class="auth-google">
     <button
-      v-if="state !== 'ready'"
       type="button"
-      class="auth-google-placeholder"
-      disabled
-      :title="placeholderTitle"
-      :aria-label="placeholderTitle || 'Tiếp tục với Google'"
+      class="auth-google-button"
+      :disabled="state !== 'ready' || disabled"
+      :aria-busy="state === 'loading'"
+      @click="choose"
     >
       <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true" focusable="false">
         <path
@@ -98,12 +78,12 @@ onBeforeUnmount(() => {
           d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
         />
       </svg>
-      <span>{{ registration ? 'Đăng ký bằng Google' : 'Tiếp tục với Google' }}</span>
+      <span>{{ label }}</span>
     </button>
     <p v-if="state === 'unconfigured' || state === 'failed'" class="auth-google-note" role="note">
       {{
         state === 'failed'
-          ? 'Không tải được nút Google. Vui lòng kiểm tra kết nối mạng.'
+          ? 'Không tải được đăng nhập Google. Vui lòng kiểm tra kết nối mạng.'
           : 'Đăng nhập Google chưa được cấu hình (VITE_GOOGLE_CLIENT_ID).'
       }}
     </p>

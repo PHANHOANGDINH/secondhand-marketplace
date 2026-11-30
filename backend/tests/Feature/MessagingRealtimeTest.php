@@ -54,7 +54,7 @@ class MessagingRealtimeTest extends TestCase
             $payload = $event->broadcastWith();
             $this->assertSame(['conversation_id', 'message'], array_keys($payload));
             $this->assertSame((string) $conversation->id, $payload['conversation_id']);
-            $this->assertSame(['id', 'sender_id', 'body', 'created_at'], array_keys($payload['message']));
+            $this->assertSame(['id', 'sender_id', 'body', 'attachments', 'created_at'], array_keys($payload['message']));
             $this->assertSame($id, $payload['message']['id']);
             $this->assertSame((string) $buyer->id, $payload['message']['sender_id']);
             $this->assertSame('Còn hàng không?', $payload['message']['body']);

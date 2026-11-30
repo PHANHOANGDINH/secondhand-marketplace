@@ -8,6 +8,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import ReportDialog from '../components/ReportDialog.vue'
 import ShopProducts from '../components/ShopProducts.vue'
+import ShopVoucherStrip from '../components/ShopVoucherStrip.vue'
 import ShopReviews from '../components/ShopReviews.vue'
 import StarRating from '../components/ui/StarRating.vue'
 const route = useRoute(),
@@ -55,6 +56,7 @@ watch(() => route.params.slug, load, { immediate: true })
           <ReportDialog target-type="SHOP" :target-id="shop.id" label="Báo cáo gian hàng" />
         </div>
       </div>
+      <ShopVoucherStrip :slug="shop.slug" />
       <ShopProducts :shop-id="shop.id" />
       <ShopReviews :shop="shop" @summary="rating = $event"
     /></template>

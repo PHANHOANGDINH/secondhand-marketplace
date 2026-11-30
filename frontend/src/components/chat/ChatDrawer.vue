@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useMessaging } from '../../composables/useMessaging'
 import EmptyState from '../ui/EmptyState.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import { formatPrice } from '../../composables/productPresentation'
 const chat = useMessaging(),
   panel = ref(null),
@@ -11,6 +12,24 @@ let previousFocus,
   previousOverflow,
   locked = false
 const bodyLength = computed(() => Array.from(chat?.draft.value || '').length)
+// Photos (up to 5, 5 MB each) or one video (50 MB); the server checks again.
+const fileError = ref('')
+function pickFiles(event) {
+  const picked = Array.from(event.target.files || [])
+  event.target.value = ''
+  const videos = picked.filter((file) => file.type.startsWith('video/'))
+  fileError.value =
+    videos.length > 1 || (videos.length === 1 && picked.length > 1)
+      ? 'Mỗi tin nhắn gửi 1 video, hoặc tối đa 5 ảnh.'
+      : picked.length > 5
+        ? 'Tối đa 5 ảnh mỗi tin nhắn.'
+        : picked.some((file) => file.type.startsWith('image/') && file.size > 5 * 1024 * 1024)
+          ? 'Mỗi ảnh tối đa 5 MB.'
+          : videos.some((file) => file.size > 50 * 1024 * 1024)
+            ? 'Video tối đa 50 MB.'
+            : ''
+  if (!fileError.value) chat.files.value = picked
+}
 const time = (value) =>
   value
     ? new Intl.DateTimeFormat('vi-VN', {
@@ -204,7 +223,21 @@ onUnmounted(release)
                   class="chat-bubble"
                   :class="{ mine: message.sender_id === String(chat.auth.user?.id) }"
                 >
-                  <p>{{ message.body }}</p>
+                  <p v-if="message.body">{{ message.body }}</p>
+                  <div v-if="message.attachments?.length" class="chat-files">
+                    <template v-for="file in message.attachments" :key="file.id">
+                      <video
+                        v-if="file.kind === 'VIDEO'"
+                        :src="file.url"
+                        controls
+                        preload="metadata"
+                        class="chat-file-video"
+                      />
+                      <a v-else :href="file.url" target="_blank" rel="noopener"
+                        ><img :src="file.url" alt="Ảnh trong tin nhắn" loading="lazy" class="chat-file-image"
+                      /></a>
+                    </template>
+                  </div>
                   <time :datetime="message.created_at">{{ time(message.created_at) }}</time>
                 </article>
               </div>
@@ -226,16 +259,42 @@ onUnmounted(release)
                   :disabled="chat.sending.value || chat.historyBusy.value"
                   :aria-describedby="'chat-body-help'"
                 />
+                <ul v-if="chat.files.value.length" class="chat-picked" aria-label="Tệp sẽ gửi">
+                  <li v-for="(file, index) in chat.files.value" :key="index">
+                    {{ file.name }}
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0"
+                      :aria-label="`Bỏ ${file.name}`"
+                      @click="chat.files.value = chat.files.value.filter((_, i) => i !== index)"
+                    >
+                      ×
+                    </button>
+                  </li>
+                </ul>
+                <p v-if="fileError" class="text-danger small mb-0" role="alert">{{ fileError }}</p>
                 <div class="d-flex align-items-center justify-content-between gap-2">
-                  <small id="chat-body-help" class="text-muted"
-                    >{{ bodyLength }}/1000 · Chỉ gửi văn bản</small
+                  <label class="btn btn-outline-secondary btn-sm chat-attach" title="Gửi ảnh hoặc video">
+                    <AppIcon name="image" :size="16" /><span class="visually-hidden">Đính kèm ảnh hoặc video</span>
+                    <input
+                      type="file"
+                      class="visually-hidden"
+                      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                      multiple
+                      data-chat-files
+                      :disabled="chat.sending.value || chat.historyBusy.value"
+                      @change="pickFiles"
+                    />
+                  </label>
+                  <small id="chat-body-help" class="text-muted me-auto"
+                    >{{ bodyLength }}/1000 · Tối đa 5 ảnh hoặc 1 video</small
                   ><button
                     class="btn btn-primary"
                     type="submit"
                     :disabled="
                       chat.sending.value ||
                       chat.historyBusy.value ||
-                      !chat.draft.value.trim() ||
+                      (!chat.draft.value.trim() && !chat.files.value.length) ||
                       bodyLength > 1000
                     "
                   >
@@ -256,6 +315,44 @@ onUnmounted(release)
   </Teleport>
 </template>
 <style scoped>
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.25rem 0;
+}
+.chat-file-image {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+.chat-file-video {
+  width: 220px;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+.chat-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.chat-picked li {
+  max-width: 100%;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.chat-attach {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
 .chat-overlay {
   position: fixed;
   inset: 0;

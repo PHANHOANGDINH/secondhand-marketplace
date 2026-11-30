@@ -19,7 +19,7 @@ class SellerOrderController extends Controller
 {
     public function index(SellerOrderListRequest $request): AnonymousResourceCollection
     {
-        $query = ShopOrder::whereIn('shop_id', Shop::withTrashed()->where('owner_id', $request->user()->id)->select('id'))->with(['shop', 'order.payments', 'orderItems']);
+        $query = ShopOrder::whereIn('shop_id', Shop::withTrashed()->where('owner_id', $request->user()->id)->select('id'))->with(['shop', 'order.payments', 'orderItems', 'returnRequests']);
         if ($request->boolean('action_required')) {
             app(SellerInventoryService::class)->actionableOrders($query);
         }
@@ -40,7 +40,7 @@ class SellerOrderController extends Controller
     {
         Gate::authorize('view', $shopOrder);
 
-        return new ShopOrderResource($shopOrder->load(['shop', 'order.payments', 'orderItems']));
+        return new ShopOrderResource($shopOrder->load(['shop', 'order.payments', 'orderItems', 'returnRequests']));
     }
 
     public function updateStatus(UpdateShopOrderRequest $request, ShopOrder $shopOrder, ShopOrderService $service): ShopOrderResource

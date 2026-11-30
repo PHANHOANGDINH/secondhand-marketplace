@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
-import { brand } from '../config/brand'
+import { brand, platformCommissionPercent } from '../config/brand'
 // Information pages linked from the footer. Plain content, no data; three layouts share one file:
 // cards (things to do, each with its next step), checklist (rules to keep in mind), document (numbered text).
 const props = defineProps({ page: { type: String, required: true } })
@@ -39,7 +39,7 @@ const pages = {
     title: 'Liên hệ',
     lead: 'Chọn đúng nơi để được trả lời nhanh nhất.',
     layout: 'cards',
-    notice: `${brand.name} là đồ án học tập nên không có tổng đài hay hộp thư hỗ trợ.`,
+    notice: `${brand.name} không có tổng đài hay hộp thư hỗ trợ: mọi trao đổi diễn ra ngay trên sàn, qua Chat và nút "Báo cáo".`,
     sections: [
       { icon: 'message', heading: 'Người mua và người bán', text: 'Trao đổi về một món đồ bằng nút "Nhắn người bán" ở trang sản phẩm; tin nhắn nằm trong mục Chat.', link: ['/products', 'Tìm món đồ'] },
       { icon: 'flag', heading: 'Quản trị viên', text: 'Các vấn đề về nội dung được gửi qua nút "Báo cáo" ở tin đăng hoặc gian hàng.', link: ['/reports', 'Xem báo cáo của tôi'] },
@@ -50,12 +50,13 @@ const pages = {
     lead: 'Mỗi món đồ cũ là một đời mới cho ai đó.',
     intro: `${brand.name} là sàn mua bán đồ đã qua sử dụng giữa người với người.`,
     layout: 'cards',
-    notice: 'Đây là đồ án học tập chạy trên môi trường cục bộ với dữ liệu minh họa. Không có giao dịch tiền thật.',
+    notice: 'Mọi thanh toán đi qua giỏ hàng (ZaloPay hoặc COD) để người mua và người bán đều được bảo vệ.',
     sections: [
       { icon: 'upload', heading: 'Đăng tin', text: 'Chụp ảnh, đặt giá và đăng. Tin hiện ngay cho người mua gần bạn.', link: ['/my-ads', 'Mở Quản lý tin'] },
       { icon: 'tag', heading: 'Mua giá cố định', text: 'Thêm vào giỏ hoặc mua ngay, thanh toán ngay trên sàn.', link: ['/products', 'Xem sản phẩm'] },
       { icon: 'gavel', heading: 'Đấu giá', text: 'Ra giá trực tiếp, thắng phiên là thanh toán.', link: ['/auctions', 'Vào sàn đấu giá'] },
       { icon: 'store', heading: 'Gian hàng', text: 'Xem người bán, đánh giá và video của từng gian hàng, rồi trò chuyện với họ.', link: ['/shops', 'Khám phá gian hàng'] },
+      { icon: 'wallet', heading: 'Phí sàn', text: `${brand.name} nhận chiết khấu ${platformCommissionPercent}% trên mỗi đơn hàng hoàn tất, tính trên doanh thu thực của gian hàng (tiền hàng trừ mã giảm giá của gian hàng và hàng đã hoàn tiền). Đăng tin miễn phí; mã giảm giá của sàn do sàn chịu.`, link: ['/seller/finance', 'Xem thu nhập của gian hàng'] },
     ],
   },
   terms: {

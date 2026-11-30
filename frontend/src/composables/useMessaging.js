@@ -24,6 +24,8 @@ export function provideMessaging() {
   const listError = ref(''),
     error = ref(''),
     draft = ref(''),
+    // Photos or one video picked for the next message.
+    files = ref([]),
     hasOlder = ref(false),
     hasMore = ref(false)
   let timer,
@@ -135,6 +137,7 @@ export function provideMessaging() {
     active.value = conversation
     messages.value = []
     draft.value = ''
+    files.value = []
     error.value = ''
     readId = '0'
     updating = again = false
@@ -147,7 +150,7 @@ export function provideMessaging() {
   async function send() {
     const body = draft.value.trim()
     if (
-      !body ||
+      (!body && !files.value.length) ||
       Array.from(body).length > 1000 ||
       sending.value ||
       !active.value ||
@@ -160,9 +163,10 @@ export function provideMessaging() {
     sending.value = true
     error.value = ''
     try {
-      const result = await api.sendMessage(id, body)
+      const result = await api.sendMessage(id, body, files.value)
       if (!current(g, s)) return
       draft.value = ''
+      files.value = []
       // Fetch in order instead of inserting a sent message past unseen incoming messages.
       await refreshMessages()
       if (!messages.value.some((row) => row.id === result.id)) await refreshMessages()
@@ -207,6 +211,7 @@ export function provideMessaging() {
     active.value = null
     messages.value = []
     draft.value = ''
+    files.value = []
     historyBusy.value = false
     sending.value = false
     updating = again = false
@@ -278,6 +283,7 @@ export function provideMessaging() {
       conversations.value = []
       unreadTotal.value = 0
       draft.value = ''
+      files.value = []
       listError.value = ''
       error.value = ''
       listBusy.value = false
@@ -323,6 +329,7 @@ export function provideMessaging() {
     listError,
     error,
     draft,
+    files,
     hasOlder,
     hasMore,
     refreshList,

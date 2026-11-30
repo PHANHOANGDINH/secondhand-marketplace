@@ -10,6 +10,7 @@ import AccessibleDialog from '../components/ui/AccessibleDialog.vue'
 import MoneyInput from '../components/ui/MoneyInput.vue'
 import CollectionPager from '../components/CollectionPager.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
+import VoucherMissionsPanel from '../components/VoucherMissionsPanel.vue'
 // One screen for both areas: a seller manages the vouchers of their shop,
 // an admin manages platform vouchers and can read shop vouchers.
 const props = defineProps({ admin: Boolean })
@@ -407,6 +408,7 @@ onMounted(() => load())
         </div>
       </template>
     </AccessibleDialog>
+    <VoucherMissionsPanel :admin="admin" />
   </section>
 </template>
 <style scoped>

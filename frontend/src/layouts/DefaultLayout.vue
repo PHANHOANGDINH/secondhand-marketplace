@@ -140,6 +140,8 @@ const homePage = computed(() => (route?.path || '/') === '/')
 const accountLinks = [
   ['/orders', 'Đơn mua', 'cart'],
   ['/wishlist', 'Sản phẩm yêu thích', 'heart'],
+  ['/my-offers', 'Trả giá của tôi', 'tag'],
+  ['/my-vouchers', 'Kho voucher', 'ticket'],
   ['/account/profile', 'Hồ sơ', 'edit'],
   ['/account/addresses', 'Địa chỉ', 'pin'],
   ['/reports', 'Báo cáo của tôi', 'flag'],

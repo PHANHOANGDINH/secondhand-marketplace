@@ -16,6 +16,7 @@ import ProductGallery from '../components/ProductGallery.vue'
 import ProductReviews from '../components/ProductReviews.vue'
 import ProductVideos from '../components/ProductVideos.vue'
 import AddToCart from '../components/AddToCart.vue'
+import OfferPanel from '../components/offers/OfferPanel.vue'
 import ReportDialog from '../components/ReportDialog.vue'
 import FavoriteButton from '../components/FavoriteButton.vue'
 import ChatSellerButton from '../components/chat/ChatSellerButton.vue'
@@ -123,6 +124,7 @@ const joined = computed(() => {
           <AddToCart :key="product.id" :product="product" />
         </div>
         <FavoriteButton :product="product" class="product-favorite" />
+        <OfferPanel v-if="!product.auction" :key="`offer-${product.id}`" :product="product" />
         </div>
         <div class="product-seller">
           <p v-if="product.shop" class="buyer-shop-panel">

@@ -105,12 +105,17 @@ class AuctionService
             abort_if(bccomp($minimum, '9999999999999.99', 2) > 0 || bccomp($amount, $minimum, 2) < 0, 422, 'Bid is below the minimum supported next bid.');
             $bid = $locked->bids()->make();
             $bid->forceFill(['user_id' => $actor->id, 'amount' => bcadd($amount, '0', 2)])->save();
+            // Soft close: a bid in the last seconds gives everyone time to answer instead of rewarding last-second sniping.
+            $window = max(0, (int) config('auctions.anti_snipe_seconds'));
+            if ($window > 0 && $locked->ends_at->lessThan($time->addSeconds($window))) {
+                $locked->ends_at = $time->addSeconds($window);
+            }
             $locked->forceFill(['current_price' => $bid->amount])->save();
             $count = (int) $locked->bids()->selectRaw('COUNT(*) AS total')->lockForUpdate()->first()->total;
             event(new AuctionBidPlaced([
                 'auction_id' => (string) $locked->id, 'current_price' => $locked->current_price, 'minimum_next_bid' => self::minimumNextBid($locked, $count), 'bid_count' => $count,
                 'latest_bid' => ['id' => (string) $bid->id, 'bidder_label' => 'Người mua #'.$actor->id, 'amount' => $bid->amount, 'created_at' => $bid->created_at->toISOString()],
-                'updated_at' => $locked->updated_at->toISOString(), 'server_time' => now()->toISOString(),
+                'ends_at' => $locked->ends_at->toISOString(), 'updated_at' => $locked->updated_at->toISOString(), 'server_time' => now()->toISOString(),
             ]));
             if ($previous && $previous->user_id !== $actor->id) {
                 app(AuctionNotificationService::class)->outbid($locked->setRelation('product', $product), $bid, $previous);

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { previewCheckout } from '../api/voucher.api'
+import { previewCheckout, voucherOptions } from '../api/voucher.api'
+import VoucherPicker from '../components/VoucherPicker.vue'
 import { domainError } from '../api/domain.api'
 import * as paymentApi from '../api/payment.api'
 import { useRoute, useRouter } from 'vue-router'
@@ -80,7 +81,9 @@ const codes = reactive({ platform: '', shops: {} }),
   applied = reactive({ platform: '', shops: {} }),
   voucherErrors = reactive({ platform: '', shops: {} }),
   quote = ref(null),
-  voucherBusy = ref(false)
+  voucherBusy = ref(false),
+  // Vouchers to tap instead of typing (platform and per shop), with what each would save on this cart.
+  options = ref({ platform: [], shops: {} })
 const hasVouchers = computed(() => Boolean(applied.platform) || Object.keys(applied.shops).length > 0)
 const quoteRow = (shopId) =>
   quote.value?.shop_orders.find((row) => String(row.shop_id) === String(shopId)) || null
@@ -114,6 +117,23 @@ async function applyVouchers(platform, shops) {
   } finally {
     voucherBusy.value = false
   }
+}
+async function loadOptions() {
+  try {
+    options.value = await voucherOptions(
+      selected.value.length ? { cart_item_ids: selected.value.map(Number) } : {},
+    )
+  } catch {
+    // Typing a code still works when the list cannot be loaded.
+  }
+}
+function pickPlatform(code) {
+  codes.platform = code
+  return applyPlatform()
+}
+function pickShop(shopId, code) {
+  codes.shops[shopId] = code
+  return applyShop(shopId)
 }
 const applyPlatform = () => applyVouchers(clean(codes.platform), { ...applied.shops })
 const applyShop = (shopId) =>
@@ -150,6 +170,7 @@ const canSubmit = computed(
 async function load() {
   await run(async () => {
     await cart.load()
+    loadOptions()
     addresses.value = (await listAddresses({ per_page: 100 })).data
     if (!attempt.value)
       addressId.value = (addresses.value.find((a) => a.is_default) || addresses.value[0])?.id || ''
@@ -302,6 +323,12 @@ onMounted(load)
                     Bỏ mã
                   </button>
                 </div>
+                <VoucherPicker
+                  v-if="!applied.shops[group.shop?.id]"
+                  :options="options.shops?.[group.shop?.id] || []"
+                  :disabled="busy || voucherBusy || !!attempt"
+                  @pick="pickShop(group.shop?.id, $event)"
+                />
                 <p v-if="voucherErrors.shops[group.shop?.id]" role="alert" class="text-danger small">
                   {{ voucherErrors.shops[group.shop?.id] }}
                 </p>
@@ -354,6 +381,12 @@ onMounted(load)
               Bỏ mã
             </button>
           </div>
+          <VoucherPicker
+            v-if="!applied.platform"
+            :options="options.platform"
+            :disabled="busy || voucherBusy || !!attempt"
+            @pick="pickPlatform"
+          />
           <p v-if="voucherErrors.platform" role="alert" class="text-danger small">
             {{ voucherErrors.platform }}
           </p>

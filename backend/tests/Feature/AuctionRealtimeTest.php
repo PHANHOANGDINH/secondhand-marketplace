@@ -46,7 +46,7 @@ class AuctionRealtimeTest extends TestCase
         Event::assertDispatched(AuctionBidPlaced::class, function (AuctionBidPlaced $event) use ($auction, $bid, $buyer): bool {
             $payload = $event->broadcastWith();
             $this->assertSame('auction.'.$auction->id, $event->broadcastOn()[0]->name);
-            $this->assertSame(['auction_id', 'current_price', 'minimum_next_bid', 'bid_count', 'latest_bid', 'updated_at', 'server_time'], array_keys($payload));
+            $this->assertSame(['auction_id', 'current_price', 'minimum_next_bid', 'bid_count', 'latest_bid', 'ends_at', 'updated_at', 'server_time'], array_keys($payload));
             $this->assertSame(['id', 'bidder_label', 'amount', 'created_at'], array_keys($payload['latest_bid']));
             $this->assertSame('100.00', $payload['current_price']);
             $this->assertSame('110.00', $payload['minimum_next_bid']);

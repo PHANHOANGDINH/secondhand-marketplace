@@ -29,3 +29,10 @@ export async function checkoutAuction(id, data, key) {
     })
   ).data.data
 }
+// Following an auction: reminders before it starts and before it ends.
+export const getAuctionWatch = async (id) =>
+  (await read(`auctions/${encodeURIComponent(id)}/watch`)).data
+export const watchAuction = async (id) =>
+  (await mutate('post', `auctions/${encodeURIComponent(id)}/watch`)).data
+export const unwatchAuction = async (id) =>
+  (await mutate('delete', `auctions/${encodeURIComponent(id)}/watch`)).data

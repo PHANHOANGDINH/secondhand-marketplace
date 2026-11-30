@@ -101,3 +101,13 @@ export function voucherNote(voucher) {
     ? `Shop giảm ${amount} · đơn từ ${compactMoney(voucher.min_order)}`
     : `Shop giảm ${amount}`
 }
+
+/** "Giảm 10% (tối đa 30K) · đơn từ 100K": what a voucher gives, for wallets and pickers. */
+export function voucherSummary(voucher) {
+  if (!voucher) return ''
+  const amount =
+    voucher.type === 'PERCENT'
+      ? `Giảm ${Number(voucher.value)}%${voucher.max_discount ? ` (tối đa ${compactMoney(voucher.max_discount)})` : ''}`
+      : `Giảm ${compactMoney(voucher.value)}`
+  return Number(voucher.min_order) > 0 ? `${amount} · đơn từ ${compactMoney(voucher.min_order)}` : amount
+}

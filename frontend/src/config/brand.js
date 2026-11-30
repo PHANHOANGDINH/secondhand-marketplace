@@ -5,6 +5,8 @@ export const brand = {
   sellerArea: 'Kênh người bán',
   adminArea: 'Quản trị',
 }
+// Shown on the About page; the amount actually charged comes from backend PLATFORM_COMMISSION_RATE (default 0.03).
+export const platformCommissionPercent = 3
 export const brandLine = `${brand.name} · ${brand.slogan}`
 export const sellerBrand = `${brand.name} · ${brand.sellerArea}`
 export const adminBrand = `${brand.name} · ${brand.adminArea}`
@@ -28,6 +30,8 @@ export const pageNames = {
   order: 'Chi tiết đơn mua',
   'payment-result': 'Kết quả thanh toán',
   wishlist: 'Sản phẩm yêu thích',
+  'my-vouchers': 'Kho voucher',
+  'my-offers': 'Trả giá của tôi',
   notifications: 'Thông báo',
   reports: 'Báo cáo của tôi',
   login: 'Đăng nhập',
@@ -46,6 +50,9 @@ export const pageNames = {
   'seller-product-edit': 'Sửa sản phẩm',
   'seller-inventory': 'Tồn kho',
   'seller-orders': 'Đơn bán',
+  'seller-offers': 'Thỏa thuận giá',
+  'seller-returns': 'Trả hàng',
+  'seller-finance': 'Thu nhập & phí sàn',
   'seller-order': 'Chi tiết đơn bán',
   'seller-auctions': 'Phiên đấu giá của tôi',
   'seller-vouchers': 'Mã giảm giá của gian hàng',
@@ -66,6 +73,9 @@ export const pageNames = {
   'admin-categories': 'Quản lý danh mục',
   'admin-reviews': 'Duyệt đánh giá',
   'admin-orders': 'Tổng quan đơn hàng',
+  'admin-returns': 'Trả hàng',
+  'admin-finance': 'Doanh thu sàn',
+  'admin-shop-appeals': 'Kháng nghị gian hàng',
   'admin-payments': 'Đối soát thanh toán',
   'admin-auctions': 'Giám sát đấu giá',
   'admin-reports': 'Báo cáo vi phạm',

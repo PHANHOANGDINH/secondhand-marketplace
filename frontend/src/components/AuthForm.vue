@@ -35,12 +35,12 @@ async function goToDestination() {
   )
 }
 /** "Continue with Google": the server links or creates the account, so this also covers sign-up. */
-async function continueWithGoogle(credential) {
+async function continueWithGoogle(accessToken) {
   if (auth.loading) return
   errors.value = {}
   message.value = ''
   try {
-    await auth.loginWithGoogle({ credential, remember: form.remember })
+    await auth.loginWithGoogle({ access_token: accessToken, remember: form.remember })
     form.password = ''
     form.password_confirmation = ''
     await goToDestination()
@@ -48,6 +48,13 @@ async function continueWithGoogle(credential) {
     message.value = googleAuthError(error)
     shell.value?.shake(card.value)
   }
+}
+/** Google could not open or finish its account chooser (a blocked popup is the usual cause). */
+function googleChooserFailed(type) {
+  message.value =
+    type === 'popup_failed_to_open'
+      ? 'Trình duyệt đã chặn cửa sổ đăng nhập Google. Hãy cho phép cửa sổ bật lên rồi thử lại.'
+      : 'Không thể đăng nhập bằng Google. Vui lòng thử lại.'
 }
 async function submit() {
   if (auth.loading) return
@@ -224,7 +231,8 @@ async function submit() {
       <GoogleSignInButton
         :registration="registration"
         :disabled="auth.loading"
-        @credential="continueWithGoogle"
+        @token="continueWithGoogle"
+        @error="googleChooserFailed"
       />
       <div class="auth-switch">
         <span class="auth-switch-question">{{

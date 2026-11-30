@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** One movement between the platform and a shop. `amount` > 0: the platform owes the shop; < 0: the shop owes the platform. */
+class SellerLedgerEntry extends Model
+{
+    public const ORDER = 'ORDER';
+
+    public const PAYMENT = 'PAYMENT';
+
+    protected $fillable = ['shop_id', 'type', 'shop_order_id', 'payment_method', 'gross', 'refunds', 'platform_subsidy', 'commission_rate', 'commission', 'amount', 'reference', 'note', 'created_by'];
+
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    protected function casts(): array
+    {
+        return ['gross' => 'decimal:2', 'refunds' => 'decimal:2', 'platform_subsidy' => 'decimal:2', 'commission_rate' => 'decimal:4', 'commission' => 'decimal:2', 'amount' => 'decimal:2'];
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class)->withTrashed();
+    }
+
+    public function shopOrder(): BelongsTo
+    {
+        return $this->belongsTo(ShopOrder::class);
+    }
+}

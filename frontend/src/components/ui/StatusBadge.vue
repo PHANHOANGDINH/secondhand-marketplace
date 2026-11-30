@@ -26,6 +26,11 @@ const tones = {
   REFUNDED: 'neutral',
   DRAFT: 'neutral',
   HIDDEN: 'warning',
+  REQUESTED: 'warning',
+  APPROVED: 'primary',
+  DISPUTED: 'danger',
+  RETURN_SHIPPING: 'primary',
+  RECEIVED: 'primary',
 }
 </script>
 <template>

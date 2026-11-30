@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class OrderSummary
 {
-    public const RELATIONS = ['shopOrders.shop', 'shopOrders.orderItems.review', 'payments'];
+    public const RELATIONS = ['shopOrders.shop', 'shopOrders.orderItems.review', 'shopOrders.returnRequests', 'payments'];
 
     public static function overallStatus(Order $order): string
     {

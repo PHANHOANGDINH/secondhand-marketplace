@@ -18,6 +18,7 @@ import IconButton from '../components/ui/IconButton.vue'
 import InventoryBadge from '../components/seller/InventoryBadge.vue'
 import AuctionLockNotice from '../components/seller/AuctionLockNotice.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
+import ShopLockedBadge from '../components/ui/ShopLockedBadge.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import CollectionPager from '../components/CollectionPager.vue'
@@ -155,6 +156,10 @@ onMounted(() => {
         {{ item.label }} <span v-if="counts" class="my-ads-count">({{ counts[item.count] ?? 0 }})</span>
       </button>
     </div>
+    <p v-if="shop?.status === 'SUSPENDED'" class="alert alert-warning" role="status" data-shop-suspended>
+      Gian hàng đang bị khóa: mọi tin đăng bị ẩn khỏi sàn và không thể mua.
+      <RouterLink to="/seller/shop">Xem lý do và gửi yêu cầu mở lại →</RouterLink>
+    </p>
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <div v-for="(messages, key) in errors" :key="key" class="text-danger">
       {{ messages.join(' ') }}
@@ -183,7 +188,7 @@ onMounted(() => {
           <strong class="my-ad-name">{{ product.name }}</strong>
           <span class="my-ad-price">{{ formatPrice(product.price) }}</span>
           <span class="my-ad-meta"
-            ><InventoryBadge :product="product" /> <StatusBadge :status="product.status" domain="product" />
+            ><InventoryBadge :product="product" /> <StatusBadge :status="product.status" domain="product" /> <ShopLockedBadge :product="product" />
             <small
               >{{ conditionLabel(product.condition) }} · Đăng ngày
               {{ new Date(product.created_at).toLocaleDateString('vi-VN') }}</small

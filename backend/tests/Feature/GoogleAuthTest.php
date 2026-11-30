@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class GoogleAuthTest extends TestCase
@@ -22,17 +23,22 @@ class GoogleAuthTest extends TestCase
         config(['services.google.client_id' => self::CLIENT_ID]);
     }
 
-    private function fakeGoogle(array $overrides = [], int $status = 200): void
+    /** tokeninfo answers for the access token, userinfo for the account behind it. */
+    private function fakeGoogle(array $profile = [], array $token = [], int $tokenStatus = 200, int $profileStatus = 200): void
     {
         Http::preventStrayRequests();
-        Http::fake(['oauth2.googleapis.com/tokeninfo*' => Http::response(array_replace([
-            'iss' => 'https://accounts.google.com', 'aud' => self::CLIENT_ID, 'sub' => '1234567890',
-            'email' => 'Buyer@Gmail.com', 'email_verified' => 'true', 'name' => 'Nguyễn Văn A',
-            'exp' => (string) (now()->getTimestamp() + 3600),
-        ], $overrides), $status)]);
+        Http::fake([
+            'oauth2.googleapis.com/tokeninfo*' => Http::response(array_replace([
+                'azp' => self::CLIENT_ID, 'aud' => self::CLIENT_ID, 'sub' => '1234567890',
+                'scope' => 'openid https://www.googleapis.com/auth/userinfo.email', 'expires_in' => '3599',
+            ], $token), $tokenStatus),
+            'openidconnect.googleapis.com/v1/userinfo' => Http::response(array_replace([
+                'sub' => '1234567890', 'email' => 'Buyer@Gmail.com', 'email_verified' => true, 'name' => 'Nguyễn Văn A',
+            ], $profile), $profileStatus),
+        ]);
     }
 
-    private function signIn(array $payload = ['credential' => 'google-id-token'])
+    private function signIn(array $payload = ['access_token' => 'google-access-token'])
     {
         return $this->postJson('/api/v1/auth/google', $payload);
     }
@@ -48,7 +54,9 @@ class GoogleAuthTest extends TestCase
         $this->assertTrue($user->hasVerifiedEmail());
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertDatabaseHas('audit_logs', ['actor_id' => $user->id, 'action' => 'user.registered_google']);
-        Http::assertSent(fn ($request) => str_contains($request->url(), 'id_token=google-id-token'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'access_token=google-access-token'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/userinfo')
+            && $request->hasHeader('Authorization', 'Bearer google-access-token'));
     }
 
     public function test_existing_email_is_linked_verified_and_keeps_its_password(): void
@@ -75,27 +83,39 @@ class GoogleAuthTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'user.google_linked']);
     }
 
-    public function test_tokens_that_fail_verification_are_rejected(): void
+    public static function rejectedTokens(): array
     {
-        $cases = [
-            'other app' => [['aud' => 'someone-else.apps.googleusercontent.com'], 200],
-            'unverified email' => [['email_verified' => 'false'], 200],
-            'wrong issuer' => [['iss' => 'https://evil.example'], 200],
-            'expired' => [['exp' => (string) (now()->getTimestamp() - 1)], 200],
-            'invalid token' => [['error' => 'invalid_token'], 400],
+        return [
+            'issued to another app' => [[], ['aud' => 'someone-else.apps.googleusercontent.com', 'azp' => 'someone-else.apps.googleusercontent.com']],
+            'expired' => [[], ['expires_in' => '0']],
+            'invalid token' => [[], ['error' => 'invalid_token'], 400],
+            'userinfo refused' => [['error' => 'invalid_request'], [], 200, 401],
+            'unverified email' => [['email_verified' => false], []],
+            'userinfo for another account' => [['sub' => '999'], []],
+            'no email' => [['email' => null], []],
         ];
-        foreach ($cases as $case => [$overrides, $status]) {
-            $this->fakeGoogle($overrides, $status);
-            $this->signIn()->assertUnprocessable()->assertJsonValidationErrors(['credential']);
-            $this->assertGuest('web');
-            $this->assertDatabaseCount('users', 0);
-        }
     }
 
-    public function test_missing_credential_is_a_validation_error_without_calling_google(): void
+    #[DataProvider('rejectedTokens')]
+    public function test_tokens_that_fail_verification_are_rejected(array $profile, array $token, int $tokenStatus = 200, int $profileStatus = 200): void
+    {
+        $this->fakeGoogle($profile, $token, $tokenStatus, $profileStatus);
+        $this->signIn()->assertUnprocessable()->assertJsonValidationErrors(['access_token']);
+        $this->assertGuest('web');
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_token_for_another_app_never_reaches_userinfo(): void
+    {
+        $this->fakeGoogle([], ['aud' => 'someone-else.apps.googleusercontent.com']);
+        $this->signIn()->assertUnprocessable();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/userinfo'));
+    }
+
+    public function test_missing_access_token_is_a_validation_error_without_calling_google(): void
     {
         $this->fakeGoogle();
-        $this->signIn([])->assertUnprocessable()->assertJsonValidationErrors(['credential']);
+        $this->signIn([])->assertUnprocessable()->assertJsonValidationErrors(['access_token']);
         Http::assertNothingSent();
     }
 
@@ -107,20 +127,23 @@ class GoogleAuthTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_email_linked_to_another_google_account_or_deleted_is_refused(): void
+    public function test_email_linked_to_another_google_account_is_refused(): void
     {
         $other = User::factory()->create(['email' => 'buyer@gmail.com']);
         $other->forceFill(['google_id' => 'another-sub'])->save();
         $this->fakeGoogle();
         $this->signIn()->assertConflict()->assertJsonPath('code', 'GOOGLE_ACCOUNT_CONFLICT');
         $this->assertSame('another-sub', $other->refresh()->google_id);
-
-        $deleted = User::factory()->create(['email' => 'gone@gmail.com']);
-        $deleted->delete();
-        $this->fakeGoogle(['email' => 'gone@gmail.com', 'sub' => '999']);
-        $this->signIn()->assertConflict();
         $this->assertGuest('web');
-        $this->assertDatabaseCount('users', 2);
+    }
+
+    public function test_deleted_account_email_is_refused(): void
+    {
+        User::factory()->create(['email' => 'buyer@gmail.com'])->delete();
+        $this->fakeGoogle();
+        $this->signIn()->assertConflict()->assertJsonPath('code', 'GOOGLE_ACCOUNT_CONFLICT');
+        $this->assertGuest('web');
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_unconfigured_google_sign_in_answers_503(): void

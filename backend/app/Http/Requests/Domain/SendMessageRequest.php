@@ -16,8 +16,26 @@ class SendMessageRequest extends DomainRequest
         }
     }
 
+    public function after(): array
+    {
+        return [...parent::after(), function ($validator): void {
+            foreach ($this->file('attachments', []) as $index => $file) {
+                if (str_starts_with((string) $file->getMimeType(), 'image/') && $file->getSize() > (int) config('messaging.image_max_kilobytes') * 1024) {
+                    $validator->errors()->add('attachments.'.$index, 'Mỗi ảnh tối đa 5 MB.');
+                }
+            }
+        }];
+    }
+
     public function rules(): array
     {
-        return ['body' => ['required', 'string', 'max:1000']];
+        // Text, attachments, or both. Photos and video are limited here; the service checks one video at most.
+        $kilobytes = max((int) config('messaging.image_max_kilobytes'), (int) config('messaging.video_max_kilobytes'));
+
+        return [
+            'body' => ['required_without:attachments', 'nullable', 'string', 'max:1000'],
+            'attachments' => ['sometimes', 'array', 'min:1', 'max:'.config('messaging.max_images')],
+            'attachments.*' => ['file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:'.$kilobytes],
+        ];
     }
 }

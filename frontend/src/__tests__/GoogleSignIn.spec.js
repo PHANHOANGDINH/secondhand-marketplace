@@ -4,7 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import AuthForm from '../components/AuthForm.vue'
 import api from '../api/axios'
 
-let identity
+let oauth2, tokenClient
 async function setup(registration = false) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -23,13 +23,14 @@ async function setup(registration = false) {
   await flushPromises()
   return { wrapper, router }
 }
-const signInWith = (credential) => identity.initialize.mock.calls.at(-1)[0].callback({ credential })
+const config = () => oauth2.initTokenClient.mock.calls.at(-1)[0]
 
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client-123.apps.googleusercontent.com')
-  identity = { initialize: vi.fn(), renderButton: vi.fn(), cancel: vi.fn() }
-  window.google = { accounts: { id: identity } }
+  tokenClient = { requestAccessToken: vi.fn() }
+  oauth2 = { initTokenClient: vi.fn(() => tokenClient) }
+  window.google = { accounts: { oauth2 } }
   vi.spyOn(api, 'get').mockResolvedValue({})
   vi.spyOn(api, 'post')
 })
@@ -38,33 +39,52 @@ afterEach(() => {
   delete window.google
 })
 
-it('draws Google’s "Tiếp tục với Google" button on the login page', async () => {
+it('shows one neutral "Tiếp tục với Google" button that opens the account chooser', async () => {
   const { wrapper } = await setup()
-  expect(identity.initialize).toHaveBeenCalledWith(
-    expect.objectContaining({
-      client_id: 'client-123.apps.googleusercontent.com',
-      ux_mode: 'popup',
-    }),
-  )
-  expect(identity.renderButton).toHaveBeenCalledWith(
-    wrapper.get('.auth-google-host').element,
-    expect.objectContaining({ text: 'continue_with', locale: 'vi', size: 'large' }),
-  )
-  expect(wrapper.find('.auth-google-placeholder').exists()).toBe(false)
+  expect(config()).toMatchObject({
+    client_id: 'client-123.apps.googleusercontent.com',
+    scope: 'openid email profile',
+    prompt: 'select_account',
+  })
+  const button = wrapper.get('.auth-google-button')
+  expect(button.text()).toBe('Tiếp tục với Google')
+  expect(button.attributes('disabled')).toBeUndefined()
+  // No account name or email in the button: the chooser asks every time.
+  expect(wrapper.find('.auth-google iframe').exists()).toBe(false)
+  await button.trigger('click')
+  expect(tokenClient.requestAccessToken).toHaveBeenCalledWith({ prompt: 'select_account' })
   wrapper.unmount()
 })
 
-it('signs in with the Google ID token and follows the safe redirect', async () => {
+it('signs in with the access token and follows the safe redirect', async () => {
   api.post.mockResolvedValue({ data: { data: { id: '5', role: 'USER' } } })
   const { wrapper, router } = await setup()
   await wrapper.get('#auth-remember').setValue(true)
-  signInWith('id-token-abc')
+  config().callback({ access_token: 'ya29.token' })
   await flushPromises()
   expect(api.post).toHaveBeenCalledWith('/api/v1/auth/google', {
-    credential: 'id-token-abc',
+    access_token: 'ya29.token',
     remember: true,
   })
   expect(router.currentRoute.value.fullPath).toBe('/account')
+  wrapper.unmount()
+})
+
+it('stays quiet when the chooser is closed or consent declined', async () => {
+  const { wrapper } = await setup()
+  config().error_callback({ type: 'popup_closed' })
+  config().callback({ error: 'access_denied' })
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('explains a blocked popup in Vietnamese', async () => {
+  const { wrapper } = await setup()
+  config().error_callback({ type: 'popup_failed_to_open' })
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('chặn cửa sổ đăng nhập Google')
   wrapper.unmount()
 })
 
@@ -73,7 +93,7 @@ it('explains in Vietnamese when the email belongs to another Google account', as
     response: { status: 409, data: { code: 'GOOGLE_ACCOUNT_CONFLICT' } },
   })
   const { wrapper, router } = await setup()
-  signInWith('id-token-abc')
+  config().callback({ access_token: 'ya29.token' })
   await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toContain('đã gắn với một tài khoản Google khác')
   expect(router.currentRoute.value.path).toBe('/')
@@ -82,21 +102,16 @@ it('explains in Vietnamese when the email belongs to another Google account', as
 
 it('offers "Đăng ký bằng Google" on the registration page', async () => {
   const { wrapper } = await setup(true)
-  expect(identity.renderButton).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({ text: 'signup_with' }),
-  )
-  expect(identity.initialize).toHaveBeenCalledWith(expect.objectContaining({ context: 'signup' }))
+  expect(wrapper.get('.auth-google-button').text()).toBe('Đăng ký bằng Google')
   wrapper.unmount()
 })
 
 it('shows a disabled reminder while developing without a client id', async () => {
   vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '')
   const { wrapper } = await setup()
-  expect(identity.initialize).not.toHaveBeenCalled()
-  const placeholder = wrapper.get('.auth-google-placeholder')
-  expect(placeholder.attributes('disabled')).toBeDefined()
-  expect(placeholder.text()).toContain('Tiếp tục với Google')
+  expect(oauth2.initTokenClient).not.toHaveBeenCalled()
+  const button = wrapper.get('.auth-google-button')
+  expect(button.attributes('disabled')).toBeDefined()
   expect(wrapper.get('.auth-google-note').text()).toContain('VITE_GOOGLE_CLIENT_ID')
   wrapper.unmount()
 })

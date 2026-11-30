@@ -7,6 +7,7 @@ use App\Enums\ShopOrderStatus as Status;
 use App\Events\NotificationCreated;
 use App\Http\Resources\NotificationResource;
 use App\Models\Order;
+use App\Models\ReturnRequest;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 class OrderNotificationService
 {
     /** Types listed under the "Đơn hàng" filter. */
-    public const TYPES = ['ORDER_PLACED', 'ORDER_PAID', 'ORDER_STATUS_CHANGED', 'AUCTION_ORDER_CREATED'];
+    public const TYPES = ['ORDER_PLACED', 'ORDER_PAID', 'ORDER_STATUS_CHANGED', 'AUCTION_ORDER_CREATED', 'RETURN_UPDATED'];
 
     public function placed(Order $order): void
     {
@@ -65,6 +66,48 @@ class OrderNotificationService
         };
         if ($message !== null) {
             $this->persist($order->buyer_id, 'ORDER_STATUS_CHANGED', $key, $message, '/orders/'.$order->id, $extra);
+        }
+    }
+
+    /**
+     * A step of a return, told to the other side (an administrator's decision to both).
+     * Expects the request with its order item and shop order (order, shop) loaded.
+     */
+    public function returnChanged(ReturnRequest $return, string $action, string $by = 'buyer'): void
+    {
+        $part = $return->shopOrder;
+        $order = $part->order;
+        $item = '"'.Str::limit($return->orderItem->product_name, 60).'"';
+        $code = $order->order_code;
+        $shop = $part->shop->name;
+        $money = fn (string $amount): string => number_format((float) $amount, 0, ',', '.').' ₫';
+        $note = fn (?string $text): string => $text ? ' Lý do: '.Str::limit(trim($text), 120) : '';
+        $toBuyer = match ([$by, $action]) {
+            ['seller', 'approve'] => $shop.' đồng ý cho trả '.$item.'. Hãy gửi hàng và nhập mã vận đơn.',
+            ['seller', 'reject'] => $shop.' từ chối yêu cầu trả '.$item.'.'.$note($return->seller_note).' Bạn có thể khiếu nại để quản trị viên xem xét.',
+            ['seller', 'receive'], ['admin', 'receive'] => $shop.' đã nhận lại '.$item.'. Số tiền hoàn: '.$money($return->refund_amount).'.',
+            ['seller', 'refund'], ['admin', 'refund'] => 'Đã hoàn '.$money($return->refund_amount).' cho '.$item.' (đơn '.$code.').',
+            ['admin', 'approve'] => 'Quản trị viên chấp nhận yêu cầu trả '.$item.'. Hãy gửi hàng và nhập mã vận đơn.',
+            ['admin', 'reject'] => 'Quản trị viên từ chối yêu cầu trả '.$item.'.'.$note($return->admin_note),
+            default => null,
+        };
+        $toSeller = match ([$by, $action]) {
+            ['buyer', 'requested'] => 'Người mua yêu cầu trả '.$return->quantity.' × '.$item.' (đơn '.$code.'). Hãy phản hồi trước '.$return->respond_by->timezone(config('app.timezone'))->format('H:i d/m').'.',
+            ['buyer', 'cancel'] => 'Người mua đã hủy yêu cầu trả '.$item.' (đơn '.$code.').',
+            ['buyer', 'ship'] => 'Người mua đã gửi trả '.$item.' ('.$return->return_carrier.' · '.$return->return_tracking_code.').',
+            ['buyer', 'dispute'] => 'Người mua khiếu nại yêu cầu trả '.$item.'. Quản trị viên sẽ xem xét.',
+            ['admin', 'approve'] => 'Quản trị viên chấp nhận yêu cầu trả '.$item.' (đơn '.$code.').',
+            ['admin', 'reject'] => 'Quản trị viên từ chối yêu cầu trả '.$item.' (đơn '.$code.').',
+            ['admin', 'refund'] => 'Quản trị viên đã hoàn tiền cho yêu cầu trả '.$item.' (đơn '.$code.').',
+            default => null,
+        };
+        $key = 'return:'.$return->id.':'.$return->status->value;
+        $extra = [...$this->extra($order), 'shop_order_id' => (string) $part->id, 'return_id' => (string) $return->id, 'return_status' => $return->status->value];
+        if ($toBuyer !== null) {
+            $this->persist($return->buyer_id, 'RETURN_UPDATED', $key, $toBuyer, '/orders/'.$order->id, $extra);
+        }
+        if ($toSeller !== null) {
+            $this->persist($part->shop->owner_id, 'RETURN_UPDATED', $key, $toSeller, '/seller/orders/'.$part->id, $extra);
         }
     }
 

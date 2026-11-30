@@ -23,6 +23,7 @@ import ProductImagesEditor from '../ProductImagesEditor.vue'
 import ProductVideosEditor from '../ProductVideosEditor.vue'
 import ProductPhoto from '../ProductPhoto.vue'
 import AuctionLockNotice from './AuctionLockNotice.vue'
+import PriceSuggestion from './PriceSuggestion.vue'
 const props = defineProps({ embedded: Boolean })
 const emit = defineEmits(['busy-change'])
 const internalId = ref(null),
@@ -271,6 +272,14 @@ defineExpose({ hasUnsavedChanges })
                       :errors="errors.price"
                     />
                     <p v-if="!errors.price?.length" class="form-text">Tối thiểu 1 ₫. Ví dụ: 1.500.000</p>
+                    <PriceSuggestion
+                      v-if="editable && !auctionLocked"
+                      :category-id="form.category_id"
+                      :condition="form.condition"
+                      :name="form.name"
+                      :product-id="productId || ''"
+                      @use="form.price = $event"
+                    />
                   </div>
                   <div class="col-md-6">
                     <DomainField

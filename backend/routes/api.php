@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\AdminShopController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AuctionCheckoutController;
 use App\Http\Controllers\Api\V1\AuctionController;
+use App\Http\Controllers\Api\V1\AuctionWatchController;
 use App\Http\Controllers\Api\V1\Auth\AccountPasswordController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
@@ -21,8 +22,11 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CheckoutController;
 use App\Http\Controllers\Api\V1\ConversationController;
+use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\PriceOfferController;
+use App\Http\Controllers\Api\V1\PriceSuggestionController;
 use App\Http\Controllers\Api\V1\ProductImageController;
 use App\Http\Controllers\Api\V1\ProductVideoController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -31,15 +35,19 @@ use App\Http\Controllers\Api\V1\PublicProductController;
 use App\Http\Controllers\Api\V1\PublicShopController;
 use App\Http\Controllers\Api\V1\RecommendationController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ReturnController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\SellerDashboardController;
 use App\Http\Controllers\Api\V1\SellerInventoryController;
 use App\Http\Controllers\Api\V1\SellerOrderController;
 use App\Http\Controllers\Api\V1\SellerProductController;
 use App\Http\Controllers\Api\V1\SellerShopController;
+use App\Http\Controllers\Api\V1\ShopAppealController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\VideoCommentController;
 use App\Http\Controllers\Api\V1\VoucherController;
+use App\Http\Controllers\Api\V1\VoucherMissionController;
+use App\Http\Controllers\Api\V1\VoucherWalletController;
 use App\Http\Controllers\Api\V1\WishlistController;
 use App\Http\Controllers\Api\V1\ZaloPayController;
 use App\Http\Middleware\EnsureActiveAccount;
@@ -75,6 +83,7 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/shops', [PublicShopController::class, 'index']);
     Route::get('/shops/{slug}', [PublicShopController::class, 'show']);
+    Route::get('/shops/{slug}/vouchers', [VoucherWalletController::class, 'shopVouchers']);
     Route::get('/categories', [PublicCategoryController::class, 'index']);
     Route::get('/provinces', fn () => response()->json(['data' => array_map(fn (string $code, string $name): array => ['code' => $code, 'name' => $name, 'featured' => in_array($code, config('provinces.featured'), true)], array_map('strval', array_keys(config('provinces.list'))), array_values(config('provinces.list')))]));
     Route::get('/categories/{slug}', [PublicCategoryController::class, 'show']);
@@ -161,6 +170,45 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::patch('/seller/orders/{shopOrder}/status', [SellerOrderController::class, 'updateStatus']);
 });
 
+// Returns after delivery (buyer asks, seller answers, administrators settle disputes and online refunds).
+Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
+    Route::post('/order-items/{orderItem}/returns', [ReturnController::class, 'store'])->middleware('throttle:upload');
+    Route::post('/returns/{returnRequest}/actions', [ReturnController::class, 'buyerAction']);
+    Route::get('/returns/{returnRequest}/evidence/{index}', [ReturnController::class, 'evidence'])->whereNumber('index');
+    Route::get('/seller/returns', [ReturnController::class, 'sellerIndex']);
+    Route::post('/seller/returns/{returnRequest}/actions', [ReturnController::class, 'sellerAction']);
+    Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
+        Route::get('/returns', [ReturnController::class, 'adminIndex']);
+        Route::post('/returns/{returnRequest}/actions', [ReturnController::class, 'adminAction']);
+    });
+});
+
+// Reopening a suspended shop, and price suggestions for listings.
+Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
+    Route::get('/seller/shop/appeal', [ShopAppealController::class, 'sellerShow']);
+    Route::post('/seller/shop/appeals', [ShopAppealController::class, 'sellerStore']);
+    Route::get('/seller/price-suggestion', PriceSuggestionController::class);
+    // Voucher wallet, picking vouchers at checkout, and missions that reward completed orders.
+    Route::get('/me/vouchers', [VoucherWalletController::class, 'index']);
+    Route::post('/vouchers/{voucher}/save', [VoucherWalletController::class, 'save'])->whereNumber('voucher');
+    Route::post('/checkout/vouchers', [VoucherWalletController::class, 'options'])->middleware('throttle:checkout-preview');
+    Route::get('/seller/voucher-missions', [VoucherMissionController::class, 'sellerIndex']);
+    Route::post('/seller/voucher-missions', [VoucherMissionController::class, 'sellerStore']);
+    Route::patch('/seller/voucher-missions/{voucherMission}/status', [VoucherMissionController::class, 'sellerStatus']);
+    // Platform commission and the balance between the platform and each shop.
+    Route::get('/seller/finance', [FinanceController::class, 'seller']);
+    Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
+        Route::get('/shop-appeals', [ShopAppealController::class, 'adminIndex']);
+        Route::post('/shop-appeals/{shopAppeal}/decide', [ShopAppealController::class, 'adminDecide']);
+        Route::get('/voucher-missions', [VoucherMissionController::class, 'adminIndex']);
+        Route::post('/voucher-missions', [VoucherMissionController::class, 'adminStore']);
+        Route::patch('/voucher-missions/{voucherMission}/status', [VoucherMissionController::class, 'adminStatus']);
+        Route::get('/finance', [FinanceController::class, 'admin']);
+        Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
+        Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
+    });
+});
+
 Route::get('/products/{slug}/reviews', [ReviewController::class, 'index'])->middleware('throttle:public-read');
 Route::get('/shops/{slug}/reviews', [ShopReviewController::class, 'index'])->middleware('throttle:public-read');
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
@@ -200,6 +248,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::post('/conversations', [ConversationController::class, 'store'])->middleware('throttle:messaging');
     Route::get('/conversations/{conversation}/messages', [ConversationController::class, 'messages']);
     Route::post('/conversations/{conversation}/messages', [ConversationController::class, 'send'])->middleware('throttle:messaging');
+    Route::get('/conversations/{conversation}/attachments/{attachment}', [ConversationController::class, 'attachment'])->whereNumber('attachment');
     Route::post('/conversations/{conversation}/read', [ConversationController::class, 'read']);
 });
 
@@ -207,8 +256,11 @@ Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/auctions', [AuctionController::class, 'index']);
     Route::get('/auctions/{auction}', [AuctionController::class, 'show']);
     Route::get('/auctions/{auction}/bids', [AuctionController::class, 'bids']);
+    Route::get('/auctions/{auction}/watch', [AuctionWatchController::class, 'show'])->whereNumber('auction');
 });
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
+    Route::post('/auctions/{auction}/watch', [AuctionWatchController::class, 'store'])->whereNumber('auction');
+    Route::delete('/auctions/{auction}/watch', [AuctionWatchController::class, 'destroy']);
     Route::get('/seller/auctions', [AuctionController::class, 'sellerIndex']);
     Route::post('/seller/auctions', [AuctionController::class, 'store']);
     Route::get('/seller/auctions/{auction}', [AuctionController::class, 'sellerShow']);
@@ -268,4 +320,16 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureActiveAccount::class, 
     Route::post('/payments/{payment}/reconciliation', [AdminPaymentController::class, 'resolve'])->whereNumber('payment');
     Route::get('/auctions', [AdminAuctionController::class, 'index']);
     Route::post('/auctions/{auction}/cancel', [AdminAuctionController::class, 'cancel'])->whereNumber('auction');
+});
+
+// Price negotiation: the buyer offers, the seller answers; units are held for the buyer once the seller answers.
+Route::middleware('throttle:public-read')->group(function (): void {
+    Route::get('/products/{product}/offer', [PriceOfferController::class, 'show'])->whereNumber('product');
+});
+Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
+    Route::post('/products/{product}/offers', [PriceOfferController::class, 'store'])->whereNumber('product');
+    Route::get('/offers', [PriceOfferController::class, 'index']);
+    Route::post('/offers/{priceOffer}/actions', [PriceOfferController::class, 'buyerAction'])->whereNumber('priceOffer');
+    Route::get('/seller/offers', [PriceOfferController::class, 'sellerIndex']);
+    Route::post('/seller/offers/{priceOffer}/actions', [PriceOfferController::class, 'sellerAction'])->whereNumber('priceOffer');
 });

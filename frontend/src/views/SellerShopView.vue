@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as shopsApi from '../api/shop.api'
+import ShopAppealPanel from '../components/seller/ShopAppealPanel.vue'
 import { useFeedback } from '../composables/useFeedback'
 import DomainField from '../components/DomainField.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
@@ -133,9 +134,7 @@ useSellerIdentity(() => shop.value)
         Tạo gian hàng để bắt đầu bán đồ đã qua sử dụng. Gian hàng hoạt động ngay, tin đăng hiện công
         khai khi bạn bấm Đăng bán.
       </p>
-      <p v-if="suspended" class="alert alert-warning">
-        Gian hàng đang tạm ngừng. Bạn có thể xem thông tin và liên hệ quản trị viên.
-      </p>
+      <ShopAppealPanel v-if="suspended" class="mt-3" @reopened="load" />
       <!-- A new shop fills the form on the page; an existing one edits it in a side panel. -->
       <component
         :is="shop ? DetailSheet : 'div'"

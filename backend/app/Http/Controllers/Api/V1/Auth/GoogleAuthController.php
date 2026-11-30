@@ -14,16 +14,16 @@ use Illuminate\Validation\ValidationException;
 
 class GoogleAuthController extends Controller
 {
-    /** Signs in (linking or creating the account) with an ID token from Google Identity Services. */
+    /** Signs in (linking or creating the account) with the access token from Google's account chooser. */
     public function login(GoogleLoginRequest $request, GoogleSignInService $google, TemporaryPasswordService $temporary): AuthUserResource
     {
         abort_if(Auth::guard('web')->check(), 409, 'Already authenticated.');
         if (! $google->configured()) {
             throw new HttpResponseException(response()->json(['message' => 'Google sign-in is not configured.', 'code' => 'GOOGLE_NOT_CONFIGURED'], 503));
         }
-        $claims = $google->verify($request->validated('credential'));
+        $claims = $google->verify($request->validated('access_token'));
         if ($claims === null) {
-            throw ValidationException::withMessages(['credential' => ['The Google sign-in could not be verified.']]);
+            throw ValidationException::withMessages(['access_token' => ['The Google sign-in could not be verified.']]);
         }
         $user = $google->resolve($claims);
         if ($user === null) {

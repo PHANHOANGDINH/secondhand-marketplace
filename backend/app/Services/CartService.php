@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Category;
+use App\Models\PriceOffer;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
@@ -68,8 +69,10 @@ class CartService
         $visible = $this->products->publicVisible()->whereIn('id', $items->pluck('product_id'))->pluck('id')->flip();
 
         $reserved = app(FixedPriceEligibility::class)->claims()->whereIn('product_id', $items->pluck('product_id'))->pluck('product_id')->flip();
+        $holds = PriceOffer::holding()->whereIn('product_id', $items->pluck('product_id'))->get();
+        $deals = PriceOfferService::deals($buyer->id, $items->pluck('product_id')->all());
 
-        return $items->map(function (CartItem $item) use ($buyer, $visible, $reserved): array {
+        return $items->map(function (CartItem $item) use ($buyer, $visible, $reserved, $holds, $deals): array {
             $product = $item->product;
             $public = $product !== null && $visible->has($product->id);
             $reason = match (true) {
@@ -77,10 +80,13 @@ class CartService
                 ! $public => 'PRODUCT_UNAVAILABLE',
                 $reserved->has($product->id) => 'AUCTION_RESERVED',
                 $item->quantity > $product->stock_quantity => 'INSUFFICIENT_STOCK',
+                $item->quantity > $product->stock_quantity - PriceOfferService::heldForOthers($product->id, $buyer->id, $holds) => 'OFFER_RESERVED',
                 default => null,
             };
+            $deal = $product ? $deals->get($product->id) : null;
+            $price = $product ? PriceOfferService::unitPrice($product, $deal, $item->quantity) : null;
 
-            return ['item' => $item, 'public' => $public, 'reason' => $reason, 'subtotal' => $product ? bcmul($product->price, (string) $item->quantity, 2) : null];
+            return ['item' => $item, 'public' => $public, 'reason' => $reason, 'unit_price' => $price, 'deal' => $deal, 'subtotal' => $product ? bcmul($price, (string) $item->quantity, 2) : null];
         })->all();
     }
 
@@ -129,6 +135,8 @@ class CartService
                 throw ValidationException::withMessages(['quantity' => ['The resulting quantity must be between 1 and 99.']]);
             }
             abort_if($next > $locked->stock_quantity, 409, 'Requested quantity exceeds current stock. Refresh your cart.');
+            $offers = PriceOffer::where('product_id', $locked->id)->orderBy('id')->lockForUpdate()->get();
+            abort_if($next > $locked->stock_quantity - PriceOfferService::heldForOthers($locked->id, $buyer->id, $offers), 409, 'This product is held for a buyer negotiating its price.');
             $created = $item === null;
             if ($created) {
                 $item = $cart->items()->create(['product_id' => $locked->id, 'quantity' => $next]);

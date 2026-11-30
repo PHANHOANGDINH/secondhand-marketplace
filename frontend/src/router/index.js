@@ -80,6 +80,18 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
+      path: '/my-offers',
+      name: 'my-offers',
+      component: () => import('../views/OffersView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/my-vouchers',
+      name: 'my-vouchers',
+      component: () => import('../views/MyVouchersView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/wishlist',
       name: 'wishlist',
       component: () => import('../views/WishlistView.vue'),
@@ -200,6 +212,44 @@ const router = createRouter({
       component: () => import('../views/OrdersView.vue'),
       props: { seller: true },
       meta: { requiresAuth: true },
+    },
+    {
+      path: '/seller/finance',
+      name: 'seller-finance',
+      component: () => import('../views/SellerFinanceView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/admin/finance',
+      name: 'admin-finance',
+      component: () => import('../views/AdminFinanceView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/seller/offers',
+      name: 'seller-offers',
+      component: () => import('../views/OffersView.vue'),
+      props: { seller: true },
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/seller/returns',
+      name: 'seller-returns',
+      component: () => import('../views/ReturnsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/admin/shop-appeals',
+      name: 'admin-shop-appeals',
+      component: () => import('../views/AdminShopAppealsView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/returns',
+      name: 'admin-returns',
+      component: () => import('../views/ReturnsView.vue'),
+      props: { admin: true },
+      meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/seller/orders/:id',

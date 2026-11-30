@@ -9,13 +9,19 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MessagingService
 {
+    public const DISK = 'local';
+
     public function __construct(private ProductQuery $products, private ShopService $shops) {}
 
     public function start(User $user, array $data): Conversation
@@ -71,18 +77,62 @@ class MessagingService
         }
     }
 
-    public function send(User $user, Conversation $conversation, string $body): Message
+    /**
+     * Sends text and/or attachments. Files are checked and stored privately first, then linked inside the
+     * conversation lock; a failed send removes them again.
+     *
+     * @param  UploadedFile[]  $files
+     */
+    public function send(User $user, Conversation $conversation, string $body, array $files = []): Message
     {
-        return DB::transaction(function () use ($user, $conversation, $body): Message {
-            $locked = Conversation::whereKey($conversation->id)->lockForUpdate()->firstOrFail();
-            Gate::forUser($user)->authorize('send', $locked);
-            $message = $locked->messages()->make();
-            $message->forceFill(['sender_id' => $user->id, 'body' => $body])->save();
-            $locked->forceFill(['last_message_at' => $message->created_at])->save();
-            event(new MessageSent($locked->participants()->pluck('user_id')->all(), ['conversation_id' => (string) $locked->id, 'message' => (new MessageResource($message))->resolve()]));
+        $stored = $this->storeAttachments($conversation, $files);
+        try {
+            return DB::transaction(function () use ($user, $conversation, $body, $stored): Message {
+                $locked = Conversation::whereKey($conversation->id)->lockForUpdate()->firstOrFail();
+                Gate::forUser($user)->authorize('send', $locked);
+                $message = $locked->messages()->make();
+                $message->forceFill(['sender_id' => $user->id, 'body' => $body])->save();
+                foreach ($stored as $file) {
+                    $message->attachments()->create($file);
+                }
+                $message->load('attachments');
+                $locked->forceFill(['last_message_at' => $message->created_at])->save();
+                event(new MessageSent($locked->participants()->pluck('user_id')->all(), ['conversation_id' => (string) $locked->id, 'message' => (new MessageResource($message))->resolve()]));
 
-            return $message;
-        }, 3);
+                return $message;
+            }, 3);
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete(array_column($stored, 'path'));
+            throw $e;
+        }
+    }
+
+    /** @param  UploadedFile[]  $files */
+    private function storeAttachments(Conversation $conversation, array $files): array
+    {
+        $kinds = ['image/jpeg' => ['IMAGE', 'jpg'], 'image/png' => ['IMAGE', 'png'], 'image/webp' => ['IMAGE', 'webp'], 'video/mp4' => ['VIDEO', 'mp4'], 'video/webm' => ['VIDEO', 'webm']];
+        $stored = [];
+        try {
+            foreach ($files as $file) {
+                $mime = $file->getMimeType();
+                if (! isset($kinds[$mime])) {
+                    throw ValidationException::withMessages(['attachments' => ['Chỉ gửi được ảnh JPG, PNG, WebP hoặc video MP4, WebM.']]);
+                }
+                [$kind, $extension] = $kinds[$mime];
+                $path = Storage::disk(self::DISK)->putFileAs('message-attachments/'.$conversation->id, $file, Str::uuid().'.'.$extension);
+                $stored[] = ['kind' => $kind, 'path' => $path, 'mime_type' => $mime, 'size' => $file->getSize()];
+            }
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete(array_column($stored, 'path'));
+            throw $e;
+        }
+        $videos = count(array_filter($stored, fn (array $file): bool => $file['kind'] === 'VIDEO'));
+        if ($videos > 1 || ($videos === 1 && count($stored) > 1)) {
+            Storage::disk(self::DISK)->delete(array_column($stored, 'path'));
+            throw ValidationException::withMessages(['attachments' => ['Mỗi tin nhắn gửi tối đa 5 ảnh hoặc 1 video.']]);
+        }
+
+        return $stored;
     }
 
     public function markRead(User $user, Conversation $conversation, int $lastMessageId): int

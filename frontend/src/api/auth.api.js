@@ -4,7 +4,7 @@ export async function login(credentials) {
   await getCsrfCookie()
   return (await api.post('/api/v1/auth/login', credentials)).data.data
 }
-/** "Continue with Google": the ID token from Google Identity Services; links or creates the account. */
+/** "Continue with Google": the access token from Google's account chooser; links or creates the account. */
 export async function googleLogin(details) {
   await getCsrfCookie()
   return (await api.post('/api/v1/auth/google', details)).data.data

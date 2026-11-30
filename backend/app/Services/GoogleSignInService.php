@@ -12,14 +12,15 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * "Continue with Google": the browser gets an ID token from Google Identity Services and sends it here.
- * Google checks the signature (tokeninfo); this side checks it was issued for our client id.
+ * "Continue with Google": the browser opens Google's account chooser (OAuth token client) and sends the
+ * access token here. tokeninfo proves the token was issued to our client id and is still valid (a token
+ * from another app must not sign in); userinfo gives the account's id, verified email and name.
  */
 class GoogleSignInService
 {
     private const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 
-    private const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+    private const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 
     public function __construct(private AuditService $audit) {}
 
@@ -29,33 +30,37 @@ class GoogleSignInService
     }
 
     /**
-     * The verified claims (sub, email, name), or null for a token that is invalid, expired,
-     * for another app, or without a verified email.
+     * The verified profile (sub, email, name), or null for a token that is invalid, expired,
+     * issued to another app, or without a verified email.
      *
      * @return array{sub: string, email: string, name: string}|null
      */
-    public function verify(string $idToken): ?array
+    public function verify(string $accessToken): ?array
     {
         try {
-            $response = Http::timeout(10)->acceptJson()->get(self::TOKENINFO_URL, ['id_token' => $idToken]);
+            $token = Http::timeout(10)->acceptJson()->get(self::TOKENINFO_URL, ['access_token' => $accessToken]);
+            if (! $token->ok()) {
+                return null;
+            }
+            $token = $token->json();
+            if (! is_array($token) || ($token['aud'] ?? null) !== config('services.google.client_id')
+                || (int) ($token['expires_in'] ?? 0) <= 0) {
+                return null;
+            }
+            $profile = Http::timeout(10)->acceptJson()->withToken($accessToken)->get(self::USERINFO_URL);
         } catch (ConnectionException) {
             return null;
         }
-        if (! $response->ok()) {
-            return null;
-        }
-        $claims = $response->json();
-        $sub = $claims['sub'] ?? null;
-        $email = $claims['email'] ?? null;
-        if (! is_array($claims) || ! is_string($sub) || $sub === '' || ! is_string($email) || $email === ''
-            || ($claims['aud'] ?? null) !== config('services.google.client_id')
-            || ! in_array($claims['iss'] ?? null, self::ISSUERS, true)
-            || (int) ($claims['exp'] ?? 0) <= now()->getTimestamp()
-            || ! in_array($claims['email_verified'] ?? null, [true, 'true'], true)) {
+        $profile = $profile->ok() ? $profile->json() : null;
+        $sub = $profile['sub'] ?? null;
+        $email = $profile['email'] ?? null;
+        if (! is_array($profile) || ! is_string($sub) || $sub === '' || ! is_string($email) || $email === ''
+            || (isset($token['sub']) && $token['sub'] !== $sub)
+            || ! in_array($profile['email_verified'] ?? null, [true, 'true'], true)) {
             return null;
         }
 
-        return ['sub' => $sub, 'email' => Str::lower(trim($email)), 'name' => trim((string) ($claims['name'] ?? ''))];
+        return ['sub' => $sub, 'email' => Str::lower(trim($email)), 'name' => trim((string) ($profile['name'] ?? ''))];
     }
 
     /**

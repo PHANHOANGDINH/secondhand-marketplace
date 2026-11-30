@@ -38,7 +38,7 @@ class Shop extends Model
     /** Shop vouchers a buyer could use right now: active, within their dates and not used up. */
     public function activeVouchers(): HasMany
     {
-        return $this->hasMany(Voucher::class)->where('scope', Voucher::SHOP)->where('status', Voucher::ACTIVE)
+        return $this->hasMany(Voucher::class)->where('scope', Voucher::SHOP)->where('status', Voucher::ACTIVE)->where('visibility', Voucher::PUBLIC)
             ->where('starts_at', '<=', now())->where('ends_at', '>', now())
             ->where(fn ($query) => $query->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'));
     }

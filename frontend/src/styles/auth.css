@@ -250,40 +250,40 @@
   height: 1px;
   background: var(--border);
 }
-/* "Continue with Google": Google draws the button inside .auth-google-host (an iframe). */
+/* "Continue with Google": one neutral button, same size as "Đăng nhập"; a click opens Google's chooser. */
 .auth-google {
   display: grid;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
-.auth-google.is-disabled {
-  opacity: 0.6;
-  pointer-events: none;
-}
-.auth-google-host {
-  display: flex;
-  justify-content: center;
-  min-height: 44px;
-}
-.auth-google-placeholder {
+.auth-google-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
   width: 100%;
-  max-width: 400px;
-  min-height: 44px;
-  margin: 0 auto;
+  min-height: 48px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface, #fff);
-  color: var(--text, #1f1f1f);
-  font-weight: 600;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
-.auth-google-placeholder:disabled {
+.auth-google-button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+.auth-google-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.auth-google-button:disabled {
   cursor: not-allowed;
-  opacity: 0.75;
+  opacity: 0.6;
 }
 .auth-google-note {
   margin: 0;

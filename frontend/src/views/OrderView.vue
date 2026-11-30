@@ -14,6 +14,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import OrderItems from '../components/OrderItems.vue'
 import PaymentAttempts from '../components/PaymentAttempts.vue'
 import OrderShipping from '../components/OrderShipping.vue'
+import ReturnPanel from '../components/returns/ReturnPanel.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 const props = defineProps({ seller: Boolean }),
@@ -178,6 +179,7 @@ useSellerIdentity(() => (props.seller ? order.value?.shop : null))
             :seller="seller"
             @reviewed="reviewed"
           />
+          <ReturnPanel :part="part" :seller="seller" @changed="load" />
           <div
             v-if="
               seller &&

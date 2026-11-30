@@ -154,7 +154,7 @@ it('sends trimmed text once, disables duplicate submission and preserves drafts 
   const request = chat.send()
   await chat.send()
   expect(api.sendMessage).toHaveBeenCalledTimes(1)
-  expect(api.sendMessage).toHaveBeenCalledWith('7', 'Hello')
+  expect(api.sendMessage).toHaveBeenCalledWith('7', 'Hello', [])
   api.listMessages.mockResolvedValueOnce(result([message(3, 'Hello', '1')]))
   finish(message(3, 'Hello', '1'))
   await request
@@ -356,4 +356,38 @@ describe('realtime delivery', () => {
     await flushPromises()
     expect(api.listConversations).toHaveBeenCalledTimes(calls + 2)
   })
+})
+it('sends photos without text and shows attachments in the thread', async () => {
+  const photo = {
+    id: '1',
+    kind: 'IMAGE',
+    mime_type: 'image/jpeg',
+    size: 10,
+    url: '/api/v1/conversations/7/attachments/1',
+  }
+  const clip = {
+    id: '2',
+    kind: 'VIDEO',
+    mime_type: 'video/mp4',
+    size: 10,
+    url: '/api/v1/conversations/7/attachments/2',
+  }
+  api.listMessages.mockResolvedValue(
+    result([{ ...message(4, ''), attachments: [photo, clip] }, message(1)]),
+  )
+  const { wrapper, chat } = await setup()
+  await wrapper.get('.chat-launcher').trigger('click')
+  await flushPromises()
+  await chat.selectConversation(chat.conversations.value[0])
+  await flushPromises()
+  const drawer = document.querySelector('[role=dialog]')
+  expect(drawer.querySelector('.chat-file-image').getAttribute('src')).toBe(photo.url)
+  expect(drawer.querySelector('.chat-file-video').getAttribute('src')).toBe(clip.url)
+  expect(drawer.querySelector('[data-chat-files]')).not.toBeNull()
+  const file = new File(['x'], 'vo.jpg', { type: 'image/jpeg' })
+  chat.files.value = [file]
+  chat.draft.value = ''
+  await chat.send()
+  expect(api.sendMessage).toHaveBeenLastCalledWith('7', '', [file])
+  expect(chat.files.value).toEqual([])
 })

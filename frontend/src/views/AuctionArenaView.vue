@@ -25,6 +25,7 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import AuctionCountdown from '../components/auction/AuctionCountdown.vue'
+import AuctionWatchBar from '../components/auction/AuctionWatchBar.vue'
 import MoneyInput from '../components/ui/MoneyInput.vue'
 import '../styles/auction.css'
 const props = defineProps({ seller: Boolean })
@@ -252,6 +253,15 @@ onUnmounted(() => {
         eyebrow="Phòng đấu giá"
         description="Ra giá minh bạch. Giá và thời gian được xác nhận bởi máy chủ."
       />
+      <AuctionWatchBar
+        v-if="!seller"
+        :auction-id="String(auction.id)"
+        :title="auction.product?.name || ''"
+        :own="String(auth.user?.id || '') === String(auction.seller_id || '')"
+      />
+      <p v-if="!seller && auction.status === 'LIVE'" class="small text-secondary">
+        Có người trả giá trong phút cuối thì phiên được gia hạn thêm 1 phút để mọi người kịp trả giá.
+      </p>
       <div class="auction-arena-grid">
         <div class="auction-context">
           <ProductGallery v-if="product" :images="product.images || []" :name="product.name" />

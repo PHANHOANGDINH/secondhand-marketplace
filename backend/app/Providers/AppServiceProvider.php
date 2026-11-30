@@ -50,6 +50,7 @@ class AppServiceProvider extends ServiceProvider
         });
         RateLimiter::for('reports', fn (Request $request): array => [Limit::perMinute(5)->by('reports:minute:'.$request->user()->id), Limit::perHour(30)->by('reports:hour:'.$request->user()->id)]);
         RateLimiter::for('auction-bid', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->user()->id));
+        RateLimiter::for('advisor', fn (Request $request): array => [Limit::perMinute((int) config('advisor.per_minute'))->by('advisor:minute:'.$request->user()->id), Limit::perHour((int) config('advisor.per_hour'))->by('advisor:hour:'.$request->user()->id)]);
         RateLimiter::for('messaging', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->user()->id));
         RateLimiter::for('video-comment', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()->id));
         RateLimiter::for('checkout-preview', fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->user()->id));

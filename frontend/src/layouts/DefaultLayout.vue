@@ -5,6 +5,7 @@ import NotificationBell from '../components/notifications/NotificationBell.vue'
 import { provideMessaging } from '../composables/useMessaging'
 import ChatDrawer from '../components/chat/ChatDrawer.vue'
 import ChatLauncher from '../components/chat/ChatLauncher.vue'
+import AdvisorChat from '../components/advisor/AdvisorChat.vue'
 import { useRoute, useRouter } from 'vue-router'
 import '../styles/ui.css'
 import '../styles/buyer.css'
@@ -296,6 +297,7 @@ function closeAccountMenu(event) {
     :steps="welcomeSteps"
   />
   <OutbidToasts v-if="auth.isAuthenticated" /><ChatDrawer v-if="auth.isAuthenticated" />
+  <AdvisorChat v-if="auth.isAuthenticated && !adminPage && !authPage" :above-tabbar="!sellerPage" />
   <AdminShell v-if="adminPage"><slot /></AdminShell>
   <SellerShell v-else-if="sellerPage"><slot /></SellerShell>
   <main

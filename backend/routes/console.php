@@ -23,3 +23,4 @@ Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withou
 
 // Price negotiations past their deadline release the units they held (checks never wait for this).
 Schedule::command('offers:expire --limit=500')->everyMinute()->withoutOverlapping();
+Schedule::command('advisor:index --limit=200')->everyThirtyMinutes()->withoutOverlapping();

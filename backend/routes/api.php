@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\AdminProductController;
 use App\Http\Controllers\Api\V1\AdminReviewController;
 use App\Http\Controllers\Api\V1\AdminShopController;
 use App\Http\Controllers\Api\V1\AdminUserController;
+use App\Http\Controllers\Api\V1\AdvisorController;
 use App\Http\Controllers\Api\V1\AuctionCheckoutController;
 use App\Http\Controllers\Api\V1\AuctionController;
 use App\Http\Controllers\Api\V1\AuctionWatchController;
@@ -332,4 +333,9 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::post('/offers/{priceOffer}/actions', [PriceOfferController::class, 'buyerAction'])->whereNumber('priceOffer');
     Route::get('/seller/offers', [PriceOfferController::class, 'sellerIndex']);
     Route::post('/seller/offers/{priceOffer}/actions', [PriceOfferController::class, 'sellerAction'])->whereNumber('priceOffer');
+});
+
+// Advisor chatbot (Gemini, RAG over completed orders): signed-in accounts only, with its own quota.
+Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:advisor'])->group(function (): void {
+    Route::post('/advisor/chat', [AdvisorController::class, 'chat']);
 });

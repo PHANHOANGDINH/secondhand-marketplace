@@ -45,3 +45,20 @@ Sàn thu **phí trên doanh thu thực** của mỗi phần đơn, theo dõi s�
 ## Giới hạn
 - Chưa chuyển tiền tự động; admin chuyển khoản ngoài hệ thống rồi ghi nhận.
 - Chưa có phí đẩy tin / phiên nổi bật (nguồn thu khác) — để sau.
+
+## Tính lại 5 dòng đã chốt ở 5% (2026-11-30)
+Theo quyết định chủ dự án, 5 dòng `ORDER` trên DB dev (id 1–5, gian hàng 104/106/1, đều COD) được tính lại với 3%.
+Chỉ đổi `commission_rate`, `commission`, `amount`; `gross`, `refunds`, `platform_subsidy` giữ nguyên (đã đối chiếu với đơn).
+| Dòng | Doanh thu | Phí 5% → 3% |
+| --- | ---: | ---: |
+| 1 | 980.000 | 49.000 → 29.400 |
+| 2 | 380.000 | 19.000 → 11.400 |
+| 3 | 230.000 | 11.500 → 6.900 |
+| 4 | 290.000 | 14.500 → 8.700 |
+| 5 | 2.000.000 | 100.000 → 60.000 |
+| **Tổng** | | **194.000 → 116.400** |
+
+- Transaction, khóa gian hàng rồi dòng sổ (cùng thứ tự với `recordPayment`); mỗi dòng có audit `ledger.commission_recalculated` (người thực hiện: admin #21, ghi lý do và số cũ → mới).
+- Chưa có dòng `PAYMENT` nên không giao dịch chuyển tiền nào bị ảnh hưởng. Không gửi thông báo cho người bán.
+- Diễn tập trên DB test (bản sao dev): đạt; chạy lần 2 không đổi gì. Sao lưu dev: `.runtime/commission-3pct/dev-before.sql`.
+- Snapshot trước/sau: chỉ `seller_ledger_entries` (5 dòng) đổi và `audit_logs` +5; mọi bảng khác không đổi.

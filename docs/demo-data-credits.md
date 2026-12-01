@@ -99,3 +99,43 @@
 | Đàn guitar Yamaha FG-312 12 dây đời 1980 | [John Clift](https://commons.wikimedia.org/wiki/File:Yamaha_FG-312_12-String_Acoustic_Guitar_(1977-1981).jpg) | CC BY 2.0 |
 | Đàn guitar Yamaha FG-365SII kèm bao | [own work](https://commons.wikimedia.org/wiki/File:Yamaha_FG-365SII_Acoustic_Guitar.jpg) | CC BY-SA 3.0 |
 | Đàn organ Yamaha PSR-28 | [deepsonic from Switzerland](https://commons.wikimedia.org/wiki/File:Yamaha_PSR-28_(43411869244).jpg) | CC BY-SA 2.0 |
+
+## Thêm 2026-12-01 (dữ liệu cho trang quản trị và hai tài khoản trình bày)
+
+| Tin | Ảnh, tác giả | Giấy phép |
+| --- | --- | --- |
+| Apple Watch Series 5 44mm nhôm bạc | [Janothan Parker](https://commons.wikimedia.org/wiki/File:Apple_Watch_Series_4_Extract.png) | CC BY-SA 4.0 |
+| iPad 9 Wi-Fi 64GB xám không gian | [Jem Riggs](https://commons.wikimedia.org/wiki/File:IPad_mini_3_mockup.png) | CC BY-SA 4.0 |
+| Tai nghe Sony WH-1000XM4 kèm hộp cứng | [www.digitalpush.net](https://commons.wikimedia.org/wiki/File:Sony-WH-1000XM3-kabellose-Bluetooth-Noise-Cancelling-Kopfhoerer.2.jpg) | CC BY 4.0 |
+| Nikon D90 kèm ống kit 18-105mm | [Jacek Halicki](https://commons.wikimedia.org/wiki/File:2023_Nikon_D90_w_trybie_Live_View.jpg) | CC BY-SA 4.0 |
+| Canon AE-1 kèm đèn flash Canon 155A | [Xlicer](https://commons.wikimedia.org/wiki/File:Canon_AE-1_Front,Flash.JPG) | Public domain |
+| Nokia 3310 xanh đậm (bản 2000) | [Beamish4](https://commons.wikimedia.org/wiki/File:Nokia_3310_-_Back.jpg) | CC BY-SA 4.0 |
+| Samsung Galaxy S20 FE 128GB | [GadgetsGuy](https://commons.wikimedia.org/wiki/File:Galaxy_S20.png) | CC BY 4.0 |
+| Đồng hồ Casio W-800H còn hộp | [Multicherry](https://commons.wikimedia.org/wiki/File:Casio_F-91W_watch_(2023)_(packaging_and_contents)_(iv).jpg) | CC BY-SA 4.0 |
+| Giày Converse Chuck 70 xám size 42 | [Aryabod Siharyvani](https://commons.wikimedia.org/wiki/File:Shoe_Allstar_Converse_Wood_(123712785).jpeg) | CC BY-SA 3.0 |
+| Đồng hồ Casio A158 hộp nhựa | [Multicherry](https://commons.wikimedia.org/wiki/File:Casio_F-91W_watch_(2023)_(packaging_and_contents)_(i).jpg) | CC BY-SA 4.0 |
+| Lô sách cũ bìa giấy cho góc đọc | [Benjamín Núñez González](https://commons.wikimedia.org/wiki/File:Old_books,_Madrid,_Espa%C3%B1a,_2016_03.JPG) | CC BY-SA 4.0 |
+| Ba lô vải canvas cũ màu kaki | [Unknown author Unknown author](https://commons.wikimedia.org/wiki/File:Backpack,_military_(AM_649316-4).jpg) | CC BY 4.0 |
+| Đèn ngủ cầu thủy tinh | [Park taeho](https://commons.wikimedia.org/wiki/File:-44_Light_fixture.jpg) | CC BY-SA 4.0 |
+| Đàn organ Yamaha PSR-E363 kèm giá | [Housing Works Thrift Shops](https://commons.wikimedia.org/wiki/File:Yamaha_PSR-270_-_front_angled.jpg) | CC BY-SA 2.0 |
+| Ấm moka inox 3 cốc | [Shisma](https://commons.wikimedia.org/wiki/File:Moka_pot_components_floating.png) | CC BY-SA 4.0 |
+| Cặp tạ tay 3kg bọc nhựa | [Ser Amantio di Nicolao](https://commons.wikimedia.org/wiki/File:Colorful_pile_of_dumbbells_at_the_gym.jpg) | CC BY-SA 4.0 |
+| Ghế xoay mây kiểu cổ | [Praveenp](https://commons.wikimedia.org/wiki/File:Old_revolving_office_chair_(1).jpg) | CC BY-SA 3.0 |
+| Giày Adidas Stan Smith trắng gót xanh size 41 | [HI 622](https://commons.wikimedia.org/wiki/File:Adidas_Stan_Smith_Vintage_et_Adidas_Stan_Smith_2015.jpg) | CC BY-SA 4.0 |
+| Nồi cơm điện Sharp 1,8 lít | [SnapMeUp](https://commons.wikimedia.org/wiki/File:Rice_in_Electric_Cooker.jpg) | CC BY-SA 4.0 |
+| Tủ lạnh mini Aqua 90 lít | [BrittanyJ](https://commons.wikimedia.org/wiki/File:Inside_Haier_Mini_Refridgerator.JPG) | CC BY-SA 3.0 |
+| Giày Dr. Martens 1460 đỏ mận size 40 | [Olgierd Rudak](https://commons.wikimedia.org/wiki/File:Dr._Martens_1461_%26_Levi%27s_501_(2025-12-18).jpg) | CC BY-SA 4.0 |
+| Giày Adidas Superstar trắng size 39 | [Tohlsson](https://commons.wikimedia.org/wiki/File:Adidas_Stan_Smith,_details.jpg) | CC BY-SA 3.0 |
+| Lô 6 túi vải lính cũ | [Unknown author Unknown author](https://commons.wikimedia.org/wiki/File:Backpack,_military_(AM_649317-4).jpg) | CC BY 4.0 |
+| Máy giặt Panasonic cửa trước 8kg | [Tokyo538](https://commons.wikimedia.org/wiki/File:Panasonic_front-load_washing_machine.jpg) | CC0 |
+| Tủ lạnh Toshiba 180 lít | [Tony Webster](https://commons.wikimedia.org/wiki/File:Mini_Fridge_-_Refrigerator_Wire_Shelves_(54127913190).jpg) | CC BY 2.0 |
+| Ấm moka nhôm Bialetti 6 cốc | [Berteun Damman (That's I)](https://commons.wikimedia.org/wiki/File:Bialetti_Moka_Express_in_action.jpg) | Public domain |
+| LEGO Technic máy công trình (đã ráp) | [Andreas E. Neuhold](https://commons.wikimedia.org/wiki/File:Lego_Brick_Set_40502_Spritzgussmaschine_ENGEL.jpg) | CC BY-SA 4.0 |
+| Honda Super Cub 50 đời 80 xanh | [Mj-bird](https://commons.wikimedia.org/wiki/File:Honda_super_cub,_1st_Gen._1958,_Front_Perspective_View.jpg) | CC BY-SA 3.0 |
+| Đàn synth analog cũ kèm hộp loa | [kpr2](https://commons.wikimedia.org/wiki/File:Minimoog_couch_%26_guitar_amp_furniture_on_living_room_(2016-08_by_kpr2).jpg) | CC0 |
+| Bộ tạ tay nhiều màu 2–6kg | [Ser Amantio di Nicolao](https://commons.wikimedia.org/wiki/File:Colorful_pile_of_dumbbells_at_the_gym_2.jpg) | CC BY-SA 4.0 |
+| Đàn organ Yamaha PSR-E253 | [Housing Works Thrift Shops](https://commons.wikimedia.org/wiki/File:Yamaha_PSR-270_-_right_speaker.jpg) | CC BY-SA 2.0 |
+| Nokia 3310 trắng (2000), không pin | [Multicherry](https://commons.wikimedia.org/wiki/File:Nokia_3310_grey_base.jpg) | CC BY-SA 4.0 |
+| Bàn phím cơ 68 phím đèn RGB (ảnh và video) | [System76](https://commons.wikimedia.org/wiki/File:System76_Launch_keyboard_video_soothing.webm) | CC BY-SA 4.0 |
+| Máy đánh chữ Olivetti Lettera 22 (ảnh và video) | [IIVQ](https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm) | CC BY-SA 4.0 |
+| Đàn organ điện tử vỏ gỗ đời cũ (ảnh và video) | [Raimond Spekking](https://commons.wikimedia.org/wiki/File:Universum_Altarus_3000_-_sound_example_-_Schneewalzer.webm) | CC BY-SA 4.0 |

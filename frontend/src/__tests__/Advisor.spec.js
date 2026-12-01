@@ -66,6 +66,10 @@ async function open() {
   return wrapper
 }
 
+// jsdom has no object URLs; the chat uses them to show a photo before and after it is sent.
+URL.createObjectURL ??= () => ''
+URL.revokeObjectURL ??= () => {}
+
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.spyOn(api, 'get').mockResolvedValue({ data: {} })
@@ -85,6 +89,8 @@ it('answers with what sold, what is on sale and the auctions it introduces', asy
     data: { message: 'Mình muốn mua máy ảnh film, có gì không?', history: [] },
   })
   expect(w.get('[data-advisor-turn="model"]').text()).toContain('3.500.000 ₫ [1]')
+  // The items are listed with their links, without numbers.
+  expect(w.get('[data-advisor-sources]').element.tagName).toBe('UL')
   const [sold, listing, auction, promoted] = w.findAll('[data-advisor-sources] li')
   // A sold item whose listing is gone is named without a link.
   expect(sold.find('a').exists()).toBe(false)
@@ -156,6 +162,85 @@ it('explains why it cannot answer and keeps the question to send again', async (
   expect(api.request).toHaveBeenCalledTimes(2)
 })
 
+async function choose(w, file) {
+  const input = w.get('[data-advisor-file]')
+  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+  await input.trigger('change')
+}
+const picture = (name = 'may-anh.jpg', type = 'image/jpeg') => new File(['x'], name, { type })
+
+it('a photo of the item can be sent alone or with a question, and is remembered by what Passi saw', async () => {
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo-1')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  api.request
+    .mockResolvedValueOnce(
+      reply({ sources: [], image_description: 'Máy ảnh film Canon AE-1 màu bạc' }),
+    )
+    .mockResolvedValueOnce(reply({ sources: [], image_description: null }))
+  const w = await open()
+  expect(w.get('[data-advisor-attach]').attributes('aria-label')).toBe('Gửi ảnh món đồ')
+  expect(w.get('[data-advisor-file]').attributes('accept')).toBe('image/jpeg,image/png,image/webp')
+
+  // Not a photo, or too big: refused here with the reason.
+  await choose(w, picture('giay.pdf', 'application/pdf'))
+  expect(w.get('[data-advisor-error]').text()).toBe('Ảnh phải là JPG, PNG hoặc WebP.')
+  const big = picture('lon.jpg')
+  Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 })
+  await choose(w, big)
+  expect(w.get('[data-advisor-error]').text()).toBe('Ảnh tối đa 5 MB.')
+  expect(w.find('[data-advisor-attached]').exists()).toBe(false)
+
+  // A photo alone can be sent.
+  const photo = picture()
+  await choose(w, photo)
+  expect(w.find('[data-advisor-error]').exists()).toBe(false)
+  expect(w.get('[data-advisor-attached] img').attributes('src')).toBe('blob:photo-1')
+  expect(w.get('[data-advisor-send]').attributes('disabled')).toBeUndefined()
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  const sent = api.request.mock.calls[0][0].data
+  expect(sent).toBeInstanceOf(FormData)
+  expect(sent.get('image')).toBe(photo)
+  expect(sent.has('message')).toBe(false)
+  expect(w.find('[data-advisor-attached]').exists()).toBe(false)
+  expect(w.get('[data-advisor-turn="user"] [data-advisor-photo]').attributes('src')).toBe(
+    'blob:photo-1',
+  )
+
+  // The follow-up carries the photo as text: what Passi saw in it.
+  await w.get('#advisor-input').setValue('Còn hộp thì sao?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.request.mock.calls[1][0].data).toEqual({
+    message: 'Còn hộp thì sao?',
+    history: [
+      { role: 'user', text: '(Ảnh: Máy ảnh film Canon AE-1 màu bạc)' },
+      { role: 'model', text: 'Đã bán 3.500.000 ₫ [1]; đang bán [2]. Có phiên đấu giá [3] và [4].' },
+    ],
+  })
+  w.unmount()
+  wrappers.splice(wrappers.indexOf(w), 1)
+  expect(revoke).toHaveBeenCalledWith('blob:photo-1')
+})
+
+it('a refused photo stays attached to send again, with the reason', async () => {
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo-2')
+  api.request.mockRejectedValueOnce({
+    response: { status: 422, data: { errors: { image: ['The image field must be an image.'] } } },
+  })
+  const w = await open()
+  await choose(w, picture('a.png', 'image/png'))
+  await w.get('#advisor-input').setValue('Món này giá bao nhiêu?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  const sent = api.request.mock.calls[0][0].data
+  expect(sent.get('message')).toBe('Món này giá bao nhiêu?')
+  expect(w.get('[data-advisor-error]').text()).toBe('Ảnh phải là JPG, PNG hoặc WebP, tối đa 5 MB.')
+  expect(w.get('[data-advisor-attached] img').attributes('src')).toBe('blob:photo-2')
+  expect(w.get('#advisor-input').element.value).toBe('Món này giá bao nhiêu?')
+  expect(w.findAll('[data-advisor-turn]')).toHaveLength(0)
+})
+
 it('Passi greets, thinks while an answer is on its way, and explains a server error', async () => {
   let answer
   api.request
@@ -206,7 +291,7 @@ it('Passi waves, says hello soon after the page opens, then again every so often
   await vi.advanceTimersByTimeAsync(5_000)
   const bubble = w.get('[data-advisor-bubble]').text()
   expect(bubble).toContain('Mình tên là Passi, mình có thể giúp gì cho bạn?')
-  expect(bubble).toContain('Bấm vào mình để hỏi giá hoặc tìm món nhé!')
+  expect(bubble).toContain('Bấm vào mình để hỏi giá bằng chữ hoặc gửi ảnh món đồ nhé!')
   expect(mood()).toBe('wave')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(w.find('[data-advisor-bubble]').exists()).toBe(false)

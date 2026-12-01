@@ -27,6 +27,7 @@ class Shop extends Model
     {
         return [
             'status' => ShopStatus::class,
+            'fee_locked_at' => 'datetime',
         ];
     }
 

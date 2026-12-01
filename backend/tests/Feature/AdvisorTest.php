@@ -16,9 +16,11 @@ use App\Models\User;
 use App\Services\AdvisorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** The advisor chatbot: RAG over sold items, listings and auctions with Gemini (faked here; no key or network). */
@@ -31,6 +33,8 @@ class AdvisorTest extends TestCase
     private bool $geminiDown = false;
 
     private ?string $answer = null;
+
+    private string $vision = "**Máy ảnh film Canon AE-1** màu bạc,\ntrầy nhẹ ở góc.";
 
     protected function setUp(): void
     {
@@ -85,8 +89,10 @@ class AdvisorTest extends TestCase
             if (str_contains($request->url(), ':batchEmbedContents')) {
                 return Http::response(['embeddings' => array_map(fn (array $r): array => ['values' => $vector($r['content']['parts'][0]['text'])], $request['requests'])]);
             }
+            // The photo step: one line about the item.
+            $text = $request['systemInstruction']['parts'][0]['text'] === AdvisorService::VISION ? $this->vision : ($this->answer ?? $answer);
 
-            return Http::response(['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $this->answer ?? $answer]]], 'finishReason' => 'STOP']]]);
+            return Http::response(['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $text]]], 'finishReason' => 'STOP']]]);
         }]);
     }
 
@@ -187,8 +193,9 @@ class AdvisorTest extends TestCase
         $this->login($this->buyer);
         $response = $this->postJson('/api/v1/advisor/chat', ['message' => 'Máy ảnh film giá bao nhiêu?', 'history' => [['role' => 'user', 'text' => 'Chào bạn'], ['role' => 'model', 'text' => 'Chào bạn, mình giúp gì được?']]])
             ->assertOk()->assertJsonPath('data.documents', 5)->assertJsonCount(3, 'data.sources')
-            ->assertJsonPath('data.answer', 'Máy ảnh: đã bán 3.500.000 ₫, đang bán rẻ hơn [1, 2].
-- Ngoài ra có phiên đấu giá xe Cub [3].');
+            // The marks pick the sources and are then dropped: the items are listed with links under the answer.
+            ->assertJsonPath('data.answer', 'Máy ảnh: đã bán 3.500.000 ₫, đang bán rẻ hơn.
+- Ngoài ra có phiên đấu giá xe Cub.');
         $response->assertJsonPath('data.sources.0', ['number' => 1, 'kind' => 'SOLD', 'product_name' => 'Máy ảnh Canon AE-1', 'price' => '3500000.00', 'quantity' => 1, 'sold_month' => $sold->shopOrder->completed_at->setTimezone('Asia/Ho_Chi_Minh')->format('m/Y'), 'route' => null]);
         $response->assertJsonPath('data.sources.1.kind', 'LISTING')->assertJsonPath('data.sources.1.price', '3600000.00')->assertJsonPath('data.sources.1.route', '/products/'.$listing->slug)->assertJsonPath('data.sources.1.promoted', false);
         $response->assertJsonPath('data.sources.2.kind', 'AUCTION')->assertJsonPath('data.sources.2.promoted', true)->assertJsonPath('data.sources.2.route', '/auctions/'.$auction->id)
@@ -256,6 +263,65 @@ class AdvisorTest extends TestCase
         $this->postJson('/api/v1/advisor/chat', ['message' => 'Câu một'])->assertStatus(503);
         $this->postJson('/api/v1/advisor/chat', ['message' => 'Câu hai'])->assertStatus(503);
         $this->postJson('/api/v1/advisor/chat', ['message' => 'Câu ba'])->assertStatus(429);
+    }
+
+    public function test_a_photo_is_described_then_searched_and_answered_and_never_stored(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        config(['advisor.per_minute' => 100]);
+        $this->fakeGemini('Máy trong ảnh giống Canon AE-1 đã bán 3.500.000 ₫ [1].');
+        $this->sold('Máy ảnh Canon AE-1', '3500000.00');
+        $this->sold('iPhone 11 64GB', '5200000.00');
+        $this->artisan('advisor:index')->assertSuccessful();
+        $this->login($this->buyer);
+
+        // A photo alone is a question; the description finds the camera, not the phone.
+        $this->post('/api/v1/advisor/chat', ['image' => UploadedFile::fake()->image('may-anh.jpg', 640, 480), 'history' => [['role' => 'user', 'text' => 'Chào bạn'], ['role' => 'model', 'text' => 'Chào bạn!']]])
+            ->assertOk()->assertJsonPath('data.image_description', 'Máy ảnh film Canon AE-1 màu bạc, trầy nhẹ ở góc.')
+            ->assertJsonPath('data.sources.0.product_name', 'Máy ảnh Canon AE-1')->assertJsonCount(1, 'data.sources');
+        $vision = collect(Http::recorded())->map(fn ($pair) => $pair[0])->first(fn (Request $request): bool => str_contains($request->url(), ':generateContent'));
+        $this->assertSame(AdvisorService::VISION, $vision['systemInstruction']['parts'][0]['text']);
+        $this->assertCount(1, $vision['contents']);
+        $this->assertSame('image/jpeg', $vision['contents'][0]['parts'][1]['inlineData']['mimeType']);
+        $this->assertNotFalse(base64_decode($vision['contents'][0]['parts'][1]['inlineData']['data'], true));
+        $prompt = $this->lastPrompt();
+        $this->assertStringContainsString("ẢNH NGƯỜI DÙNG GỬI (mô tả món đồ trong ảnh): Máy ảnh film Canon AE-1 màu bạc, trầy nhẹ ở góc.\n\nCÂU HỎI: Món đồ trong ảnh giá khoảng bao nhiêu?", $prompt);
+        $this->assertStringNotContainsString('iPhone', $prompt);
+        $searched = collect(Http::recorded())->map(fn ($pair) => $pair[0]['requests'][0]['content']['parts'][0]['text'] ?? '')->filter(fn (string $text): bool => str_starts_with($text, 'task: search result'))->last();
+        $this->assertSame('task: search result | query: Máy ảnh film Canon AE-1 màu bạc, trầy nhẹ ở góc.', $searched);
+        // Only the photo step carries the image, and nothing was written to disk.
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($pair) => str_contains(json_encode($pair[0]->data()), 'inlineData'))->count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        // A question with the photo goes with it; a photo without an item gets a short answer and no search.
+        $this->post('/api/v1/advisor/chat', ['message' => 'Còn hộp thì giá sao?', 'image' => UploadedFile::fake()->image('a.png', 200, 200)])->assertOk();
+        $this->assertStringContainsString('CÂU HỎI: Còn hộp thì giá sao?', $this->lastPrompt());
+        $this->vision = 'KHONG_CO_MON_DO';
+        $before = count(Http::recorded());
+        $this->post('/api/v1/advisor/chat', ['image' => UploadedFile::fake()->image('canh.png', 200, 200)])->assertOk()
+            ->assertJsonPath('data.answer', 'Mình chưa nhận ra món đồ nào trong ảnh. Bạn chụp rõ món đồ cần định giá hoặc mô tả bằng chữ giúp mình nhé.')
+            ->assertJsonPath('data.image_description', null)->assertJsonCount(0, 'data.sources');
+        $this->assertSame($before + 1, count(Http::recorded()));
+
+        // Only JPG, PNG or WebP photos within the size limit; without a photo the text is required.
+        $this->post('/api/v1/advisor/chat', ['image' => UploadedFile::fake()->create('giay.pdf', 10, 'application/pdf')])->assertUnprocessable()->assertJsonValidationErrors('image');
+        $this->post('/api/v1/advisor/chat', ['image' => UploadedFile::fake()->image('lon.jpg')->size(6000)])->assertUnprocessable()->assertJsonValidationErrors('image');
+        $this->post('/api/v1/advisor/chat', ['message' => ''])->assertUnprocessable()->assertJsonValidationErrors('message');
+    }
+
+    public function test_questions_outside_the_marketplace_get_the_scope_reply(): void
+    {
+        // The rule is Gemini's to apply; the reply names what Passi does: prices from text or photos.
+        $this->assertStringContainsString('hỏi bạn làm được gì: chỉ trả lời đúng câu sau, không thêm gì và không giới thiệu đấu giá: "Mình chỉ hỗ trợ tư vấn và dự đoán giá đồ cũ trên sàn dựa trên văn bản hoặc hình ảnh món đồ.', AdvisorService::SYSTEM);
+    }
+
+    public function test_citation_marks_are_removed_from_the_answer(): void
+    {
+        $this->assertSame("Khoảng 390.000 ₫ đến 450.000 ₫. Tin đang bán Nokia 3310 giá 450.000 ₫, rất hợp lý.\n\nBạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:\n- Máy ảnh Canon AE-1: giá khởi điểm 2.500.000 ₫",
+            AdvisorService::withoutCitations("Khoảng 390.000 ₫ đến 450.000 ₫ [1], [9]. Tin đang bán Nokia 3310 giá 450.000 ₫ [9] , rất hợp lý.\n\nBạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:\n- Máy ảnh Canon AE-1: giá khởi điểm 2.500.000 ₫ [14, 15]"));
+        $this->assertStringContainsString('"Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:" rồi liệt kê', AdvisorService::SYSTEM);
     }
 
     public function test_plain_text_answers(): void

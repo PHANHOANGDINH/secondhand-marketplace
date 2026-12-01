@@ -8,9 +8,10 @@ use Illuminate\Support\Str;
 
 class AuditService
 {
-    public function record(User $actor, string $entity, int $id, string $action, ?string $from, ?string $to, ?string $reason): void
+    /** `$actor` null: done by the system (a scheduled job), not by a person. */
+    public function record(?User $actor, string $entity, int $id, string $action, ?string $from, ?string $to, ?string $reason): void
     {
-        AuditLog::create(['actor_id' => $actor->id, 'entity_type' => $entity, 'entity_id' => $id, 'action' => $action,
+        AuditLog::create(['actor_id' => $actor?->id, 'entity_type' => $entity, 'entity_id' => $id, 'action' => $action,
             'from_status' => $from, 'to_status' => $to, 'reason' => $reason, 'request_id' => (string) Str::uuid(), 'created_at' => now()]);
     }
 }

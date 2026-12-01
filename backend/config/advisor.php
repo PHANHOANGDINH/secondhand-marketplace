@@ -15,7 +15,9 @@ return [
     // Listings and auctions considered per answer, and how many upcoming/live auctions are introduced as well.
     'catalog_top_k' => (int) env('ADVISOR_CATALOG_TOP_K', 6),
     'promote_auctions' => (int) env('ADVISOR_PROMOTE_AUCTIONS', 2),
-    // Questions per user (each one calls Gemini twice: one embedding, one answer).
+    // A photo of the item may come with the question (JPG, PNG or WebP); it is read once and never stored.
+    'image_max_kilobytes' => (int) env('ADVISOR_IMAGE_MAX_KB', 5120),
+    // Questions per user (each one calls Gemini twice, three times with a photo: description, embedding, answer).
     'per_hour' => (int) env('ADVISOR_PER_HOUR', 30),
     'per_minute' => (int) env('ADVISOR_PER_MINUTE', 5),
     // Order item ids kept out of the advisor (e.g. test orders with improper names), comma-separated.

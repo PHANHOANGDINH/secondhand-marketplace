@@ -23,12 +23,15 @@ use Illuminate\Support\Str;
  *  ZaloPay: the platform holds the money → it owes the shop revenue − commission.
  *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission.
  * A shop order is settled once, after its return window, when no return is still open.
+ * `amount` is the net change; position() keeps the two sides apart: the platform pays the shop its full ZaloPay
+ * revenue and the subsidies (payout), and the shop pays the fee of every order by bank transfer (fee, due monthly:
+ * PlatformFeeService).
  */
 class CommissionService
 {
     private const OPEN_RETURNS = [ReturnStatus::REQUESTED, ReturnStatus::APPROVED, ReturnStatus::DISPUTED, ReturnStatus::RETURN_SHIPPING, ReturnStatus::RECEIVED];
 
-    public function __construct(private AuditService $audit) {}
+    public function __construct(private AuditService $audit, private PlatformFeeService $fees) {}
 
     public static function rate(): string
     {
@@ -87,21 +90,45 @@ class CommissionService
     }
 
     /**
+     * What each side owes. payout: ZaloPay revenue and platform-voucher subsidies minus transfers to the shop;
+     * fee: the commission of every settled order minus the fee the shop has paid. balance = payout − fee.
+     *
+     * @return array{payout: string, fee: string, balance: string}
+     */
+    public static function position(int $shopId): array
+    {
+        $row = SellerLedgerEntry::where('shop_id', $shopId)->selectRaw(self::PAYOUT_SQL.' AS payout, '.self::FEE_SQL.' AS fee')->first();
+        $payout = bcadd((string) $row->payout, '0', 2);
+        $fee = bcadd((string) $row->fee, '0', 2);
+
+        return ['payout' => $payout, 'fee' => $fee, 'balance' => bcsub($payout, $fee, 2)];
+    }
+
+    /** Per ledger row: PAYMENT rows with a negative amount paid the shop, positive ones paid the fee. */
+    public const PAYOUT_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' THEN amount + commission WHEN amount < 0 THEN amount ELSE 0 END), 0)";
+
+    public const FEE_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' THEN commission WHEN amount > 0 THEN -amount ELSE 0 END), 0)";
+
+    /**
      * Money moved outside the system (bank transfer). TO_SHOP: the platform paid the shop; FROM_SHOP: the shop paid
-     * the platform. The amount may not exceed what is owed in that direction.
+     * the platform fee. The amount may not exceed what is owed in that direction. A shop suspended for an overdue
+     * fee reopens once that fee is paid.
      */
     public function recordPayment(User $admin, Shop $shop, array $data): SellerLedgerEntry
     {
         return DB::transaction(function () use ($admin, $shop, $data): SellerLedgerEntry {
             $locked = Shop::withTrashed()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
-            $balance = self::balance($locked->id);
+            $position = self::position($locked->id);
             $amount = bcadd($data['amount'], '0', 2);
             $toShop = $data['direction'] === 'TO_SHOP';
-            $owed = $toShop ? $balance : bcmul($balance, '-1', 2);
+            $owed = $toShop ? $position['payout'] : $position['fee'];
             abort_unless(bccomp($owed, '0', 2) > 0 && bccomp($amount, $owed, 2) <= 0, 409, 'The amount is more than is owed in that direction.');
             $entry = SellerLedgerEntry::create(['shop_id' => $locked->id, 'type' => SellerLedgerEntry::PAYMENT, 'amount' => $toShop ? bcmul($amount, '-1', 2) : $amount, 'reference' => trim($data['reference']), 'note' => isset($data['note']) ? trim($data['note']) : null, 'created_by' => $admin->id]);
             $this->audit->record($admin, 'seller_ledger_entries', $entry->id, 'ledger.payment_'.strtolower($data['direction']), null, null, $entry->reference.' '.$amount);
             $this->notify($locked, $toShop, $amount, $entry);
+            if (! $toShop) {
+                $this->fees->releaseIfPaid($locked, $admin);
+            }
 
             return $entry;
         });

@@ -19,6 +19,10 @@ const ACTION_LABELS = {
   AUCTION_CHECKOUT_UNAVAILABLE: 'Xem các phiên khác',
   OFFER_UPDATED: 'Xem thỏa thuận giá',
   LEDGER_PAYMENT: 'Xem tài chính',
+  FEE_DUE: 'Thanh toán phí sàn',
+  FEE_LOCKED: 'Thanh toán phí sàn',
+  FEE_UNLOCKED: 'Xem tài chính',
+  FEE_CLAIM_REJECTED: 'Xem tài chính',
   VOUCHER_AWARDED: 'Xem mã giảm giá',
   SHOP_APPEAL_RESULT: 'Xem gian hàng',
   ADMIN_REPORT: 'Xử lý báo cáo',
@@ -26,6 +30,7 @@ const ACTION_LABELS = {
   ADMIN_SHOP_APPEAL: 'Xét kháng nghị',
   ADMIN_RETURN_DISPUTE: 'Xử lý khiếu nại',
   ADMIN_PAYMENT_RECONCILE: 'Đối soát ngay',
+  ADMIN_FEE_CLAIM: 'Xác nhận phí sàn',
 }
 const actionLabel = (type) => ACTION_LABELS[type] || 'Xem phiên'
 </script>

@@ -7,7 +7,8 @@ import { domainError } from '../../api/domain.api'
 import { formatPrice } from '../../composables/productPresentation'
 
 // "Tư vấn giá" with Passi, the robot: a chatbot that answers from items sold on the marketplace, listings on sale now and upcoming or
-// running auctions (Gemini, RAG on the server). The conversation lives only in this page; answers are plain text.
+// running auctions (Gemini, RAG on the server). A question may come with a photo of the item (not stored on the server).
+// The conversation lives only in this page; answers are plain text.
 const props = defineProps({
   aboveTabbar: Boolean,
   // While the chat is closed Passi says hello: soon after the page opens (so newcomers find it), then every
@@ -44,16 +45,56 @@ function dismissBubble() {
   clearTimeout(nudgeTimer)
 }
 onMounted(() => scheduleNudge(true))
-onUnmounted(() => {
-  clearTimeout(nudgeTimer)
-  clearTimeout(hideTimer)
-})
 const draft = ref('')
 const turns = ref([])
 const busy = ref(false)
 const error = ref('')
 const list = ref(null)
 const input = ref(null)
+const fileInput = ref(null)
+// The photo waiting to be sent: { file, url } (url shows it here; the file goes to the server once).
+const photo = ref(null)
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const PHOTO_MAX_MB = 5
+function attach(file) {
+  if (!file) return
+  if (!PHOTO_TYPES.includes(file.type)) {
+    error.value = 'Ảnh phải là JPG, PNG hoặc WebP.'
+    return
+  }
+  if (file.size > PHOTO_MAX_MB * 1024 * 1024) {
+    error.value = `Ảnh tối đa ${PHOTO_MAX_MB} MB.`
+    return
+  }
+  dropPhoto()
+  error.value = ''
+  photo.value = { file, url: URL.createObjectURL(file) }
+}
+function pickPhoto(event) {
+  attach(event.target.files?.[0])
+  event.target.value = ''
+}
+// A screenshot or copied photo can be pasted into the question box.
+function paste(event) {
+  const file = [...(event.clipboardData?.files || [])].find((item) =>
+    item.type.startsWith('image/'),
+  )
+  if (file) {
+    event.preventDefault()
+    attach(file)
+  }
+}
+function dropPhoto() {
+  if (photo.value) URL.revokeObjectURL(photo.value.url)
+  photo.value = null
+}
+onUnmounted(() => {
+  clearTimeout(nudgeTimer)
+  clearTimeout(hideTimer)
+  dropPhoto()
+  turns.value.forEach((turn) => turn.image && URL.revokeObjectURL(turn.image))
+})
+const canSend = computed(() => !busy.value && (draft.value.trim().length >= 2 || !!photo.value))
 const suggestions = [
   'Mình muốn mua máy ảnh film, có gì không?',
   'Nồi cơm điện cũ bán khoảng bao nhiêu?',
@@ -93,23 +134,37 @@ function failure(err) {
   if (status === 503)
     return err.response?.data?.message || 'Chatbot tư vấn tạm thời không trả lời được.'
   if (status === 429) return 'Bạn đã hỏi nhiều câu liên tiếp. Vui lòng chờ một lúc rồi hỏi tiếp.'
-  if (status === 422) return 'Câu hỏi cần từ 2 đến 500 ký tự.'
+  if (status === 422)
+    return err.response?.data?.errors?.image
+      ? `Ảnh phải là JPG, PNG hoặc WebP, tối đa ${PHOTO_MAX_MB} MB.`
+      : 'Câu hỏi cần từ 2 đến 500 ký tự.'
   // The server answered with an error: not a connection problem.
   if (status >= 500) return 'Passi đang gặp sự cố, bạn thử lại sau ít phút nhé.'
   return domainError(err)
 }
 async function send(text = draft.value) {
   const message = text.trim()
-  if (message.length < 2 || busy.value) return
-  // Earlier turns give the context of follow-up questions ("còn loại rẻ hơn không?").
-  const history = turns.value.slice(-6).map(({ role, text: said }) => ({ role, text: said }))
-  turns.value.push({ role: 'user', text: message })
+  const sent = photo.value
+  if ((message.length < 2 && !sent) || busy.value) return
+  // Earlier turns give the context of follow-up questions ("còn loại rẻ hơn không?"); a photo is
+  // remembered by what Passi saw in it.
+  const history = turns.value
+    .slice(-6)
+    .map(({ role, text: said, context }) => ({ role, text: context || said }))
+  turns.value.push({ role: 'user', text: message, image: sent?.url })
   draft.value = ''
+  photo.value = null
   error.value = ''
   busy.value = true
   scrollDown()
   try {
-    const reply = await askAdvisor(message, history)
+    const reply = await askAdvisor(message, history, sent?.file)
+    if (sent) {
+      const seen = reply.image_description
+        ? `(Ảnh: ${reply.image_description})`
+        : '(Ảnh một món đồ)'
+      turns.value[turns.value.length - 1].context = message ? `${message}\n${seen}` : seen
+    }
     turns.value.push({
       role: 'model',
       text: reply.answer,
@@ -118,9 +173,13 @@ async function send(text = draft.value) {
     })
   } catch (err) {
     error.value = failure(err)
-    // The question can be sent again as it was.
+    // The question can be sent again as it was, photo included.
     turns.value.pop()
     draft.value = message
+    if (sent) {
+      dropPhoto()
+      photo.value = sent
+    }
   } finally {
     busy.value = false
     scrollDown()
@@ -149,7 +208,7 @@ function keydown(event) {
         <div class="advisor-title">
           <strong>Passi · Tư vấn giá đồ cũ</strong>
           <small class="d-block text-secondary"
-            >Dựa trên đơn đã bán, tin đang bán và phiên đấu giá của sàn. Giá chỉ để tham
+            >Hỏi bằng chữ hoặc gửi ảnh món đồ. Giá dựa trên dữ liệu của sàn, chỉ để tham
             khảo.</small
           >
         </div>
@@ -162,8 +221,9 @@ function keydown(event) {
           <div class="advisor-hello" data-advisor-hello>
             <AdvisorMascot :size="64" mood="wave" />
             <p class="advisor-turn is-bot mb-0">
-              Xin chào, mình là <strong>Passi</strong>, trợ lý tư vấn của Passdi! Mình biết giá các
-              món đã bán, tin đang bán và phiên đấu giá sắp diễn ra. Bạn muốn tìm gì nào?
+              Xin chào, mình là <strong>Passi</strong>, trợ lý tư vấn của Passdi! Bạn nhập tên món
+              đồ hoặc gửi ảnh, mình sẽ dự đoán giá từ các món đã bán, tin đang bán và phiên đấu giá
+              của sàn.
             </p>
           </div>
           <button
@@ -189,12 +249,19 @@ function keydown(event) {
             :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
             :data-advisor-turn="turn.role"
           >
-            <p class="advisor-text">{{ turn.text }}</p>
-            <ol v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
+            <img
+              v-if="turn.image"
+              :src="turn.image"
+              alt="Ảnh món đồ bạn gửi"
+              class="advisor-photo"
+              data-advisor-photo
+            />
+            <p v-if="turn.text" class="advisor-text">{{ turn.text }}</p>
+            <!-- the items the answer mentions, without numbers: each with its link -->
+            <ul v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
               <li
                 v-for="source in turn.sources"
                 :key="source.number"
-                :value="source.number"
                 :data-source-kind="source.kind"
               >
                 <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
@@ -206,7 +273,7 @@ function keydown(event) {
                 <span v-else>{{ source.product_name }}</span>
                 <small class="d-block text-secondary">{{ detail(source) }}</small>
               </li>
-            </ol>
+            </ul>
           </article>
         </div>
         <div v-if="busy" class="advisor-row is-bot" data-advisor-busy>
@@ -221,7 +288,42 @@ function keydown(event) {
       <p v-if="error" class="alert alert-danger py-2 small m-2" role="alert" data-advisor-error>
         {{ error }}
       </p>
+      <div v-if="photo" class="advisor-attached" data-advisor-attached>
+        <img :src="photo.url" alt="Ảnh món đồ sắp gửi" />
+        <span class="small text-secondary flex-grow-1"
+          >Ảnh món đồ, gửi kèm câu hỏi (có thể bỏ trống)</span
+        >
+        <button
+          type="button"
+          class="btn btn-sm btn-link"
+          aria-label="Bỏ ảnh"
+          data-advisor-photo-remove
+          :disabled="busy"
+          @click="dropPhoto"
+        >
+          <AppIcon name="close" :size="16" />
+        </button>
+      </div>
       <form class="advisor-form" @submit.prevent="send()">
+        <input
+          ref="fileInput"
+          type="file"
+          class="d-none"
+          accept="image/jpeg,image/png,image/webp"
+          data-advisor-file
+          @change="pickPhoto"
+        />
+        <button
+          type="button"
+          class="btn btn-outline-secondary"
+          :disabled="busy"
+          aria-label="Gửi ảnh món đồ"
+          title="Gửi ảnh món đồ (JPG, PNG, WebP, tối đa 5 MB)"
+          data-advisor-attach
+          @click="fileInput?.click()"
+        >
+          <AppIcon name="image" :size="18" />
+        </button>
         <label class="visually-hidden" for="advisor-input">Câu hỏi</label>
         <textarea
           id="advisor-input"
@@ -230,14 +332,15 @@ function keydown(event) {
           class="form-control"
           rows="2"
           maxlength="500"
-          placeholder="Nhập câu hỏi, Enter để gửi"
+          placeholder="Nhập câu hỏi hoặc gửi ảnh, Enter để gửi"
           :disabled="busy"
           @keydown="keydown"
+          @paste="paste"
         />
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="busy || draft.trim().length < 2"
+          :disabled="!canSend"
           aria-label="Gửi câu hỏi"
           data-advisor-send
         >
@@ -248,7 +351,9 @@ function keydown(event) {
     <div v-if="bubble && !open" class="advisor-bubble" role="status" data-advisor-bubble>
       <button type="button" class="advisor-bubble-text" @click="toggle">
         Mình tên là <strong>Passi</strong>, mình có thể giúp gì cho bạn?
-        <small class="d-block text-secondary mt-1">Bấm vào mình để hỏi giá hoặc tìm món nhé!</small>
+        <small class="d-block text-secondary mt-1"
+          >Bấm vào mình để hỏi giá bằng chữ hoặc gửi ảnh món đồ nhé!</small
+        >
       </button>
       <button
         type="button"
@@ -422,11 +527,16 @@ function keydown(event) {
 }
 .advisor-sources {
   margin: 0.4rem 0 0;
-  padding-left: 1.4rem;
+  padding: 0;
+  list-style: none;
   font-size: 0.8rem;
 }
+.advisor-sources li {
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--border, #dfe5e2);
+}
 .advisor-sources li + li {
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
 }
 .advisor-kind {
   display: inline-block;
@@ -475,6 +585,29 @@ function keydown(event) {
 }
 .advisor-form textarea {
   resize: none;
+}
+.advisor-form > .btn {
+  align-self: stretch;
+}
+.advisor-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 10rem;
+  margin-bottom: 0.35rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+.advisor-attached {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem 0;
+}
+.advisor-attached img {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.4rem;
+  object-fit: cover;
 }
 @media (max-width: 767px) {
   .advisor.above-tabbar {

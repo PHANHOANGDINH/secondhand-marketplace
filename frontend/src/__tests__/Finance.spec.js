@@ -43,70 +43,214 @@ it('tells an account without a shop to open one instead of showing an error', as
   expect(w.find('[role="alert"]').exists()).toBe(false)
 })
 
-it('shows the seller what they owe and how it is computed', async () => {
+const sellerData = (over = {}) => ({
+  balance: '-25000.00',
+  fee_owed: '45000.00',
+  payout_owed: '20000.00',
+  overdue_fee: '0.00',
+  next_due: { date: '2026-12-10', amount: '45000.00' },
+  due_day: 10,
+  shop: { id: '7', status: 'ACTIVE', fee_locked: false },
+  payment: {
+    qr_url: 'http://localhost:8000/api/v1/seller/finance/fee-qr',
+    transfer_content: 'PASSDI PHI 7',
+  },
+  claims: [],
+  commission_rate: '0.0300',
+  return_window_days: 3,
+  entries: [entry()],
+  ...over,
+})
+
+it('shows the seller the fee to pay with the QR code, and what the platform will pay them', async () => {
+  api.get.mockResolvedValue({ data: { data: sellerData() } })
+  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
+  await flushPromises()
+  expect(w.get('[data-fee]').text()).toContain('45.000 ₫')
+  expect(w.get('[data-fee-due]').text()).toBe('Cần nộp 45.000 ₫ trước hết ngày 10/12/2026')
+  expect(w.get('[data-payout]').text()).toContain('20.000 ₫')
+  expect(w.text()).toContain('kể cả COD và ZaloPay, chịu phí sàn 3%')
+  expect(w.text()).toContain('trước hết ngày 10 tháng sau')
+  expect(w.get('[data-fee-qr]').attributes('src')).toBe(
+    'http://localhost:8000/api/v1/seller/finance/fee-qr',
+  )
+  expect(w.get('[data-fee-payment]').text()).toContain('PASSDI PHI 7')
+  expect(w.find('[data-fee-overdue]').exists()).toBe(false)
+  expect(w.get('#claim-amount').element.value).toBe('45000')
+  expect(w.get('[data-ledger="1"]').text()).toContain('COD (gian hàng giữ tiền)')
+})
+
+it('the seller reports the transfer with a receipt and then waits for the platform', async () => {
+  const pending = {
+    id: '3',
+    amount: '45000.00',
+    reference: 'FT123',
+    status: 'PENDING',
+    review_reason: null,
+    created_at: '2026-12-02T03:00:00Z',
+  }
+  api.get
+    .mockResolvedValueOnce({ data: { data: sellerData() } })
+    .mockResolvedValue({ data: { data: sellerData({ claims: [pending] }) } })
+  api.request.mockResolvedValue({ data: { data: pending } })
+  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
+  await flushPromises()
+  await w.get('#claim-ref').setValue('FT123')
+  const receipt = new File(['x'], 'bien-lai.jpg', { type: 'image/jpeg' })
+  const input = w.get('#claim-receipt')
+  Object.defineProperty(input.element, 'files', { value: [receipt], configurable: true })
+  await input.trigger('change')
+  await w.get('[data-fee-claim]').trigger('submit')
+  await flushPromises()
+  const call = api.request.mock.calls[0][0]
+  expect(call.url).toBe('/api/v1/seller/finance/fee-claims')
+  expect(call.data.get('amount')).toBe('45000')
+  expect(call.data.get('reference')).toBe('FT123')
+  expect(call.data.get('receipt')).toBe(receipt)
+  expect(w.text()).toContain('Đã báo cho sàn')
+  expect(w.find('[data-fee-claim]').exists()).toBe(false)
+  expect(w.get('[data-fee-pending]').text()).toContain('Bạn đã báo chuyển 45.000 ₫ (mã FT123)')
+  expect(w.get('[data-claim-status="PENDING"]').text()).toContain('Chờ sàn xác nhận')
+})
+
+it('tells a seller whose shop is locked for an overdue fee how to reopen it', async () => {
   api.get.mockResolvedValue({
     data: {
-      data: {
-        balance: '-25000.00',
-        commission_rate: '0.0300',
-        return_window_days: 3,
-        entries: [entry()],
-      },
+      data: sellerData({
+        overdue_fee: '45000.00',
+        shop: { id: '7', status: 'SUSPENDED', fee_locked: true },
+        payment: { qr_url: null, transfer_content: 'PASSDI PHI 7' },
+        claims: [
+          {
+            id: '2',
+            amount: '45000.00',
+            reference: 'FT1',
+            status: 'REJECTED',
+            review_reason: 'Không thấy khoản FT1.',
+            created_at: '2026-12-01T03:00:00Z',
+          },
+        ],
+      }),
     },
   })
   const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
-  expect(w.get('[data-balance]').text()).toContain('Bạn cần thanh toán phí cho sàn')
-  expect(w.text()).toContain('Phí sàn 3%')
-  expect(w.get('[data-ledger="1"]').text()).toContain('COD (gian hàng giữ tiền)')
+  expect(w.get('[data-fee-overdue]').text()).toContain('Gian hàng đang bị tạm khóa')
+  expect(w.get('[data-fee-overdue]').text()).toContain('45.000 ₫')
+  expect(w.get('[data-fee-no-qr]').text()).toContain('Sàn chưa cài mã QR')
+  expect(w.get('[data-claim-status="REJECTED"]').text()).toContain('Không thấy khoản FT1.')
+  // A rejected report does not block a new one.
+  expect(w.find('[data-fee-claim]').exists()).toBe(true)
 })
 
-it('lets an administrator record that a shop paid its fees', async () => {
-  const summary = {
-    month: '2026-11',
-    commission_rate: '0.0300',
-    orders: 2,
-    gross: '1500000.00',
-    refunds: '0.00',
-    commission: '75000.00',
-    platform_subsidy: '0.00',
-    net: '75000.00',
-    shops: [{ shop: { id: '9', name: 'Shop A' }, balance: '-75000.00' }],
-  }
+const summary = (over = {}) => ({
+  month: '2026-11',
+  commission_rate: '0.0300',
+  orders: 2,
+  gross: '1500000.00',
+  refunds: '0.00',
+  commission: '75000.00',
+  platform_subsidy: '0.00',
+  net: '75000.00',
+  shops: [
+    {
+      shop: { id: '9', name: 'Shop A', fee_locked: true },
+      balance: '925000.00',
+      fee_owed: '75000.00',
+      payout_owed: '1000000.00',
+    },
+  ],
+  pending_claims: [],
+  ...over,
+})
+function adminApi(data) {
   api.get.mockImplementation((url) =>
     Promise.resolve({
       data: url.includes('/shops/9')
-        ? { data: { shop: { id: '9' }, balance: '-75000.00', entries: [entry()] } }
+        ? { data: { shop: { id: '9' }, entries: [entry()] } }
         : url.includes('csrf')
           ? {}
-          : { data: summary },
+          : { data },
     }),
   )
-  api.request.mockResolvedValue({
-    data: { data: entry({ type: 'PAYMENT' }), balance: '-25000.00' },
-  })
+}
+
+it('lets an administrator record the fee a shop paid, or money paid to the shop', async () => {
+  adminApi(summary())
+  api.request.mockResolvedValue({ data: { data: entry({ type: 'PAYMENT' }) } })
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
   expect(w.get('[data-net]').text()).toContain('75.000')
-  await w.get('[data-shop-balance="9"] button').trigger('click')
+  const row = w.get('[data-shop-balance="9"]')
+  expect(row.text()).toContain('Khóa vì nợ phí')
+  expect(row.text()).toContain('Nợ phí sàn 75.000 ₫')
+  expect(row.text()).toContain('Sàn cần chuyển 1.000.000 ₫')
+  await row.get('button').trigger('click')
   await flushPromises()
-  expect(w.get('[data-shop-ledger]').text()).toContain('Ghi nhận gian hàng đã thanh toán phí')
-  // The form says what is owed, and the ledger shows the negative change instead of "—".
-  expect(w.get('[data-pay-hint]').text()).toContain('Gian hàng đang nợ sàn 75.000 ₫')
+  // The fee comes first; the form says what is owed, and the ledger shows the negative change instead of "—".
+  expect(w.get('[data-direction="FROM_SHOP"]').attributes('aria-pressed')).toBe('true')
+  expect(w.get('[data-pay-hint]').text()).toContain('Gian hàng còn nợ phí sàn 75.000 ₫')
   expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 75.000 ₫')
   expect(w.get('[data-ledger-amount]').text()).toBe('−25.000 ₫')
   // "38.100" would be 38,1 ₫: the form refuses it instead of recording a wrong amount.
   await w.get('#pay-amount').setValue('38.100')
   expect(w.get('[data-pay-preview]').text()).toContain('không dùng dấu chấm')
-  expect(w.get('[data-shop-ledger] form button').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-pay-submit]').attributes('disabled')).toBeDefined()
   await w.get('#pay-amount').setValue('50000')
-  expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 50.000 ₫')
   await w.get('#pay-ref').setValue('CK-1')
   await w.get('[data-shop-ledger] form').trigger('submit')
   await flushPromises()
   expect(api.request.mock.calls[0][0]).toMatchObject({
     url: '/api/v1/admin/finance/shops/9/payments',
     data: { direction: 'FROM_SHOP', amount: '50000.00', reference: 'CK-1' },
+  })
+  // The other way: the platform paid the shop its ZaloPay revenue.
+  await w.get('[data-direction="TO_SHOP"]').trigger('click')
+  expect(w.get('[data-pay-hint]').text()).toContain('Sàn còn phải chuyển cho gian hàng 1.000.000 ₫')
+  expect(w.get('#pay-amount').element.value).toBe('1000000')
+  await w.get('#pay-ref').setValue('CK-2')
+  await w.get('[data-shop-ledger] form').trigger('submit')
+  await flushPromises()
+  expect(api.request.mock.calls[1][0].data).toMatchObject({
+    direction: 'TO_SHOP',
+    amount: '1000000.00',
+  })
+})
+
+it('lets an administrator confirm or reject a fee transfer a seller reported', async () => {
+  const claim = (id) => ({
+    id,
+    shop: { id: '9', name: 'Shop A' },
+    amount: '75000.00',
+    reference: `FT${id}`,
+    note: 'Vietcombank',
+    status: 'PENDING',
+    receipt_url: id === '1' ? 'http://localhost:8000/api/v1/finance/fee-claims/1/receipt' : null,
+    created_at: '2026-12-02T03:00:00Z',
+  })
+  adminApi(summary({ pending_claims: [claim('1'), claim('2')] }))
+  api.request.mockResolvedValue({ data: { data: {} } })
+  const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
+  await flushPromises()
+  const first = w.get('[data-fee-claim="1"]')
+  expect(first.text()).toContain('Shop A · 75.000 ₫ · mã FT1')
+  expect(first.get('a').attributes('href')).toBe(
+    'http://localhost:8000/api/v1/finance/fee-claims/1/receipt',
+  )
+  await first.get('[data-claim-confirm]').trigger('click')
+  await flushPromises()
+  expect(api.request.mock.calls[0][0]).toMatchObject({
+    url: '/api/v1/admin/finance/fee-claims/1/decide',
+    data: { action: 'CONFIRM', expected_status: 'PENDING' },
+  })
+  expect(w.text()).toContain('Đã xác nhận khoản phí sàn.')
+  await w.get('[data-fee-claim="2"] [data-claim-reject]').trigger('click')
+  await w.get('#reject-2').setValue('Không thấy khoản này')
+  await w.get('[data-fee-claim="2"] form').trigger('submit')
+  await flushPromises()
+  expect(api.request.mock.calls[1][0]).toMatchObject({
+    url: '/api/v1/admin/finance/fee-claims/2/decide',
+    data: { action: 'REJECT', expected_status: 'PENDING', reason: 'Không thấy khoản này' },
   })
 })
 
@@ -126,6 +270,7 @@ it('asks for this month in local time and for the month the administrator picks'
         platform_subsidy: '0.00',
         net: '0.00',
         shops: [],
+        pending_claims: [],
       },
     },
   })

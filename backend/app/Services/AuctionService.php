@@ -179,8 +179,8 @@ class AuctionService
         }, 3);
     }
 
-    /** Runs inside the shop moderation transaction, after the accounts and the shop are locked. */
-    public function cancelForSuspendedShop(User $admin, Shop $shop, string $reason): int
+    /** Runs inside the shop moderation (or fee lock) transaction, after the shop is locked; `$admin` null: the system. */
+    public function cancelForSuspendedShop(?User $admin, Shop $shop, string $reason): int
     {
         $auctions = Auction::whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->whereIn('product_id', Product::withTrashed()->where('shop_id', $shop->id)->select('id'))->orderBy('id')->lockForUpdate()->get();
         foreach ($auctions as $locked) {

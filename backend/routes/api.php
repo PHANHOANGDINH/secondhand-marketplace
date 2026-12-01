@@ -198,6 +198,10 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::patch('/seller/voucher-missions/{voucherMission}/status', [VoucherMissionController::class, 'sellerStatus']);
     // Platform commission and the balance between the platform and each shop.
     Route::get('/seller/finance', [FinanceController::class, 'seller']);
+    // The platform fee is paid by bank transfer to the platform's QR code, then reported for an administrator to confirm.
+    Route::get('/seller/finance/fee-qr', [FinanceController::class, 'feeQr']);
+    Route::post('/seller/finance/fee-claims', [FinanceController::class, 'submitFeeClaim']);
+    Route::get('/finance/fee-claims/{feePaymentClaim}/receipt', [FinanceController::class, 'feeClaimReceipt']);
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
         Route::get('/shop-appeals', [ShopAppealController::class, 'adminIndex']);
         Route::post('/shop-appeals/{shopAppeal}/decide', [ShopAppealController::class, 'adminDecide']);
@@ -207,6 +211,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/finance', [FinanceController::class, 'admin']);
         Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
+        Route::post('/finance/fee-claims/{feePaymentClaim}/decide', [FinanceController::class, 'decideFeeClaim']);
     });
 });
 

@@ -107,3 +107,31 @@ thêm: chào, suy nghĩ, lỗi 500); oxlint, eslint, prettier (file mới), buil
 - **Góp ý tiếp**: Passi ở nút mở tự vẫy tay mỗi ~5 giây (trạng thái `hello`; Passi cạnh câu trả lời vẫn đứng yên). Lời chào
   hiện lần đầu **5 giây** sau khi vào trang, rồi mỗi **30–60 giây**, thêm dòng hướng dẫn "Bấm vào mình để hỏi giá hoặc tìm món
   nhé!" cho người mới. vitest 633/633 (test: vẫy, chào sau 5 giây, lặp lại, mở chat, ẩn cả lần truy cập).
+
+## Gửi ảnh món đồ và câu hỏi ngoài phạm vi (2026-12-01)
+Chủ dự án chọn **thêm gửi ảnh** (không video). Câu hỏi ngoài mua bán/giá đồ cũ, lời chào hay "bạn làm được gì" được Gemini
+trả lời đúng một câu: "Mình chỉ hỗ trợ tư vấn và dự đoán giá đồ cũ trên sàn dựa trên văn bản hoặc hình ảnh món đồ…".
+- **Backend**: `image` (JPG/PNG/WebP, ≤ `ADVISOR_IMAGE_MAX_KB` 5120, ≤ 20 megapixel) gửi multipart; có ảnh thì `message` được
+  bỏ trống. Ảnh chỉ đọc vào bộ nhớ rồi gửi Gemini (inlineData), **không lưu** đĩa/DB, không ghi log. Bước 1: Gemini (lời dặn
+  `VISION`) mô tả món đồ trong một dòng, hoặc `KHONG_CO_MON_DO` → trả "Mình chưa nhận ra món đồ nào trong ảnh…" và dừng.
+  Bước 2: câu hỏi + mô tả được nhúng để tìm, mô tả vào mục "ẢNH NGƯỜI DÙNG GỬI". API trả thêm `image_description`.
+  Có ảnh: 3 lần gọi Gemini, vẫn chung hạn mức 5/phút, 30/giờ.
+- **Frontend**: nút ảnh cạnh ô nhập, dán ảnh (Ctrl+V) vào ô nhập, xem trước + nút bỏ ảnh; kiểm tra loại/dung lượng trước khi
+  gửi; ảnh hiện trong tin của người dùng (object URL, thu hồi khi đóng). Câu hỏi tiếp theo nhớ ảnh bằng chữ
+  "(Ảnh: mô tả)". Lỗi gửi giữ lại cả câu hỏi và ảnh. Lời chào, mô tả khung chat và bong bóng nhắc đến gửi ảnh.
+- **Kiểm chứng**: `AdvisorTest` 9/9 (thêm: ảnh được mô tả → tìm đúng máy ảnh chứ không phải iPhone, chỉ bước mô tả mang ảnh,
+  không file nào được ghi, ảnh không có món đồ, sai loại/quá 5 MB; lời dặn ngoài phạm vi). pint đạt. vitest 635/635
+  (`Advisor.spec.js` 8: gửi chỉ ảnh, lịch sử "(Ảnh: …)", từ chối PDF/6 MB, lỗi 422 giữ ảnh); oxlint, eslint, prettier, build đạt.
+- **Gemini thật** (`.runtime/advisor/ask-photo.php`): ảnh iPhone 11 Pro, Galaxy S20+, Nokia 3310 trên sàn đều nhận đúng
+  và trả giá có nguồn; ảnh chân dung → "chưa nhận ra món đồ"; "thời tiết Hà Nội" và "bạn có thể làm gì" → câu giới hạn.
+  Qua site đang chạy (`e2e-photo.php`, đăng nhập tài khoản demo): ảnh → 200 kèm mô tả và giá, PDF → 422.
+- **Giới hạn**: giá từ ảnh chỉ là ước lượng theo dữ liệu sàn; câu giới hạn phạm vi do Gemini áp dụng theo lời dặn, không
+  phải bộ lọc cứng. Không có migration mới.
+
+## Bỏ số nguồn, đấu giá xuống dòng riêng (2026-12-01)
+- Theo góp ý: câu trả lời không còn "[1]", "[1, 2]", "[1], [9]". Server vẫn dùng các số này để chọn món cần liệt kê, rồi
+  xóa chúng (`AdvisorService::withoutCitations`). Danh sách món kèm link dưới câu trả lời bỏ đánh số (`<ul>`).
+- Gợi ý đấu giá: lời dặn yêu cầu để trống một dòng, viết "Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn
+  để săn thêm giá hời hơn nhé:" rồi mỗi phiên một dòng "- " (tên, giá, thời gian).
+- Kiểm chứng: `AdvisorTest` 10/10 (thêm test xóa số nguồn); `Advisor.spec.js` 8/8. Gemini thật, câu hỏi "Mình muốn mua
+  đồng hồ": liệt kê Casio F-91W và Apple Watch kèm giá, không còn số; hai phiên đấu giá nằm trong đoạn riêng ở cuối.

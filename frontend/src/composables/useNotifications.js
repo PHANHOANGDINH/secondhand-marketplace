@@ -16,6 +16,7 @@ const SAFE_TARGETS = [
   /^\/admin\/reports\?report=[1-9]\d*$/,
   /^\/admin\/products\?inspect=[1-9]\d*$/,
   /^\/admin\/payments\?reconciliation=1$/,
+  /^\/admin\/finance\?claims=1$/,
 ]
 export function safeNotificationTarget(value) {
   return typeof value === 'string' && SAFE_TARGETS.some((pattern) => pattern.test(value))

@@ -51,14 +51,21 @@ class GeminiClient
         return $this->batchEmbed([$input])[0];
     }
 
-    /** @param  list<array{role: string, text: string}>  $turns */
-    public function generate(string $system, array $turns): string
+    /**
+     * A turn may carry a photo (base64 data and its MIME type), sent inline after the text.
+     *
+     * @param  list<array{role: string, text: string, image?: array{mime: string, data: string}}>  $turns
+     */
+    public function generate(string $system, array $turns, int $maxTokens = 1024): string
     {
         $model = (string) config('advisor.chat_model');
         $json = $this->post("models/{$model}:generateContent", [
             'systemInstruction' => ['parts' => [['text' => $system]]],
-            'contents' => array_map(fn (array $turn): array => ['role' => $turn['role'], 'parts' => [['text' => $turn['text']]]], $turns),
-            'generationConfig' => ['maxOutputTokens' => 1024, 'temperature' => 0.3],
+            'contents' => array_map(fn (array $turn): array => ['role' => $turn['role'], 'parts' => [
+                ['text' => $turn['text']],
+                ...(isset($turn['image']) ? [['inlineData' => ['mimeType' => $turn['image']['mime'], 'data' => $turn['image']['data']]]] : []),
+            ]], $turns),
+            'generationConfig' => ['maxOutputTokens' => $maxTokens, 'temperature' => 0.3],
         ]);
         $text = '';
         foreach ($json['candidates'][0]['content']['parts'] ?? [] as $part) {

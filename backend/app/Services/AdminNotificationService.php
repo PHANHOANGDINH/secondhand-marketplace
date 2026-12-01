@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Events\NotificationCreated;
 use App\Http\Resources\NotificationResource;
+use App\Models\FeePaymentClaim;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Report;
@@ -17,8 +18,9 @@ use Illuminate\Support\Str;
 
 /**
  * Tells every active administrator that new work is waiting: a report, a listing to review, a shop appeal,
- * a disputed return or a payment to reconcile. Called inside the caller's transaction, so the rows commit
- * (or roll back) with the work itself; the broadcast is sent after commit. One row per admin and event.
+ * a disputed return, a payment to reconcile or a platform fee paid by transfer. Called inside the caller's
+ * transaction, so the rows commit (or roll back) with the work itself; the broadcast is sent after commit.
+ * One row per admin and event.
  */
 class AdminNotificationService
 {
@@ -49,6 +51,11 @@ class AdminNotificationService
     public function paymentToReconcile(Payment $payment, string $orderCode): void
     {
         $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/payments?reconciliation=1');
+    }
+
+    public function feeClaim(FeePaymentClaim $claim, Shop $shop, string $amount): void
+    {
+        $this->send('ADMIN_FEE_CLAIM', 'fee-claim:'.$claim->id, "Gian hàng \"{$shop->name}\" báo đã chuyển khoản {$amount} phí sàn, cần đối chiếu.", '/admin/finance?claims=1');
     }
 
     private function send(string $type, string $eventKey, string $message, string $target): void

@@ -17,6 +17,8 @@ Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->wit
 
 // Platform commission is settled per shop order after its return window.
 Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
+// The platform fee is due by the 10th of the next month: reminders from the 7th, then overdue shops are suspended.
+Schedule::command('fees:enforce --limit=500')->hourly()->withoutOverlapping();
 
 // Followers hear about an auction shortly before it starts and before it ends.
 Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withoutOverlapping();

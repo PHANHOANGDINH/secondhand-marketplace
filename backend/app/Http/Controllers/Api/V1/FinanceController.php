@@ -2,34 +2,86 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain\DomainRequest;
+use App\Http\Requests\Domain\FeeClaimActionRequest;
+use App\Http\Requests\Domain\FeeClaimRequest;
 use App\Http\Requests\Domain\FinanceMonthRequest;
 use App\Http\Requests\Domain\LedgerPaymentRequest;
+use App\Http\Resources\FeePaymentClaimResource;
 use App\Http\Resources\LedgerEntryResource;
+use App\Models\FeePaymentClaim;
 use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Services\CommissionService;
+use App\Services\FeePaymentClaimService;
+use App\Services\PlatformFeeService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Commission and balances: the seller sees their own shop, administrators see every shop and record payments. */
+/**
+ * Commission and balances: the seller sees their own shop and reports fee transfers, administrators see every
+ * shop, confirm reported transfers and record payments.
+ */
 class FinanceController extends Controller
 {
     public function seller(DomainRequest $request): array
     {
-        $shop = Shop::where('owner_id', $request->user()->id)->first();
-        abort_unless($shop !== null, 404);
+        $shop = $this->ownShop($request);
+        $position = CommissionService::position($shop->id);
+        $qr = (string) config('commission.qr_path');
 
         return ['data' => [
-            'balance' => CommissionService::balance($shop->id),
+            'balance' => $position['balance'],
+            'fee_owed' => $position['fee'],
+            'payout_owed' => $position['payout'],
+            'overdue_fee' => PlatformFeeService::overdue($shop->id),
+            'next_due' => PlatformFeeService::nextDue($shop->id, $position['fee']),
+            'due_day' => PlatformFeeService::dueDay(),
+            'shop' => ['id' => (string) $shop->id, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null],
+            'payment' => [
+                'qr_url' => $qr !== '' && Storage::disk('local')->exists($qr) ? '/api/v1/seller/finance/fee-qr' : null,
+                'transfer_content' => trim(config('commission.transfer_prefix').' '.$shop->id),
+            ],
+            'claims' => FeePaymentClaimResource::collection(FeePaymentClaim::where('shop_id', $shop->id)->latest('id')->limit(10)->get()),
             'commission_rate' => CommissionService::rate(),
             'return_window_days' => (int) config('returns.window_days'),
             'entries' => LedgerEntryResource::collection(SellerLedgerEntry::where('shop_id', $shop->id)->with('shopOrder.order:id,order_code')->latest('id')->limit(100)->get()),
         ]];
     }
 
-    /** Platform totals for a month (YYYY-MM, default this month) and every shop with a non-zero balance. */
+    /** The platform's bank QR code, for sellers paying the fee. */
+    public function feeQr(DomainRequest $request): StreamedResponse
+    {
+        $this->ownShop($request);
+        $path = (string) config('commission.qr_path');
+        abort_unless($path !== '' && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function submitFeeClaim(FeeClaimRequest $request, FeePaymentClaimService $claims): JsonResponse
+    {
+        $claim = $claims->submit($request->user(), $request->safe()->except('receipt'), $request->file('receipt'));
+
+        return response()->json(['data' => new FeePaymentClaimResource($claim->load('shop'))], 201);
+    }
+
+    /** The receipt photo: for the shop's owner and administrators. */
+    public function feeClaimReceipt(DomainRequest $request, FeePaymentClaim $feePaymentClaim): StreamedResponse
+    {
+        $user = $request->user();
+        $owner = Shop::withTrashed()->whereKey($feePaymentClaim->shop_id)->value('owner_id');
+        abort_unless($user->role === UserRole::ADMIN || $owner === $user->id, 404);
+        $path = $feePaymentClaim->receipt_path;
+        abort_unless(is_string($path) && Storage::disk(FeePaymentClaimService::DISK)->exists($path), 404);
+
+        return Storage::disk(FeePaymentClaimService::DISK)->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Platform totals for a month (YYYY-MM, default this month), what each shop owes or is owed, and reported transfers. */
     public function admin(FinanceMonthRequest $request): array
     {
         $month = $request->validated('month') ?: now()->format('Y-m');
@@ -37,8 +89,9 @@ class FinanceController extends Controller
         $to = now()->parse($from)->addMonth()->format('Y-m-d H:i:s');
         $totals = SellerLedgerEntry::where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $from)->where('created_at', '<', $to)
             ->selectRaw('COUNT(*) AS orders, COALESCE(SUM(gross),0) AS gross, COALESCE(SUM(refunds),0) AS refunds, COALESCE(SUM(commission),0) AS commission, COALESCE(SUM(platform_subsidy),0) AS subsidy')->first();
-        $balances = SellerLedgerEntry::select('shop_id', DB::raw('SUM(amount) AS balance'))->groupBy('shop_id')->havingRaw('SUM(amount) <> 0')->orderByRaw('ABS(SUM(amount)) DESC')->limit(200)->get();
-        $shops = Shop::withTrashed()->whereIn('id', $balances->pluck('shop_id'))->get(['id', 'name', 'slug'])->keyBy('id');
+        $positions = SellerLedgerEntry::select('shop_id')->selectRaw('SUM(amount) AS balance, '.CommissionService::FEE_SQL.' AS fee, '.CommissionService::PAYOUT_SQL.' AS payout')
+            ->groupBy('shop_id')->havingRaw('fee <> 0 OR payout <> 0')->orderByRaw('fee + payout DESC')->limit(200)->get();
+        $shops = Shop::withTrashed()->whereIn('id', $positions->pluck('shop_id'))->get(['id', 'name', 'slug', 'status', 'fee_locked_at'])->keyBy('id');
 
         return ['data' => [
             'month' => $month,
@@ -49,13 +102,20 @@ class FinanceController extends Controller
             'commission' => bcadd((string) $totals->commission, '0', 2),
             'platform_subsidy' => bcadd((string) $totals->subsidy, '0', 2),
             'net' => bcsub((string) $totals->commission, (string) $totals->subsidy, 2),
-            'shops' => $balances->map(fn ($row): array => ['shop' => ['id' => (string) $row->shop_id, 'name' => $shops[$row->shop_id]->name ?? '—', 'slug' => $shops[$row->shop_id]->slug ?? null], 'balance' => bcadd((string) $row->balance, '0', 2)])->all(),
+            'shops' => $positions->map(fn ($row): array => [
+                'shop' => ['id' => (string) $row->shop_id, 'name' => $shops[$row->shop_id]->name ?? '—', 'slug' => $shops[$row->shop_id]->slug ?? null, 'fee_locked' => isset($shops[$row->shop_id]) && $shops[$row->shop_id]->fee_locked_at !== null],
+                'balance' => bcadd((string) $row->balance, '0', 2),
+                'fee_owed' => bcadd((string) $row->fee, '0', 2),
+                'payout_owed' => bcadd((string) $row->payout, '0', 2),
+            ])->all(),
+            'pending_claims' => FeePaymentClaimResource::collection(FeePaymentClaim::where('status', FeePaymentClaim::PENDING)->with('shop:id,name')->oldest('id')->limit(100)->get()),
         ]];
     }
 
     public function adminShop(DomainRequest $request, Shop $shop): array
     {
-        return ['data' => ['shop' => ['id' => (string) $shop->id, 'name' => $shop->name], 'balance' => CommissionService::balance($shop->id),
+        return ['data' => ['shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null],
+            ...$this->position($shop), 'overdue_fee' => PlatformFeeService::overdue($shop->id),
             'entries' => LedgerEntryResource::collection(SellerLedgerEntry::where('shop_id', $shop->id)->with('shopOrder.order:id,order_code')->latest('id')->limit(200)->get())]];
     }
 
@@ -63,6 +123,27 @@ class FinanceController extends Controller
     {
         $entry = $commission->recordPayment($request->user(), $shop, $request->validated());
 
-        return response()->json(['data' => new LedgerEntryResource($entry), 'balance' => CommissionService::balance($shop->id)], 201);
+        return response()->json(['data' => new LedgerEntryResource($entry), ...$this->position($shop)], 201);
+    }
+
+    public function decideFeeClaim(FeeClaimActionRequest $request, FeePaymentClaim $feePaymentClaim, FeePaymentClaimService $claims): FeePaymentClaimResource
+    {
+        return new FeePaymentClaimResource($claims->decide($request->user(), $feePaymentClaim, $request->validated())->load('shop'));
+    }
+
+    private function ownShop(DomainRequest $request): Shop
+    {
+        $shop = Shop::where('owner_id', $request->user()->id)->first();
+        abort_unless($shop !== null, 404);
+
+        return $shop;
+    }
+
+    /** @return array{balance: string, fee_owed: string, payout_owed: string} */
+    private function position(Shop $shop): array
+    {
+        $position = CommissionService::position($shop->id);
+
+        return ['balance' => $position['balance'], 'fee_owed' => $position['fee'], 'payout_owed' => $position['payout']];
     }
 }

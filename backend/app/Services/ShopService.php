@@ -127,7 +127,8 @@ class ShopService
                 $owner = $accounts[$locked->owner_id];
                 abort_unless($owner->status === UserStatus::ACTIVE && ! $owner->trashed(), 409, 'Shop owner is not active.');
             }
-            $locked->update(['status' => $data['status'], 'moderation_reason' => $data['reason']]);
+            // An administrator's decision replaces an automatic lock for an overdue platform fee.
+            $locked->forceFill(['status' => $data['status'], 'moderation_reason' => $data['reason'], 'fee_locked_at' => null])->save();
             $this->audit->record($accounts[$user->id], 'shops', $locked->id, 'shop.moderated', $from, $data['status'], $data['reason']);
             if ($data['status'] === ShopStatus::SUSPENDED->value) {
                 // Resolved lazily: AuctionService depends on this service through ProductQuery.

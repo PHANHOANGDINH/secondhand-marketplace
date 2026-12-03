@@ -1,3 +1,4 @@
+<!-- Quản trị: tin đăng. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { useRoute, useRouter } from 'vue-router'

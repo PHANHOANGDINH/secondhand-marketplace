@@ -8,11 +8,16 @@ use App\Models\AuctionWatcher;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 
-/** "Theo dõi phiên": followers get a reminder before the auction starts and before it ends. */
+/**
+ * Theo dõi phiên đấu giá và gửi lời nhắc.
+ *
+ * "Theo dõi phiên": followers get a reminder before the auction starts and before it ends.
+ */
 class AuctionWatchService
 {
     public function __construct(private AuctionNotificationService $notifications) {}
 
+    /** Bắt đầu theo dõi một phiên. */
     public function watch(User $user, Auction $auction): void
     {
         abort_unless(in_array($auction->status, [AuctionStatus::SCHEDULED, AuctionStatus::LIVE], true), 409, 'Only upcoming or live auctions can be followed.');
@@ -24,18 +29,24 @@ class AuctionWatchService
         }
     }
 
+    /** Bỏ theo dõi. */
     public function unwatch(User $user, Auction $auction): void
     {
         AuctionWatcher::where('auction_id', $auction->id)->where('user_id', $user->id)->delete();
     }
 
+    /** Người xem có đang theo dõi không và tổng số người theo dõi. */
     public static function state(Auction $auction, ?User $user): array
     {
         return ['watching' => $user !== null && AuctionWatcher::where('auction_id', $auction->id)->where('user_id', $user->id)->exists(),
             'watchers_count' => AuctionWatcher::where('auction_id', $auction->id)->count()];
     }
 
-    /** Sends due reminders once per follower and auction phase. Returns how many were sent. */
+    /**
+     * Gửi lời nhắc trước khi phiên bắt đầu và trước khi kết thúc.
+     *
+     * Sends due reminders once per follower and auction phase. Returns how many were sent.
+     */
     public function remind(int $limit = 500): int
     {
         $now = now();

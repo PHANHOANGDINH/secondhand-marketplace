@@ -1,3 +1,4 @@
+<!-- Trang kết quả thanh toán ZaloPay. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

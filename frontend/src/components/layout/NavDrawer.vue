@@ -1,3 +1,4 @@
+<!-- Menu trượt: danh mục và trang chính. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import AccessibleDialog from '../ui/AccessibleDialog.vue'

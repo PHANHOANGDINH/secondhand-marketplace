@@ -1,3 +1,4 @@
+<!-- Đặt hàng sau khi thắng đấu giá. -->
 <script setup>
 import { localizeValidationErrors } from '../utils/validationLabels'
 import { computed, onUnmounted, ref, watch } from 'vue'

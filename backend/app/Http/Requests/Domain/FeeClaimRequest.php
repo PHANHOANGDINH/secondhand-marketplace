@@ -4,7 +4,11 @@ namespace App\Http\Requests\Domain;
 
 use App\Services\DecimalPrice;
 
-/** The seller reports a bank transfer of the platform fee; a photo of the receipt is optional (multipart). */
+/**
+ * Kiểm tra báo chuyển khoản phí của người bán.
+ *
+ * The seller reports a bank transfer of the platform fee; a photo of the receipt is optional (multipart).
+ */
 class FeeClaimRequest extends DomainRequest
 {
     public function rules(): array

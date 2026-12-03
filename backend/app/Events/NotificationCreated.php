@@ -4,6 +4,7 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
 
+/** Sự kiện: có thông báo mới. */
 class NotificationCreated extends AuctionBroadcastEvent
 {
     public function __construct(private readonly int $recipientId, array $payload)

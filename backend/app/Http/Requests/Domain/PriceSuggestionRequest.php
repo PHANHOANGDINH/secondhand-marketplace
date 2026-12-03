@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ProductCondition;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu xin gợi ý giá. */
 class PriceSuggestionRequest extends DomainRequest
 {
     public function rules(): array

@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
+ * Gợi ý khoảng giá cho tin đăng mới, dựa trên dữ liệu thật của sàn.
+ *
  * Price range for a new listing from what similar items really sold for (completed orders, not refunded),
  * then what similar items are listed at. Every number comes from the database; nothing is guessed.
  * Narrowing: same category -> words of the name -> same condition, each only when enough samples remain;
@@ -25,6 +27,7 @@ class PriceSuggestionService
     /** Words too common in listing titles to say anything about the item. */
     private const STOP_WORDS = ['ban', 'bán', 'can', 'cần', 'cho', 'con', 'còn', 'cũ', 'cu', 'mới', 'moi', 'như', 'nhu', 'hàng', 'hang', 'đồ', 'do', 'và', 'va', 'của', 'cua', 'các', 'cac', 'pass', 'thanh', 'lý', 'ly', 'giá', 'gia', 'rẻ', 're', 'tốt', 'tot', 'the', 'and', 'for'];
 
+    /** Tính giá thấp, trung vị và cao từ các món tương tự. */
     public function suggest(int $categoryId, ?string $condition, string $name, ?int $excludeProductId = null): array
     {
         $categories = [$categoryId];
@@ -82,6 +85,7 @@ class PriceSuggestionService
         ];
     }
 
+    /** Lấy mẫu: món đã bán trong một năm và tin đang đăng. */
     private function samples(array $categories, ?int $exclude): Collection
     {
         $since = now()->subYear()->format('Y-m-d H:i:s.u');
@@ -105,7 +109,11 @@ class PriceSuggestionService
         return $sold->concat($listed)->values();
     }
 
-    /** Lower-case words of a title (accents kept), without stop words, numbers kept ("128gb", "13"). */
+    /**
+     * Tách tên sản phẩm thành các từ có nghĩa.
+     *
+     * Lower-case words of a title (accents kept), without stop words, numbers kept ("128gb", "13").
+     */
     public static function tokens(string $name): array
     {
         $words = preg_split('/[^\p{L}\p{N}]+/u', Str::lower($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -113,13 +121,21 @@ class PriceSuggestionService
         return array_values(array_unique(array_filter($words, fn (string $word): bool => mb_strlen($word) >= 2 && ! in_array($word, self::STOP_WORDS, true))));
     }
 
-    /** Nearest-rank (lower) quantile of sorted decimal strings. */
+    /**
+     * Lấy giá tại một phân vị.
+     *
+     * Nearest-rank (lower) quantile of sorted decimal strings.
+     */
     private static function quantile(Collection $sorted, float $p): string
     {
         return $sorted[(int) floor(($sorted->count() - 1) * $p)];
     }
 
-    /** To the nearest 1.000 VND, never below 1.000. */
+    /**
+     * Làm tròn đến nghìn đồng.
+     *
+     * To the nearest 1.000 VND, never below 1.000.
+     */
     private static function round(string $amount): string
     {
         $thousands = bcdiv(bcadd($amount, '500', 2), '1000', 0);

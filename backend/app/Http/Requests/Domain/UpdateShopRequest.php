@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu sửa gian hàng. */
 class UpdateShopRequest extends DomainRequest
 {
     public function rules(): array

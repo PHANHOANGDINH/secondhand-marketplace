@@ -6,6 +6,7 @@ use App\Enums\ShopAppealStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Kháng nghị mở lại gian hàng. */
 class ShopAppeal extends Model
 {
     protected $fillable = ['shop_id', 'owner_id', 'status', 'message'];

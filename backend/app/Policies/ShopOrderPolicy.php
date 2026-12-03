@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\ShopOrder;
 use App\Models\User;
 
+/** Quyền với phần đơn: người bán xử lý, người mua hủy. */
 class ShopOrderPolicy
 {
     public function view(User $user, ShopOrder $part): bool

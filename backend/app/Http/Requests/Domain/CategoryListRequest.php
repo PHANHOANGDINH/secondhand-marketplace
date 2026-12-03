@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra tham số danh sách danh mục. */
 class CategoryListRequest extends DomainRequest
 {
     public function rules(): array

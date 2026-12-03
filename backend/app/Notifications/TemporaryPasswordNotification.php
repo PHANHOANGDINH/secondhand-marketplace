@@ -5,7 +5,11 @@ namespace App\Notifications;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-/** The mail of "Quên mật khẩu": a one-time temporary password. The value only exists in this mail. */
+/**
+ * Email gửi mật khẩu tạm.
+ *
+ * The mail of "Quên mật khẩu": a one-time temporary password. The value only exists in this mail.
+ */
 class TemporaryPasswordNotification extends Notification
 {
     public function __construct(private string $password, private int $minutes) {}

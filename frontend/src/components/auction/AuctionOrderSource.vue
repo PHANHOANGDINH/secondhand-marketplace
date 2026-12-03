@@ -1,3 +1,4 @@
+<!-- Ghi chú đơn hàng đến từ đấu giá. -->
 <script setup>
 defineProps({
   auctionId: { type: [String, Number], default: null },

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
 
+/** Quyền quản trị người dùng: chỉ quản trị viên, không tự khóa mình. */
 class UserPolicy
 {
     public function viewAny(User $actor): bool

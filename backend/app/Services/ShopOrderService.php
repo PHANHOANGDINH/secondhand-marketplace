@@ -16,10 +16,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
+/** Trạng thái của từng phần đơn theo gian hàng. */
 class ShopOrderService
 {
     public function __construct(private OrderLocks $locks, private AuditService $audit) {}
 
+    /** Chuyển trạng thái đơn (xác nhận, chuẩn bị, giao, hoàn tất, hủy), hoàn tồn kho và cập nhật thanh toán. */
     public function transition(User $user, ShopOrder $part, array $data, bool $buyer = false): ShopOrder
     {
         Gate::forUser($user)->authorize($buyer ? 'cancel' : 'update', $part);

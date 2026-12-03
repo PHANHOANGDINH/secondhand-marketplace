@@ -1,3 +1,4 @@
+<!-- Trang một gian hàng. -->
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
 import { ref, watch } from 'vue'

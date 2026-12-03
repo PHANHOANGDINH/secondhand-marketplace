@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\AuctionWatchService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: nhắc người theo dõi phiên đấu giá. */
 class RemindAuctionWatchers extends Command
 {
     protected $signature = 'auctions:remind-watchers {--limit=500 : Maximum reminders per invocation}';

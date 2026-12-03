@@ -1,3 +1,4 @@
+<!-- Trang đặt lại mật khẩu. -->
 <script setup>
 import { localizeValidationErrors } from '../utils/validationLabels'
 

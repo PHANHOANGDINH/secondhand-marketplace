@@ -12,10 +12,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** Câu truy vấn tìm kiếm và lọc sản phẩm. */
 class ProductQuery
 {
     public function __construct(private CategoryService $categories, private ShopService $shops) {}
 
+    /** Các sản phẩm được hiển thị công khai: còn hàng, gian hàng và danh mục đang hoạt động. */
     public function publicVisible(): Builder
     {
         return Product::where('status', ProductStatus::ACTIVE)->where('stock_quantity', '>', 0)
@@ -23,6 +25,7 @@ class ProductQuery
             ->whereIn('category_id', $this->categories->publicQuery()->select('id'));
     }
 
+    /** Nạp kèm gian hàng, danh mục, ảnh, đánh giá, phiên đấu giá. */
     public function related(Builder $query): Builder
     {
         $user = request()->user('sanctum');
@@ -35,13 +38,21 @@ class ProductQuery
         return ReviewService::withSummary($query)->with(['auctionClaim:id,product_id,status,current_price,starts_at,ends_at', 'shop' => fn (BelongsTo $q) => $this->sellerStats($q->withTrashed()->select('id', 'name', 'slug', 'logo_path', 'owner_id', 'status', 'deleted_at', 'created_at', 'province_code'))->with('activeVouchers:id,shop_id,type,value,min_order,max_discount'), 'category:id,name,slug', 'images' => fn (HasMany $q) => $q->orderBy('sort_order')->orderBy('id')]);
     }
 
-    /** Limits products to shops located in one province (config/provinces.php code). */
+    /**
+     * Chỉ lấy sản phẩm của gian hàng trong một tỉnh, thành phố.
+     *
+     * Limits products to shops located in one province (config/provinces.php code).
+     */
     public function inProvince(Builder $query, string $code): Builder
     {
         return $query->whereIn('shop_id', Shop::query()->where('province_code', $code)->select('id'));
     }
 
-    /** Seller-card figures for the eager-loaded shop: its published shop ratings, as two subselects. */
+    /**
+     * Thêm điểm đánh giá của gian hàng.
+     *
+     * Seller-card figures for the eager-loaded shop: its published shop ratings, as two subselects.
+     */
     private function sellerStats(BelongsTo $shops): BelongsTo
     {
         $reviews = fn (string $aggregate) => ShopReview::query()->selectRaw($aggregate)
@@ -50,12 +61,17 @@ class ProductQuery
         return $shops->addSelect(['rating_count' => $reviews('COUNT(*)'), 'rating_avg' => $reviews('AVG(shop_reviews.rating)')]);
     }
 
-    /** One definition of "has a video": shared by the has_video filter and the has_video flag. */
+    /**
+     * Điều kiện "có video" hiển thị công khai.
+     *
+     * One definition of "has a video": shared by the has_video filter and the has_video flag.
+     */
     private function publicVideos(): \Closure
     {
         return fn (Builder $videos) => $videos->where('status', ProductVideoStatus::Ready);
     }
 
+    /** Áp dụng từ khóa, bộ lọc và cách sắp xếp. */
     public function apply(Builder $query, array $filters, bool $descendants = false): Builder
     {
         if (($keyword = $filters['q'] ?? $filters['search'] ?? $filters['keyword'] ?? null) !== null && $keyword !== '') {

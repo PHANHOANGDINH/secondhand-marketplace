@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ShopOrderStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc đơn của người bán. */
 class SellerOrderListRequest extends OrderListRequest
 {
     public function rules(): array

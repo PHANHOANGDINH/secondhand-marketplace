@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra tin nhắn và tệp đính kèm. */
 class SendMessageRequest extends DomainRequest
 {
     public function authorize(): bool

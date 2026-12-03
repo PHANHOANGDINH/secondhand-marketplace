@@ -18,10 +18,18 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-/** Price negotiation between a buyer and the seller of one product. */
+/**
+ * API thương lượng giá.
+ *
+ * Price negotiation between a buyer and the seller of one product.
+ */
 class PriceOfferController extends Controller
 {
-    /** The product page: the visitor's own negotiation and how many units are held for others. */
+    /**
+     * Tình trạng thương lượng trên trang sản phẩm.
+     *
+     * The product page: the visitor's own negotiation and how many units are held for others.
+     */
     public function show(DomainRequest $request, string $product, ProductQuery $products, PriceOfferService $offers): array
     {
         $row = $products->publicVisible()->findOrFail($product);
@@ -35,6 +43,7 @@ class PriceOfferController extends Controller
         ]];
     }
 
+    /** Gửi đề nghị giá. */
     public function store(PriceOfferRequest $request, string $product, ProductQuery $products, PriceOfferService $offers): JsonResponse
     {
         $row = $products->publicVisible()->findOrFail($product);
@@ -43,12 +52,17 @@ class PriceOfferController extends Controller
         return (new PriceOfferResource($offer->load('shop', 'product.images')))->response()->setStatusCode(201);
     }
 
+    /** Các thương lượng của người mua. */
     public function index(PriceOfferListRequest $request): AnonymousResourceCollection
     {
         return PriceOfferResource::collection($this->listing(PriceOffer::where('buyer_id', $request->user()->id), $request));
     }
 
-    /** The seller sees who negotiates and whether that buyer also follows (wishlisted) the product. */
+    /**
+     * Các thương lượng của gian hàng.
+     *
+     * The seller sees who negotiates and whether that buyer also follows (wishlisted) the product.
+     */
     public function sellerIndex(PriceOfferListRequest $request): AnonymousResourceCollection
     {
         $shops = Shop::withTrashed()->where('owner_id', $request->user()->id)->select('id');
@@ -57,17 +71,23 @@ class PriceOfferController extends Controller
         return PriceOfferResource::collection($this->listing($query, $request));
     }
 
+    /** Thao tác của người mua. */
     public function buyerAction(PriceOfferActionRequest $request, PriceOffer $priceOffer, PriceOfferService $offers): PriceOfferResource
     {
         return new PriceOfferResource($offers->act($request->user(), $priceOffer, 'buyer', $request->validated())->load('shop', 'product.images'));
     }
 
+    /** Thao tác của người bán. */
     public function sellerAction(PriceOfferActionRequest $request, PriceOffer $priceOffer, PriceOfferService $offers): PriceOfferResource
     {
         return new PriceOfferResource($offers->act($request->user(), $priceOffer, 'seller', $request->validated())->load('shop', 'buyer', 'product.images'));
     }
 
-    /** Live negotiations first (`?open=1` for only those), then newest first; at most 100. */
+    /**
+     * Phần chung của danh sách thương lượng.
+     *
+     * Live negotiations first (`?open=1` for only those), then newest first; at most 100.
+     */
     private function listing(Builder $query, PriceOfferListRequest $request): Collection
     {
         if ($request->boolean('open')) {

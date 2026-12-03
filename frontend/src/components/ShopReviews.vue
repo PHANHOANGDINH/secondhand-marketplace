@@ -1,3 +1,4 @@
+<!-- Đánh giá của gian hàng. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

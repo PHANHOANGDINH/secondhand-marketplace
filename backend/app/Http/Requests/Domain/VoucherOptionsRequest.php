@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra các món trong giỏ cần tìm voucher. */
 class VoucherOptionsRequest extends DomainRequest
 {
     public function rules(): array

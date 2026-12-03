@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Services\AdminDashboardService;
 use Illuminate\Support\Facades\Gate;
 
+/** API số liệu tổng quan cho quản trị viên. */
 class AdminDashboardController extends Controller
 {
+    /** Trả về số liệu tổng quan. */
     public function __invoke(DomainRequest $request, AdminDashboardService $service): AdminDashboardResource
     {
         Gate::authorize('viewAny', User::class);

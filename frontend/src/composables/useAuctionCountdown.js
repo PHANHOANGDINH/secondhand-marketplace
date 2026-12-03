@@ -1,9 +1,12 @@
+// Đếm ngược phiên đấu giá.
 import { computed, onScopeDispose, ref, toValue, watch } from 'vue'
 import { createAuctionClock } from './auctionTimeSync'
+/** Trả về thời gian còn lại dạng chữ và cờ báo sắp hết giờ. */
 export function useAuctionCountdown(source, suppliedClock) {
   const clock = suppliedClock || createAuctionClock(),
     remaining = ref(0)
   let timer
+  /** Tính lại thời gian còn lại mỗi giây. */
   function tick() {
     const auction = toValue(source)
     remaining.value = ['LIVE', 'SCHEDULED'].includes(auction?.status)

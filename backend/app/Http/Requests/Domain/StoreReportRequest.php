@@ -6,6 +6,7 @@ use App\Enums\ReportReason;
 use App\Enums\ReportTargetType;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra báo cáo vi phạm mới. */
 class StoreReportRequest extends DomainRequest
 {
     protected function prepareForValidation(): void

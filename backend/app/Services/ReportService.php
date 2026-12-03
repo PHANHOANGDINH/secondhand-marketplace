@@ -19,10 +19,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
+/** Báo cáo vi phạm. */
 class ReportService
 {
     public function __construct(private ProductQuery $products, private ShopService $shops, private VideoCommentService $comments, private AuditService $audit) {}
 
+    /** Nội dung công khai có thể bị báo cáo: sản phẩm, gian hàng, bình luận video. */
     public function publicTargets(ReportTargetType $type): Builder
     {
         return match ($type) {
@@ -32,6 +34,7 @@ class ReportService
         };
     }
 
+    /** Gửi báo cáo mới. */
     public function create(User $user, array $data): Report
     {
         return DB::transaction(function () use ($user, $data): Report {
@@ -51,6 +54,7 @@ class ReportService
         }, 3);
     }
 
+    /** Quản trị viên đổi trạng thái hoặc ghi chú báo cáo. */
     public function moderate(User $user, Report $report, array $data): Report
     {
         return DB::transaction(function () use ($user, $report, $data): Report {
@@ -82,6 +86,8 @@ class ReportService
     }
 
     /**
+     * Tự ẩn tin khi đủ số người báo cáo.
+     *
      * Listings go live without review, so the community is the first filter: once enough different users
      * have an open report on a live listing, it is hidden and waits for an admin (PENDING). The listing row is
      * already locked by create(). A listing held by an auction is left to the admin, so bidders are not cut off.
@@ -109,6 +115,7 @@ class ReportService
         }
     }
 
+    /** Báo kết quả cho người gửi báo cáo. */
     private function notify(Report $report): void
     {
         $user = User::find($report->reporter_user_id);
@@ -123,6 +130,8 @@ class ReportService
     }
 
     /**
+     * Chủ của từng nội dung bị báo cáo.
+     *
      * Who answers for each reported target: the shop owner for products and shops, the author for comments.
      *
      * @return array<int, int> report id => owner user id
@@ -151,7 +160,11 @@ class ReportService
         return $owners;
     }
 
-    /** Batch target lookups per type; user resources never contain hidden target context. */
+    /**
+     * Gắn thông tin nội dung bị báo cáo để hiển thị.
+     *
+     * Batch target lookups per type; user resources never contain hidden target context.
+     */
     public function decorate(Collection $reports, bool $admin): void
     {
         if ($admin) {

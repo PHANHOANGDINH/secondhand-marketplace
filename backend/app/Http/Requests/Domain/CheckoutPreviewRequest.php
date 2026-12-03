@@ -4,7 +4,11 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Validator;
 
-/** Same body as checkout; only the cart selection and the voucher codes matter for a price preview. */
+/**
+ * Kiểm tra dữ liệu xem trước giá.
+ *
+ * Same body as checkout; only the cart selection and the voucher codes matter for a price preview.
+ */
 class CheckoutPreviewRequest extends DomainRequest
 {
     public function rules(): array

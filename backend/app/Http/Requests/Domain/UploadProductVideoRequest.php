@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra video sản phẩm tải lên. */
 class UploadProductVideoRequest extends DomainRequest
 {
     public function authorize(): bool

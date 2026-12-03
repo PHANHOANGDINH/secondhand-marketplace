@@ -1,3 +1,4 @@
+// Gọi API bình luận video.
 import { read, mutate } from './domain.api'
 export const listVideoComments = (id, params) =>
   read(`videos/${encodeURIComponent(id)}/comments`, params)

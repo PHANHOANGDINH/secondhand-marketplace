@@ -1,3 +1,4 @@
+<!-- Danh sách đơn hàng (người mua và người bán). -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { useSellerIdentity } from '../components/seller/useSellerIdentity'

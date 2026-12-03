@@ -1,3 +1,4 @@
+<!-- Biểu tượng giỏ hàng trên đầu trang. -->
 <script setup>
 import { watch } from 'vue'
 import { useAuthStore } from '../stores/auth'

@@ -6,7 +6,11 @@ use App\Models\Voucher;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-/** Create (POST) and update (PATCH) of a voucher; scope and shop come from the route, never from the client. */
+/**
+ * Kiểm tra dữ liệu tạo và sửa voucher.
+ *
+ * Create (POST) and update (PATCH) of a voucher; scope and shop come from the route, never from the client.
+ */
 class VoucherRequest extends DomainRequest
 {
     protected function prepareForValidation(): void

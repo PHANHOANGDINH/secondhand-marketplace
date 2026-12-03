@@ -13,15 +13,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
+/** Gian hàng: tạo, sửa, đổi logo, duyệt và khóa. */
 class ShopService
 {
     public function __construct(private SlugGenerator $slugs, private AuditService $audit, private SquarePicture $pictures) {}
 
+    /** Các gian hàng đang hoạt động, hiển thị công khai. */
     public function publicQuery(): Builder
     {
         return Shop::where('status', ShopStatus::ACTIVE)->whereHas('owner', fn (Builder $q) => $q->where('status', UserStatus::ACTIVE));
     }
 
+    /** Mở gian hàng (mỗi người một gian hàng). */
     public function create(User $user, array $data): Shop
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
@@ -43,6 +46,7 @@ class ShopService
         abort(409, 'Shop creation conflicted. Please retry.');
     }
 
+    /** Sửa thông tin gian hàng. */
     public function update(User $user, Shop $shop, array $data): Shop
     {
         return DB::transaction(function () use ($user, $shop, $data): Shop {
@@ -61,6 +65,7 @@ class ShopService
         }, 3);
     }
 
+    /** Thay logo. */
     public function replaceLogo(User $user, Shop $shop, UploadedFile $file): Shop
     {
         $path = $this->pictures->store($file, 'shop-logos/'.$shop->id);
@@ -75,6 +80,7 @@ class ShopService
         return $locked;
     }
 
+    /** Gỡ logo. */
     public function removeLogo(User $user, Shop $shop): Shop
     {
         [$locked, $previous] = $this->swapLogo($user, $shop, null);
@@ -83,7 +89,11 @@ class ShopService
         return $locked;
     }
 
-    /** @return array{0: Shop, 1: ?string} the saved shop and the path it no longer uses */
+    /**
+     * Đổi đường dẫn logo trong DB và trả về đường dẫn cũ.
+     *
+     * @return array{0: Shop, 1: ?string} the saved shop and the path it no longer uses
+     */
     private function swapLogo(User $user, Shop $shop, ?string $path): array
     {
         return DB::transaction(function () use ($user, $shop, $path): array {
@@ -100,6 +110,7 @@ class ShopService
         }, 3);
     }
 
+    /** Gửi duyệt lại gian hàng bị từ chối. */
     public function submit(User $user, Shop $shop): Shop
     {
         return DB::transaction(function () use ($user, $shop): Shop {
@@ -114,6 +125,7 @@ class ShopService
         }, 3);
     }
 
+    /** Quản trị viên duyệt, từ chối, khóa hoặc mở lại gian hàng. */
     public function moderate(User $user, Shop $shop, array $data): Shop
     {
         return DB::transaction(function () use ($user, $shop, $data): Shop {

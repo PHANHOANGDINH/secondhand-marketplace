@@ -2,7 +2,11 @@
 
 namespace App\Http\Requests\Domain;
 
-/** Admin finance: `month` (YYYY-MM) picks the month of the totals; empty means this month. */
+/**
+ * Kiểm tra tháng cần xem doanh thu sàn.
+ *
+ * Admin finance: `month` (YYYY-MM) picks the month of the totals; empty means this month.
+ */
 class FinanceMonthRequest extends DomainRequest
 {
     public function rules(): array

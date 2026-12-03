@@ -1,3 +1,4 @@
+<!-- Hộp thoại báo cáo vi phạm. -->
 <script setup>
 import AppIcon from './ui/AppIcon.vue'
 import { nextTick, onUnmounted, ref, useId, watch } from 'vue'

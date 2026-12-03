@@ -7,6 +7,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
+// Lớp cha của các sự kiện tin nhắn phát realtime.
 // Signals on each recipient's private user channel. REST stays authoritative: clients refetch on receipt.
 abstract class MessagingBroadcastEvent implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {

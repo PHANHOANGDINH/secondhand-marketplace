@@ -1,3 +1,4 @@
+<!-- Trang đổi mật khẩu. -->
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

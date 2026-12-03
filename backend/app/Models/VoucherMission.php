@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** "Complete an order of at least X (at this shop) and receive a voucher for a later one." */
+/**
+ * Nhiệm vụ mua hàng nhận voucher.
+ *
+ * "Complete an order of at least X (at this shop) and receive a voucher for a later one."
+ */
 class VoucherMission extends Model
 {
     protected $fillable = ['scope', 'shop_id', 'title', 'min_order_amount', 'reward_type', 'reward_value', 'reward_max_discount', 'reward_min_order', 'valid_days', 'max_awards', 'status', 'starts_at', 'ends_at', 'created_by'];

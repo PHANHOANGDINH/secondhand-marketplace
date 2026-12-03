@@ -1,3 +1,4 @@
+<!-- Trang giỏ hàng. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import AppIcon from '../components/ui/AppIcon.vue'

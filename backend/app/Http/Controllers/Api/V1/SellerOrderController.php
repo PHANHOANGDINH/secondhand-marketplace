@@ -15,8 +15,10 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 
+/** API đơn hàng của người bán. */
 class SellerOrderController extends Controller
 {
+    /** Danh sách đơn của gian hàng. */
     public function index(SellerOrderListRequest $request): AnonymousResourceCollection
     {
         $query = ShopOrder::whereIn('shop_id', Shop::withTrashed()->where('owner_id', $request->user()->id)->select('id'))->with(['shop', 'order.payments', 'orderItems', 'returnRequests']);
@@ -36,6 +38,7 @@ class SellerOrderController extends Controller
         return ShopOrderResource::collection($query->latest('id')->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Chi tiết đơn. */
     public function show(DomainRequest $request, ShopOrder $shopOrder): ShopOrderResource
     {
         Gate::authorize('view', $shopOrder);
@@ -43,6 +46,7 @@ class SellerOrderController extends Controller
         return new ShopOrderResource($shopOrder->load(['shop', 'order.payments', 'orderItems', 'returnRequests']));
     }
 
+    /** Chuyển trạng thái đơn. */
     public function updateStatus(UpdateShopOrderRequest $request, ShopOrder $shopOrder, ShopOrderService $service): ShopOrderResource
     {
         return new ShopOrderResource($service->transition($request->user(), $shopOrder, $request->validated()));

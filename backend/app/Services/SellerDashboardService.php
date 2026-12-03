@@ -12,8 +12,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
+/** Thống kê cho người bán. */
 class SellerDashboardService
 {
+    /** Gian hàng của người dùng hiện tại. */
     private function ownShop(User $user): Shop
     {
         $shop = $user->shop()->firstOrFail();
@@ -22,17 +24,23 @@ class SellerDashboardService
         return $shop;
     }
 
+    /** Lọc theo khoảng ngày báo cáo. */
     private function within(Builder $query, string $column, SellerReportRange $range): Builder
     {
         return $query->where($column, '>=', $range->startUtc())->where($column, '<', $range->endUtc());
     }
 
+    /** Các đơn hoàn tất trong kỳ. */
     private function completed(Shop $shop, SellerReportRange $range): Builder
     {
         return $this->within(ShopOrder::where('shop_id', $shop->id)->where('status', ShopOrderStatus::COMPLETED), 'completed_at', $range);
     }
 
-    /** Only grouped counts, never full product/order records. */
+    /**
+     * Đếm số lượng theo từng trạng thái.
+     *
+     * Only grouped counts, never full product/order records.
+     */
     private function counts(Builder $query, array $statuses): array
     {
         $rows = $query->toBase()->select('status')->selectRaw('COUNT(*) AS aggregate')->groupBy('status')->get()->keyBy('status');
@@ -44,6 +52,7 @@ class SellerDashboardService
         return $result;
     }
 
+    /** Tổng doanh thu và số đơn hoàn tất. */
     private function totals(Shop $shop, SellerReportRange $range): array
     {
         $totals = $this->completed($shop, $range)->toBase()->selectRaw('COALESCE(SUM(subtotal), 0) AS revenue, COUNT(*) AS completed_orders')->first();
@@ -51,6 +60,7 @@ class SellerDashboardService
         return ['total_revenue' => bcadd((string) $totals->revenue, '0', 2), 'completed_orders' => (int) $totals->completed_orders];
     }
 
+    /** Số liệu tổng quan của gian hàng. */
     public function dashboard(User $user, array $filters): array
     {
         return DB::transaction(function () use ($user, $filters): array {
@@ -75,6 +85,7 @@ class SellerDashboardService
         });
     }
 
+    /** Doanh thu theo ngày hoặc theo tháng để vẽ biểu đồ. */
     public function revenue(User $user, array $filters): array
     {
         return DB::transaction(function () use ($user, $filters): array {

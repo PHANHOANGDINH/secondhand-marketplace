@@ -1,3 +1,4 @@
+<!-- Một khối chờ tải. -->
 <script setup>
 defineProps({ shape: { type: String, default: 'line' } })
 </script>

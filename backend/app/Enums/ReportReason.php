@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+/** Lý do báo cáo vi phạm. */
 enum ReportReason: string
 {
     case Scam = 'SCAM';
@@ -13,6 +14,7 @@ enum ReportReason: string
     case InappropriateContent = 'INAPPROPRIATE_CONTENT';
     case Other = 'OTHER';
 
+    /** Tên tiếng Việt của lý do. */
     public function label(): string
     {
         return match ($this) {

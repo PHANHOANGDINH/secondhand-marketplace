@@ -1,3 +1,4 @@
+<!-- Danh sách thương lượng giá. -->
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { listOffers } from '../api/offer.api'

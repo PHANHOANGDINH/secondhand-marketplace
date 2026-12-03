@@ -9,8 +9,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** Khóa sản phẩm và dữ liệu liên quan trước khi sửa. */
 class ProductLocks
 {
+    /** Khóa tài khoản, gian hàng, danh mục, sản phẩm rồi kiểm tra quyền. */
     public function lock(User $user, Product $product, string $ability): Product
     {
         $shop = Shop::withTrashed()->findOrFail($product->shop_id);
@@ -24,6 +26,7 @@ class ProductLocks
         return $locked;
     }
 
+    /** Kiểm tra danh mục (và danh mục cha) đang hoạt động. */
     public function validateCategory(int|string $id): void
     {
         if (! app(CategoryService::class)->publicQuery()->whereKey($id)->exists()) {

@@ -1,3 +1,4 @@
+<!-- Báo cáo vi phạm (người dùng và quản trị). -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'

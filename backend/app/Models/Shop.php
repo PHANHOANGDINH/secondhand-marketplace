@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 
+/** Gian hàng. */
 class Shop extends Model
 {
     use HasFactory, SoftDeletes;
@@ -18,6 +19,7 @@ class Shop extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
+    /** Đường dẫn công khai của logo. */
     public function logoUrl(): ?string
     {
         return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
@@ -36,7 +38,11 @@ class Shop extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    /** Shop vouchers a buyer could use right now: active, within their dates and not used up. */
+    /**
+     * Các voucher của gian hàng đang dùng được.
+     *
+     * Shop vouchers a buyer could use right now: active, within their dates and not used up.
+     */
     public function activeVouchers(): HasMany
     {
         return $this->hasMany(Voucher::class)->where('scope', Voucher::SHOP)->where('status', Voucher::ACTIVE)->where('visibility', Voucher::PUBLIC)

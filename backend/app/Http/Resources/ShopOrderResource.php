@@ -12,6 +12,7 @@ use App\Services\ReviewService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu phần đơn theo gian hàng. */
 class ShopOrderResource extends JsonResource
 {
     public function toArray(Request $request): array

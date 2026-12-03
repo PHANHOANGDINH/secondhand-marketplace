@@ -1,3 +1,4 @@
+<!-- Trang chủ. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import api from '../api/axios'

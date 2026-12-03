@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\VoucherMissionService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: tặng voucher cho người hoàn thành nhiệm vụ. */
 class AwardVoucherMissions extends Command
 {
     protected $signature = 'vouchers:award-missions {--limit=200 : Maximum vouchers given per invocation}';

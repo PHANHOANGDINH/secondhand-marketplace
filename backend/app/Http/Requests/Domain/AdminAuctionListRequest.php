@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\AuctionStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc phiên đấu giá (quản trị). */
 class AdminAuctionListRequest extends DomainRequest
 {
     public function rules(): array

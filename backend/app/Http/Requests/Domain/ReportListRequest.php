@@ -7,6 +7,7 @@ use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc báo cáo. */
 class ReportListRequest extends DomainRequest
 {
     public function rules(): array

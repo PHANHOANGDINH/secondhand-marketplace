@@ -1,3 +1,4 @@
+<!-- Biểu đồ doanh thu. -->
 <script setup>
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip } from 'chart.js'

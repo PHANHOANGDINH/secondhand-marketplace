@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
+ * Đăng nhập bằng Google.
+ *
  * "Continue with Google": the browser opens Google's account chooser (OAuth token client) and sends the
  * access token here. tokeninfo proves the token was issued to our client id and is still valid (a token
  * from another app must not sign in); userinfo gives the account's id, verified email and name.
@@ -24,12 +26,15 @@ class GoogleSignInService
 
     public function __construct(private AuditService $audit) {}
 
+    /** Đã cấu hình Google client id hay chưa. */
     public function configured(): bool
     {
         return filled(config('services.google.client_id'));
     }
 
     /**
+     * Kiểm tra token với Google và lấy thông tin tài khoản; null nếu không hợp lệ.
+     *
      * The verified profile (sub, email, name), or null for a token that is invalid, expired,
      * issued to another app, or without a verified email.
      *
@@ -64,6 +69,8 @@ class GoogleSignInService
     }
 
     /**
+     * Tìm tài khoản tương ứng, liên kết theo email hoặc tạo mới.
+     *
      * The account for these claims: the one already linked to the Google id, else the one with the
      * same email (linked now; Google has verified the address), else a new USER account.
      * Returns null when the email belongs to a deleted account or is linked to another Google id.
@@ -78,6 +85,7 @@ class GoogleSignInService
         }
     }
 
+    /** Tìm theo Google id, rồi theo email, cuối cùng mới tạo tài khoản. */
     private function findOrCreate(array $claims): ?User
     {
         return DB::transaction(function () use ($claims): ?User {
@@ -105,6 +113,7 @@ class GoogleSignInService
         });
     }
 
+    /** Tạo tài khoản mới từ thông tin Google. */
     private function create(array $claims): User
     {
         $name = Str::limit($claims['name'], 100, '');

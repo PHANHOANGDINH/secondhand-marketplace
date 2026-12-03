@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ShopOrderStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc đơn hàng (quản trị). */
 class AdminOrderListRequest extends SellerDashboardRequest
 {
     public function rules(): array

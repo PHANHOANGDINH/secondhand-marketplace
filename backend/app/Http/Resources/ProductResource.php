@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu sản phẩm công khai. */
 class ProductResource extends JsonResource
 {
     /** The shop's area, when the query selected it. The name comes from config, not from another query. */

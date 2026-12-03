@@ -15,10 +15,12 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
+/** Ảnh của sản phẩm. */
 class ProductImageService
 {
     public function __construct(private ProductLocks $locks, private AuditService $audit, private FixedPriceEligibility $claims) {}
 
+    /** Kiểm tra, mã hóa lại rồi lưu một ảnh. */
     private function storeImage(Product $product, UploadedFile $file, int $index): string
     {
         $size = @getimagesize($file->getRealPath());
@@ -58,6 +60,7 @@ class ProductImageService
         return $path;
     }
 
+    /** Xóa tệp ảnh không còn nơi nào dùng. */
     public function cleanupUnreferenced(string $path): void
     {
         if (! preg_match('#^products/[1-9][0-9]*/[a-f0-9-]{36}\.(jpg|png|webp)$#D', $path)) {
@@ -75,6 +78,7 @@ class ProductImageService
         }
     }
 
+    /** Đánh lại thứ tự và giữ đúng một ảnh chính. */
     private function normalize(Product $product): void
     {
         $images = $product->images()->orderBy('sort_order')->orderBy('id')->get();
@@ -84,6 +88,7 @@ class ProductImageService
         }
     }
 
+    /** Ghi nhật ký thay đổi ảnh. */
     private function changed(User $user, Product $product, string $action): void
     {
         // Listings are not reviewed before sale, so new photos keep a listing in its current status.
@@ -92,6 +97,7 @@ class ProductImageService
         $this->audit->record($user, 'products', $product->id, $action, $from->value, $product->status->value, null);
     }
 
+    /** Tải lên nhiều ảnh (tối đa 8 ảnh một sản phẩm). */
     public function upload(User $user, Product $product, array $files): Product
     {
         Gate::forUser($user)->authorize('update', $product);
@@ -123,6 +129,7 @@ class ProductImageService
         }
     }
 
+    /** Đặt ảnh chính hoặc đổi vị trí một ảnh. */
     public function update(User $user, Product $product, ProductImage $image, array $data): ProductImage
     {
         return DB::transaction(function () use ($user, $product, $image, $data): ProductImage {
@@ -151,6 +158,7 @@ class ProductImageService
         }, 3);
     }
 
+    /** Lưu thứ tự ảnh. */
     private function applyOrder(Product $product, array $ids): void
     {
         foreach ($ids as $index => $id) {
@@ -158,6 +166,7 @@ class ProductImageService
         }
     }
 
+    /** Sắp xếp lại toàn bộ ảnh. */
     public function reorder(User $user, Product $product, array $ids): Product
     {
         return DB::transaction(function () use ($user, $product, $ids): Product {
@@ -179,6 +188,7 @@ class ProductImageService
         }, 3);
     }
 
+    /** Xóa một ảnh. */
     public function delete(User $user, Product $product, ProductImage $image): void
     {
         DB::transaction(function () use ($user, $product, $image): void {

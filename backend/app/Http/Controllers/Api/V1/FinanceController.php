@@ -22,11 +22,14 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
+ * API hoa hồng, phí sàn và công nợ.
+ *
  * Commission and balances: the seller sees their own shop and reports fee transfers, administrators see every
  * shop, confirm reported transfers and record payments.
  */
 class FinanceController extends Controller
 {
+    /** Công nợ của gian hàng mình. */
     public function seller(DomainRequest $request): array
     {
         $shop = $this->ownShop($request);
@@ -52,7 +55,11 @@ class FinanceController extends Controller
         ]];
     }
 
-    /** The platform's bank QR code, for sellers paying the fee. */
+    /**
+     * Mã QR chuyển khoản phí sàn.
+     *
+     * The platform's bank QR code, for sellers paying the fee.
+     */
     public function feeQr(DomainRequest $request): StreamedResponse
     {
         $this->ownShop($request);
@@ -62,6 +69,7 @@ class FinanceController extends Controller
         return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
+    /** Người bán báo đã chuyển khoản phí. */
     public function submitFeeClaim(FeeClaimRequest $request, FeePaymentClaimService $claims): JsonResponse
     {
         $claim = $claims->submit($request->user(), $request->safe()->except('receipt'), $request->file('receipt'));
@@ -69,7 +77,11 @@ class FinanceController extends Controller
         return response()->json(['data' => new FeePaymentClaimResource($claim->load('shop'))], 201);
     }
 
-    /** The receipt photo: for the shop's owner and administrators. */
+    /**
+     * Xem ảnh biên lai.
+     *
+     * The receipt photo: for the shop's owner and administrators.
+     */
     public function feeClaimReceipt(DomainRequest $request, FeePaymentClaim $feePaymentClaim): StreamedResponse
     {
         $user = $request->user();
@@ -81,7 +93,11 @@ class FinanceController extends Controller
         return Storage::disk(FeePaymentClaimService::DISK)->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    /** Platform totals for a month (YYYY-MM, default this month), what each shop owes or is owed, and reported transfers. */
+    /**
+     * Doanh thu của sàn và công nợ các gian hàng.
+     *
+     * Platform totals for a month (YYYY-MM, default this month), what each shop owes or is owed, and reported transfers.
+     */
     public function admin(FinanceMonthRequest $request): array
     {
         $month = $request->validated('month') ?: now()->format('Y-m');
@@ -112,6 +128,7 @@ class FinanceController extends Controller
         ]];
     }
 
+    /** Sổ công nợ của một gian hàng. */
     public function adminShop(DomainRequest $request, Shop $shop): array
     {
         return ['data' => ['shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null],
@@ -119,6 +136,7 @@ class FinanceController extends Controller
             'entries' => LedgerEntryResource::collection(SellerLedgerEntry::where('shop_id', $shop->id)->with('shopOrder.order:id,order_code')->latest('id')->limit(200)->get())]];
     }
 
+    /** Ghi nhận một khoản chuyển khoản. */
     public function adminPayment(LedgerPaymentRequest $request, Shop $shop, CommissionService $commission): JsonResponse
     {
         $entry = $commission->recordPayment($request->user(), $shop, $request->validated());
@@ -126,11 +144,13 @@ class FinanceController extends Controller
         return response()->json(['data' => new LedgerEntryResource($entry), ...$this->position($shop)], 201);
     }
 
+    /** Xác nhận hoặc từ chối báo chuyển khoản. */
     public function decideFeeClaim(FeeClaimActionRequest $request, FeePaymentClaim $feePaymentClaim, FeePaymentClaimService $claims): FeePaymentClaimResource
     {
         return new FeePaymentClaimResource($claims->decide($request->user(), $feePaymentClaim, $request->validated())->load('shop'));
     }
 
+    /** Gian hàng của người đang đăng nhập. */
     private function ownShop(DomainRequest $request): Shop
     {
         $shop = Shop::where('owner_id', $request->user()->id)->first();
@@ -139,7 +159,11 @@ class FinanceController extends Controller
         return $shop;
     }
 
-    /** @return array{balance: string, fee_owed: string, payout_owed: string} */
+    /**
+     * Số dư, phí còn nợ và tiền sàn phải trả của gian hàng.
+     *
+     * @return array{balance: string, fee_owed: string, payout_owed: string}
+     */
     private function position(Shop $shop): array
     {
         $position = CommissionService::position($shop->id);

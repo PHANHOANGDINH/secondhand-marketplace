@@ -16,11 +16,14 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/** Đặt hàng từ giỏ. */
 class CheckoutService
 {
     public function __construct(private OrderLocks $locks, private VoucherService $vouchers) {}
 
     /**
+     * Kiểm tra lại giá, tồn kho, voucher rồi tạo đơn; gửi lại cùng khóa thì trả về đơn cũ.
+     *
      * Checks out the whole cart, or only `$itemIds` (cart item ids) when given: the other items stay in the cart.
      * `$vouchers` is ['platform' => ?string, 'shops' => [shop id => code]].
      *

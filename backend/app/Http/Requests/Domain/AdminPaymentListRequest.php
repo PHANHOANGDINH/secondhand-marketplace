@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc thanh toán (quản trị). */
 class AdminPaymentListRequest extends DomainRequest
 {
     public function rules(): array

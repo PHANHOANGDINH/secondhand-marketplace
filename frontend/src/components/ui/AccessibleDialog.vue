@@ -1,3 +1,4 @@
+<!-- Hộp thoại dùng chung. -->
 <script setup>
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 defineOptions({ inheritAttrs: false })

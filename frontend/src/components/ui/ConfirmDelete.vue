@@ -1,3 +1,4 @@
+<!-- Xác nhận trước khi xóa địa chỉ. -->
 <script setup>
 import { nextTick, ref } from 'vue'
 defineProps({ disabled: Boolean })

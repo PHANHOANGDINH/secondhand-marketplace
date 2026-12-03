@@ -1,3 +1,4 @@
+<!-- Chân trang. -->
 <script setup>
 import { useAuthStore } from '../../stores/auth'
 import { brandLine } from '../../config/brand'

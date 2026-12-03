@@ -12,13 +12,16 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
+/** API quản trị phiên đấu giá. */
 class AdminAuctionController extends Controller
 {
+    /** Câu truy vấn phiên kèm sản phẩm, người bán và số lượt trả giá. */
     private function listing(): Builder
     {
         return Auction::with(['product:id,name,slug,shop_id', 'seller:id,name,deleted_at'])->withCount('bids');
     }
 
+    /** Danh sách phiên đấu giá. */
     public function index(Domain\AdminAuctionListRequest $request, AdminActionCenterService $center): AnonymousResourceCollection
     {
         Gate::authorize('viewAdmin', Auction::class);
@@ -39,6 +42,7 @@ class AdminAuctionController extends Controller
         return AdminAuctionResource::collection($query->orderByDesc('id')->paginate($request->integer('per_page', 20))->withQueryString())->additional(['server_time' => now()->toISOString()]);
     }
 
+    /** Hủy phiên đấu giá. */
     public function cancel(Domain\AdminCancelAuctionRequest $request, Auction $auction, AuctionService $service): AdminAuctionResource
     {
         $saved = $service->cancelByAdmin($request->user(), $auction, $request->validated());

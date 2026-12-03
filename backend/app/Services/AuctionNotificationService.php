@@ -13,9 +13,14 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+/** Thông báo liên quan đến đấu giá. */
 class AuctionNotificationService
 {
-    /** Writes join the lifecycle transaction; broadcasts only dispatch after its successful commit. */
+    /**
+     * Lưu một thông báo (không trùng), phát đi sau khi giao dịch DB thành công.
+     *
+     * Writes join the lifecycle transaction; broadcasts only dispatch after its successful commit.
+     */
     public function persist(int $recipientId, Auction $auction, string $type, string $eventKey, string $message, string $target, array $extra = []): ?DatabaseNotification
     {
         return DB::transaction(function () use ($recipientId, $auction, $type, $eventKey, $message, $target, $extra): ?DatabaseNotification {
@@ -33,6 +38,7 @@ class AuctionNotificationService
         });
     }
 
+    /** Báo cho người vừa bị trả giá cao hơn. */
     public function outbid(Auction $auction, Bid $newBid, Bid $previous): void
     {
         if ($previous->user_id === $newBid->user_id) {
@@ -41,6 +47,7 @@ class AuctionNotificationService
         $this->persist($previous->user_id, $auction, 'OUTBID', 'bid:'.$newBid->id, 'Có người vừa trả giá cao hơn bạn cho '.$auction->product->name.'.', '/auctions/'.$auction->id);
     }
 
+    /** Báo kết quả phiên cho người thắng, người bán và những người đã trả giá. */
     public function finalized(Auction $auction): void
     {
         $name = $auction->product->name;
@@ -54,7 +61,11 @@ class AuctionNotificationService
         }
     }
 
-    /** Seller cancellation happens before any bid; an Admin cancellation also tells every distinct bidder why. */
+    /**
+     * Báo phiên đã bị hủy.
+     *
+     * Seller cancellation happens before any bid; an Admin cancellation also tells every distinct bidder why.
+     */
     public function cancelled(Auction $auction, ?string $reason = null, bool $bidders = false): void
     {
         $message = 'Phiên đấu giá '.$auction->product->name.' đã được hủy.'.($reason === null ? '' : ' Lý do: '.Str::limit(trim($reason), 120));
@@ -67,7 +78,11 @@ class AuctionNotificationService
         }
     }
 
-    /** The winner still holds an unexpired claim, but the listing was taken down by moderation. */
+    /**
+     * Báo người thắng không thể thanh toán vì sản phẩm đã bị gỡ.
+     *
+     * The winner still holds an unexpired claim, but the listing was taken down by moderation.
+     */
     public function checkoutUnavailable(Auction $auction): void
     {
         if (! $auction->winner_user_id) {
@@ -76,6 +91,7 @@ class AuctionNotificationService
         $this->persist($auction->winner_user_id, $auction, 'AUCTION_CHECKOUT_UNAVAILABLE', 'auction:'.$auction->id, 'Phiên đấu giá '.$auction->product->name.' không thể hoàn tất vì sản phẩm đã bị gỡ khỏi sàn. Bạn không cần thanh toán.', '/auctions');
     }
 
+    /** Báo đơn hàng của phiên đấu giá đã được tạo. */
     public function orderCreated(Auction $auction, Order $order): void
     {
         $message = 'Đơn hàng cho phiên đấu giá '.$auction->product->name.' đã được tạo.';
@@ -83,6 +99,7 @@ class AuctionNotificationService
         $this->persist($auction->seller_id, $auction, 'AUCTION_ORDER_CREATED', 'auction:'.$auction->id, $message, '/seller/orders/'.$order->shopOrders->sole()->id);
     }
 
+    /** Nhắc người thắng sắp hết hạn thanh toán (mỗi phiên một lần). */
     public function remind(Auction $auction): bool
     {
         return DB::transaction(function () use ($auction): bool {

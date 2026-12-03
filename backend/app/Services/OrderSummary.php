@@ -8,10 +8,12 @@ use App\Enums\ShopOrderStatus as Status;
 use App\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
 
+/** Tính trạng thái chung và các khoản tiền của đơn. */
 class OrderSummary
 {
     public const RELATIONS = ['shopOrders.shop', 'shopOrders.orderItems.review', 'shopOrders.returnRequests', 'payments'];
 
+    /** Trạng thái chung của đơn, suy ra từ các phần theo gian hàng. */
     public static function overallStatus(Order $order): string
     {
         $parts = $order->shopOrders;
@@ -27,6 +29,7 @@ class OrderSummary
         };
     }
 
+    /** Số tiền phải trả, đã thu, còn thiếu và trạng thái thanh toán. */
     public static function amounts(Order $order): array
     {
         $parts = $order->shopOrders;
@@ -55,6 +58,7 @@ class OrderSummary
             'payment_status' => bccomp($payable, '0', 2) === 0 ? 'CANCELLED' : (bccomp($collected, $payable, 2) === 0 ? 'PAID' : 'PENDING')];
     }
 
+    /** Lọc danh sách đơn theo trạng thái chung. */
     public static function filter(Builder $query, ?string $status): Builder
     {
         if ($status === null) {
@@ -73,6 +77,7 @@ class OrderSummary
             ->whereHas('shopOrders', fn (Builder $parts) => $parts->whereNotIn('status', ['COMPLETED', 'CANCELLED']));
     }
 
+    /** Chặn số tiền vượt giới hạn lưu trữ. */
     public static function checked(string $amount): string
     {
         abort_if(bccomp($amount, '9999999999999.99', 2) > 0, 422, 'Order amount exceeds the supported limit.');
@@ -80,6 +85,7 @@ class OrderSummary
         return $amount;
     }
 
+    /** Địa chỉ giao hàng đã lưu trong đơn. */
     public static function shipping(Order $order): array
     {
         $result = [];

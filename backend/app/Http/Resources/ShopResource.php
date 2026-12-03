@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu gian hàng công khai. */
 class ShopResource extends JsonResource
 {
     public function toArray(Request $request): array

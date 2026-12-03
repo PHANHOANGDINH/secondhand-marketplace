@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+/** Trạng thái phiên đấu giá: sắp diễn ra, đang diễn ra, đã kết thúc, đã hủy. */
 enum AuctionStatus: string
 {
     case SCHEDULED = 'SCHEDULED';

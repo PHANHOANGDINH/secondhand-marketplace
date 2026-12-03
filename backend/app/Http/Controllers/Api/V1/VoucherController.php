@@ -16,11 +16,16 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
+/** API mã giảm giá (người bán và quản trị viên). */
 class VoucherController extends Controller
 {
     public function __construct(private VoucherManagementService $vouchers) {}
 
-    /** POST /checkout/preview: prices the cart with the given codes. Writes nothing. */
+    /**
+     * Xem trước giá sau khi áp mã.
+     *
+     * POST /checkout/preview: prices the cart with the given codes. Writes nothing.
+     */
     public function preview(CheckoutPreviewRequest $request, VoucherService $pricing): JsonResponse
     {
         return response()->json(['data' => $pricing->preview($request->user(), $request->input('cart_item_ids', []), $request->input('platform_voucher'), $request->input('shop_vouchers', []))]);
@@ -28,6 +33,7 @@ class VoucherController extends Controller
 
     // ---- Seller: vouchers of the signed-in user's own shop only.
 
+    /** Gian hàng của người đang đăng nhập. */
     private function shop(Request $request): Shop
     {
         $shop = $request->user()->shop()->firstOrFail();
@@ -36,7 +42,11 @@ class VoucherController extends Controller
         return $shop;
     }
 
-    /** A voucher id from another shop (or a platform voucher) is simply not found here. */
+    /**
+     * Voucher thuộc gian hàng của người đang đăng nhập.
+     *
+     * A voucher id from another shop (or a platform voucher) is simply not found here.
+     */
     private function own(Request $request, string $voucher): Voucher
     {
         $row = Voucher::where('scope', Voucher::SHOP)->where('shop_id', $this->shop($request)->id)->findOrFail($voucher);
@@ -45,6 +55,7 @@ class VoucherController extends Controller
         return $row;
     }
 
+    /** Voucher của gian hàng. */
     public function sellerIndex(VoucherListRequest $request): AnonymousResourceCollection
     {
         $query = $this->vouchers->query()->where('scope', Voucher::SHOP)->where('shop_id', $this->shop($request)->id)
@@ -53,6 +64,7 @@ class VoucherController extends Controller
         return VoucherResource::collection($query->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Tạo voucher của gian hàng. */
     public function sellerStore(VoucherRequest $request): JsonResponse
     {
         $shop = $this->shop($request);
@@ -61,11 +73,13 @@ class VoucherController extends Controller
         return (new VoucherResource($this->vouchers->create($request->user(), $shop, $request->validated())))->response()->setStatusCode(201);
     }
 
+    /** Sửa voucher của gian hàng. */
     public function sellerUpdate(VoucherRequest $request, string $voucher): VoucherResource
     {
         return new VoucherResource($this->vouchers->update($request->user(), $this->own($request, $voucher), $request->validated()));
     }
 
+    /** Ngừng voucher của gian hàng. */
     public function sellerDestroy(Request $request, string $voucher): VoucherResource
     {
         return new VoucherResource($this->vouchers->deactivate($request->user(), $this->own($request, $voucher)));
@@ -73,6 +87,7 @@ class VoucherController extends Controller
 
     // ---- Admin: sees every voucher, manages platform vouchers.
 
+    /** Danh sách voucher cho quản trị viên. */
     public function adminIndex(VoucherListRequest $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAdmin', Voucher::class);
@@ -83,6 +98,7 @@ class VoucherController extends Controller
         return VoucherResource::collection($query->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Tạo voucher của sàn. */
     public function adminStore(VoucherRequest $request): JsonResponse
     {
         Gate::authorize('createPlatform', Voucher::class);
@@ -90,6 +106,7 @@ class VoucherController extends Controller
         return (new VoucherResource($this->vouchers->create($request->user(), null, $request->validated())))->response()->setStatusCode(201);
     }
 
+    /** Sửa voucher của sàn. */
     public function adminUpdate(VoucherRequest $request, string $voucher): VoucherResource
     {
         $row = Voucher::where('scope', Voucher::PLATFORM)->findOrFail($voucher);
@@ -98,6 +115,7 @@ class VoucherController extends Controller
         return new VoucherResource($this->vouchers->update($request->user(), $row, $request->validated()));
     }
 
+    /** Ngừng voucher của sàn. */
     public function adminDestroy(Request $request, string $voucher): VoucherResource
     {
         $row = Voucher::where('scope', Voucher::PLATFORM)->findOrFail($voucher);

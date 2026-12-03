@@ -1,8 +1,11 @@
+// Gọi API thanh toán ZaloPay.
 import api from './axios'
 import { getCsrfCookie } from './auth.api'
 import { mutate } from './domain.api'
+/** Hỏi lại trạng thái thanh toán. */
 export const queryPayment = async (order) =>
   (await mutate('post', `orders/${order}/payments/zalopay/query`)).data
+/** Thanh toán lại. */
 export async function retryPayment(order, key) {
   await getCsrfCookie()
   return (
@@ -13,6 +16,7 @@ export async function retryPayment(order, key) {
     )
   ).data.data
 }
+/** Chỉ chấp nhận đường dẫn thuộc zalopay.vn. */
 export function gatewayUrl(value) {
   try {
     const url = new URL(value)
@@ -28,6 +32,8 @@ export function gatewayUrl(value) {
   }
 }
 /**
+ * Mở trang thanh toán ZaloPay.
+ *
  * Opens the ZaloPay page in a new tab so this tab can wait on the result page: the sandbox does not always
  * send the buyer back. Returns 'tab' when the new tab opened, 'same' when the browser blocked it and this
  * tab went to ZaloPay instead (the old behaviour; ZaloPay's redirect then brings the buyer back).
@@ -44,4 +50,5 @@ export function redirectToGateway(value) {
   window.location.assign(url)
   return 'same'
 }
+/** Đường dẫn trang kết quả thanh toán. */
 export const paymentResultPath = (orderId) => `/payment/result?order=${encodeURIComponent(orderId)}`

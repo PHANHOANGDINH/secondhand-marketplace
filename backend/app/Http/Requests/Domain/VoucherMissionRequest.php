@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Services\DecimalPrice;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra nhiệm vụ mới. */
 class VoucherMissionRequest extends DomainRequest
 {
     public function rules(): array

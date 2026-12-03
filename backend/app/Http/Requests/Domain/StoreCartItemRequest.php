@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra món thêm vào giỏ. */
 class StoreCartItemRequest extends DomainRequest
 {
     public function rules(): array

@@ -1,3 +1,4 @@
+<!-- Khung chat tư vấn giá với Passi. -->
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

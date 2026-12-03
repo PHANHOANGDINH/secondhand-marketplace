@@ -1,3 +1,4 @@
+<!-- Danh sách thông báo. -->
 <script setup>
 import { formatPrice } from '../../composables/productPresentation'
 defineProps({ rows: { type: Array, required: true }, busy: Boolean })

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra dữ liệu đánh dấu đã đọc tin nhắn. */
 class ReadConversationRequest extends DomainRequest
 {
     public function authorize(): bool

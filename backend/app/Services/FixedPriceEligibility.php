@@ -6,8 +6,10 @@ use App\Enums\AuctionStatus;
 use App\Models\Auction;
 use Illuminate\Database\Eloquent\Builder;
 
+/** Kiểm tra sản phẩm có đang bị giữ cho đấu giá hay không. */
 class FixedPriceEligibility
 {
+    /** Các phiên đấu giá đang giữ sản phẩm. */
     public function claims(): Builder
     {
         return Auction::where(function (Builder $query): void {
@@ -16,7 +18,11 @@ class FixedPriceEligibility
         });
     }
 
-    /** Product lock must be held before this current locking read. */
+    /**
+     * Báo lỗi nếu sản phẩm đang được giữ cho đấu giá.
+     *
+     * Product lock must be held before this current locking read.
+     */
     public function assertAvailable(int $productId): void
     {
         abort_if($this->claims()->where('product_id', $productId)->lockForUpdate()->first(), 409, 'Sản phẩm đang được giữ cho đấu giá.');

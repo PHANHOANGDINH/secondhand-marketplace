@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 
+/** Dữ liệu gian hàng cho chủ gian hàng và quản trị viên. */
 class ManagedShopResource extends ShopResource
 {
     public function toArray(Request $request): array

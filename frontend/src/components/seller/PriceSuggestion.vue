@@ -1,3 +1,4 @@
+<!-- Gợi ý giá khi đăng tin. -->
 <script setup>
 import { ref, watch } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu địa chỉ trả về API. */
 class AddressResource extends JsonResource
 {
     public function toArray(Request $request): array

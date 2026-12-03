@@ -1,3 +1,4 @@
+<!-- Phòng đấu giá (người mua và người bán). -->
 <script setup>
 import FirstTimeGuide from '../components/onboarding/FirstTimeGuide.vue'
 import { localizeValidationMessage } from '../utils/validationLabels'

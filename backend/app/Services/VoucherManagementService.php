@@ -11,7 +11,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-/** Creating and maintaining vouchers: sellers for their own shop, admins for the platform. */
+/**
+ * Tạo và quản lý mã giảm giá (của gian hàng hoặc của sàn).
+ *
+ * Creating and maintaining vouchers: sellers for their own shop, admins for the platform.
+ */
 class VoucherManagementService
 {
     /** Terms that can no longer change once a voucher has been used. */
@@ -19,12 +23,14 @@ class VoucherManagementService
 
     public function __construct(private AuditService $audit) {}
 
+    /** Danh sách voucher công khai để quản lý. */
     public function query(): Builder
     {
         // Mission rewards (PRIVATE, one per buyer) are managed through their mission, not listed one by one.
         return Voucher::where('visibility', Voucher::PUBLIC)->with('shop:id,name,slug,owner_id,deleted_at')->withExists('redemptions as has_redemptions')->orderByDesc('id');
     }
 
+    /** Tạo voucher. */
     public function create(User $actor, ?Shop $shop, array $data): Voucher
     {
         try {
@@ -45,6 +51,7 @@ class VoucherManagementService
         }
     }
 
+    /** Sửa voucher; đã có người dùng thì không đổi được điều kiện chính. */
     public function update(User $actor, Voucher $voucher, array $data): Voucher
     {
         return DB::transaction(function () use ($actor, $voucher, $data): Voucher {
@@ -83,7 +90,11 @@ class VoucherManagementService
         }, 3);
     }
 
-    /** "Delete" keeps the row (orders point at it) and switches it off. Idempotent. */
+    /**
+     * Ngừng voucher (không xóa khỏi DB).
+     *
+     * "Delete" keeps the row (orders point at it) and switches it off. Idempotent.
+     */
     public function deactivate(User $actor, Voucher $voucher): Voucher
     {
         return DB::transaction(function () use ($actor, $voucher): Voucher {
@@ -98,6 +109,7 @@ class VoucherManagementService
         }, 3);
     }
 
+    /** So sánh giá trị mới với giá trị đang lưu. */
     private function same(Voucher $voucher, string $field, mixed $value): bool
     {
         $current = $voucher->$field;

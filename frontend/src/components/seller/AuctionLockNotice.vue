@@ -1,3 +1,4 @@
+<!-- Báo sản phẩm đang bị giữ cho đấu giá. -->
 <script setup>
 import { computed } from 'vue'
 import { auctionLockMessage, auctionLockRoute } from '../../composables/productPresentation'

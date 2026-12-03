@@ -1,3 +1,4 @@
+<!-- Khung trang người bán. -->
 <script setup>
 import { brand } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'

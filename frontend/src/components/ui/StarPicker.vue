@@ -1,3 +1,4 @@
+<!-- Chọn số sao. -->
 <script setup>
 import { ref } from 'vue'
 import AppIcon from './AppIcon.vue'

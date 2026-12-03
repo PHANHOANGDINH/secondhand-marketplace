@@ -1,3 +1,4 @@
+<!-- Bảng quản lý dùng chung cho người dùng và đánh giá. -->
 <script setup>
 import IconButton from './ui/IconButton.vue'
 import { getStatusLabel, getRoleLabel } from '../utils/labels'

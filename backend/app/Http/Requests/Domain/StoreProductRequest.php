@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Services\DecimalPrice;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra tin đăng mới. */
 class StoreProductRequest extends DomainRequest
 {
     public function authorize(): bool

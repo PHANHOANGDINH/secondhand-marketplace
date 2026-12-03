@@ -1,3 +1,4 @@
+<!-- Đổi ảnh đại diện. -->
 <script setup>
 import { useAuthStore } from '../../stores/auth'
 import { removeAvatar, uploadAvatar } from '../../api/profile.api'

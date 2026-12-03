@@ -1,3 +1,4 @@
+<!-- Banner tin nổi bật. -->
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useAuthStore } from '../../stores/auth'

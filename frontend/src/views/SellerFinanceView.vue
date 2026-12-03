@@ -1,3 +1,4 @@
+<!-- Người bán: thu nhập và phí sàn. -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { sellerFinance, submitFeeClaim } from '../api/finance.api'

@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
+ * Gợi ý sản phẩm cho từng người.
+ *
  * Deterministic hybrid ranking: no randomness, a fixed number of queries, and every
  * weight lives in config/recommendations.php. Formula: docs/recommendation-scoring.md.
  */
@@ -22,7 +24,11 @@ class RecommendationService
 {
     public function __construct(private ProductQuery $products) {}
 
-    /** Ranked public products for one user (or guests), each carrying a Vietnamese `reason_label`. */
+    /**
+     * Danh sách gợi ý của một người dùng hoặc khách, kèm lý do.
+     *
+     * Ranked public products for one user (or guests), each carrying a Vietnamese `reason_label`.
+     */
     public function forUser(?User $user, int $limit, ?string $province = null): Collection
     {
         // Only ids and reasons are cached, per user; the products themselves are re-read so
@@ -52,7 +58,11 @@ class RecommendationService
         return $result;
     }
 
-    /** Same or parent category, price within the configured tolerance, same shop first. */
+    /**
+     * Sản phẩm tương tự một sản phẩm.
+     *
+     * Same or parent category, price within the configured tolerance, same shop first.
+     */
     public function similar(Product $product, int $limit, ?string $province = null): Collection
     {
         $tolerance = (string) config('recommendations.similar_price_tolerance');
@@ -70,7 +80,11 @@ class RecommendationService
             ->limit($limit)->get();
     }
 
-    /** @return list<array{id: int, reason: string}> */
+    /**
+     * Chấm điểm và xếp hạng các sản phẩm ứng viên.
+     *
+     * @return list<array{id: int, reason: string}>
+     */
     private function rank(?User $user, ?string $province = null): array
     {
         $config = config('recommendations');
@@ -130,7 +144,11 @@ class RecommendationService
         return array_map(fn (array $row): array => ['id' => $row['id'], 'reason' => $row['reason']], array_slice($ranked, 0, (int) $config['max_results']));
     }
 
-    /** At most `candidate_limit` public products outside the user's own shop: the most popular first, then the newest. */
+    /**
+     * Chọn sản phẩm ứng viên: phổ biến nhất rồi đến mới nhất.
+     *
+     * At most `candidate_limit` public products outside the user's own shop: the most popular first, then the newest.
+     */
     private function candidates(?User $user, Carbon $since, array $config, ?string $province = null): Collection
     {
         $ownShops = $user ? Shop::withTrashed()->where('owner_id', $user->id)->pluck('id')->all() : [];
@@ -153,13 +171,18 @@ class RecommendationService
             ->with('shop:id,name')->get();
     }
 
+    /** Các món được mua gần đây (không tính đơn hủy). */
     private function orderLines(Carbon $since): \Illuminate\Database\Query\Builder
     {
         return DB::table('order_items')->join('shop_orders', 'shop_orders.id', '=', 'order_items.shop_order_id')
             ->where('shop_orders.status', '!=', ShopOrderStatus::CANCELLED->value)->where('order_items.created_at', '>=', $since);
     }
 
-    /** @return array{0: array<int, int>, 1: array<int, int>, 2: list<array{text: string, tokens: list<string>}>} */
+    /**
+     * Sở thích suy ra từ lượt xem, yêu thích, đơn mua và từ khóa đã tìm.
+     *
+     * @return array{0: array<int, int>, 1: array<int, int>, 2: list<array{text: string, tokens: list<string>}>}
+     */
     private function signals(User $user, Carbon $since, array $config): array
     {
         $category = $shop = [];
@@ -192,6 +215,8 @@ class RecommendationService
     }
 
     /**
+     * Điểm quan tâm đến danh mục, có tính danh mục họ hàng.
+     *
      * Interaction points for a candidate's category: its own points in full, plus a share of the
      * points of its parent, children and siblings. Also returns the category the user showed most interest in.
      *
@@ -219,6 +244,8 @@ class RecommendationService
     }
 
     /**
+     * Mức khớp giữa sản phẩm và từ khóa đã tìm.
+     *
      * Best share of a recent search's words found in the product name or category name.
      *
      * @return array{0: float, 1: string|null}
@@ -236,7 +263,11 @@ class RecommendationService
         return [$best, $text];
     }
 
-    /** The strongest personal component explains the result; otherwise a general one. */
+    /**
+     * Câu giải thích vì sao sản phẩm được gợi ý.
+     *
+     * The strongest personal component explains the result; otherwise a general one.
+     */
     private function reason(array $parts, array $facts): string
     {
         $personal = array_filter(['category' => $parts['category'], 'keyword' => $parts['keyword'], 'shop' => $parts['shop']]);

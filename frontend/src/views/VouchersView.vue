@@ -1,3 +1,4 @@
+<!-- Quản lý mã giảm giá (người bán và quản trị). -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as api from '../api/voucher.api'

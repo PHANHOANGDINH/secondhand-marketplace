@@ -1,5 +1,7 @@
+// Gọi API hồ sơ cá nhân.
 import { read, mutate } from './domain.api'
 export const getProfile = async () => (await read('profile')).data
+/** Đổi ảnh đại diện. */
 export async function uploadAvatar(picture) {
   const data = new FormData()
   data.append('avatar', picture, 'avatar.jpg')
@@ -7,6 +9,8 @@ export async function uploadAvatar(picture) {
 }
 export const removeAvatar = async () => (await mutate('delete', 'profile/avatar')).data
 /**
+ * Cắt vuông và thu nhỏ ảnh trước khi gửi.
+ *
  * Any photo a phone can take becomes a small square JPEG before it is sent, so nobody meets a size limit.
  * Without the browser features for it the original goes up and the server decides.
  */

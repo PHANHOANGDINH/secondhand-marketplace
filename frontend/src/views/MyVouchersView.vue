@@ -1,3 +1,4 @@
+<!-- Kho voucher của người mua. -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { myVouchers } from '../api/voucher.api'

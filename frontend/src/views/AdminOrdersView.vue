@@ -1,3 +1,4 @@
+<!-- Quản trị: đơn hàng. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { getPaymentMethodLabel } from '../utils/labels'

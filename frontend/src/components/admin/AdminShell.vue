@@ -1,3 +1,4 @@
+<!-- Khung trang quản trị. -->
 <script setup>
 import { brand } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'

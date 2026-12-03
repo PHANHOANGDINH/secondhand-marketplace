@@ -1,3 +1,4 @@
+<!-- Các món trong đơn hàng. -->
 <script setup>
 import AuctionOrderSource from './auction/AuctionOrderSource.vue'
 import { formatPrice } from '../composables/productPresentation'

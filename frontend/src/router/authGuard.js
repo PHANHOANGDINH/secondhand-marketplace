@@ -1,3 +1,5 @@
+// Kiểm tra đăng nhập và quyền trước khi vào trang.
+/** Tạo hàm chặn: chưa đăng nhập, không phải quản trị viên, hoặc phải đổi mật khẩu. */
 export function createAuthGuard(auth) {
   return async (to) => {
     await auth.initialize()

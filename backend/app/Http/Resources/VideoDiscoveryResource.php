@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 
+/** Dữ liệu video khám phá, kèm sản phẩm và phiên đấu giá. */
 class VideoDiscoveryResource extends ProductVideoResource
 {
     public function toArray(Request $request): array

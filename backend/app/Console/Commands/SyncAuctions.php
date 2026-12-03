@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
+/** Lệnh định kỳ: bắt đầu và kết thúc phiên đấu giá đúng giờ. */
 class SyncAuctions extends Command
 {
     protected $signature = 'auctions:sync {--limit=100 : Maximum due auctions per invocation}';

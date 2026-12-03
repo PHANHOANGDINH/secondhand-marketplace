@@ -7,6 +7,7 @@ use App\Services\OrderSummary;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu đơn hàng cho quản trị viên. */
 class AdminOrderResource extends JsonResource
 {
     public function toArray(Request $request): array

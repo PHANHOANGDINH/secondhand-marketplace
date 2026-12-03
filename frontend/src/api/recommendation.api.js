@@ -1,3 +1,4 @@
+// Gọi API gợi ý sản phẩm.
 import { read } from './domain.api'
 export const listRecommendations = async (limit = 12, filters = {}) =>
   (await read('recommendations', { limit, ...filters })).data

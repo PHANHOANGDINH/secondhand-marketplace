@@ -12,10 +12,12 @@ use App\Services\RecommendationSignals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
+/** API sản phẩm công khai. */
 class PublicProductController extends Controller
 {
     public function __construct(private ProductQuery $query, private RecommendationSignals $signals) {}
 
+    /** Tìm kiếm và lọc sản phẩm. */
     public function index(Domain\PublicProductListRequest $request): AnonymousResourceCollection
     {
         if ($request->integer('page', 1) === 1) {
@@ -25,6 +27,7 @@ class PublicProductController extends Controller
         return ProductResource::collection($this->query->apply($this->query->publicVisible(), $request->validated(), true)->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Chi tiết sản phẩm. */
     public function show(string $slug): ProductResource
     {
         $product = $this->query->related($this->query->publicVisible())->where('slug', $slug)->firstOrFail();
@@ -33,6 +36,7 @@ class PublicProductController extends Controller
         return new ProductResource($product);
     }
 
+    /** Gợi ý khi gõ từ khóa. */
     public function suggestions(Domain\ProductSuggestionsRequest $request): JsonResponse
     {
         $keyword = $request->validated('q');

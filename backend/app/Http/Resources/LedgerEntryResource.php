@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu một dòng sổ công nợ. */
 class LedgerEntryResource extends JsonResource
 {
     public function toArray(Request $request): array

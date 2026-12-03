@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra tham số gợi ý sản phẩm. */
 class RecommendationListRequest extends DomainRequest
 {
     public function rules(): array

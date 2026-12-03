@@ -6,6 +6,7 @@ use App\Services\PriceOfferService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu thương lượng giá. */
 class PriceOfferResource extends JsonResource
 {
     public function toArray(Request $request): array

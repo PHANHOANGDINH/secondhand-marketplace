@@ -17,9 +17,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
+/** API quên mật khẩu. */
 class PasswordResetController extends Controller
 {
-    /** Mails a one-time temporary password; the answer is the same whether or not the account exists. */
+    /**
+     * Gửi mật khẩu tạm qua email.
+     *
+     * Mails a one-time temporary password; the answer is the same whether or not the account exists.
+     */
     public function forgot(ForgotPasswordRequest $request, TemporaryPasswordService $temporary): JsonResponse
     {
         try {
@@ -32,6 +37,7 @@ class PasswordResetController extends Controller
         return response()->json(['message' => 'If an account matches that email, a temporary password has been sent.']);
     }
 
+    /** Đặt lại mật khẩu bằng đường dẫn. */
     public function reset(ResetPasswordRequest $request): JsonResponse
     {
         $credentials = $request->safe()->only(['email', 'token', 'password', 'password_confirmation']);

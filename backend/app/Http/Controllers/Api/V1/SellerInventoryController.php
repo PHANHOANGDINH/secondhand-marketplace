@@ -11,8 +11,10 @@ use App\Services\SellerInventoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
+/** API tồn kho của người bán. */
 class SellerInventoryController extends Controller
 {
+    /** Danh sách tồn kho. */
     public function index(SellerInventoryRequest $request, SellerInventoryService $service, ProductQuery $products): AnonymousResourceCollection
     {
         $shop = $service->shop($request->user());
@@ -21,6 +23,7 @@ class SellerInventoryController extends Controller
             ->additional(['low_stock_threshold' => config('seller-inventory.low_stock_threshold')]);
     }
 
+    /** Số việc cần làm. */
     public function summary(DomainRequest $request, SellerInventoryService $service): JsonResponse
     {
         return response()->json(['data' => $service->summary($service->shop($request->user()))]);

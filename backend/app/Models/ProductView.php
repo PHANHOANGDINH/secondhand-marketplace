@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/** Lượt xem sản phẩm, dùng để gợi ý. */
 class ProductView extends Model
 {
     public $timestamps = false;

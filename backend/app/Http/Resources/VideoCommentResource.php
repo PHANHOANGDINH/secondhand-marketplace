@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu bình luận video. */
 class VideoCommentResource extends JsonResource
 {
     public function publicData(): array

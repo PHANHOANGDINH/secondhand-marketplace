@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
+ * Thương lượng giá giữa người mua và người bán.
+ *
  * Price negotiation. The buyer offers, the seller accepts, declines or counters, and so on in turns.
  * From the seller's first answer the units are held for that buyer (other buyers cannot add or check
  * them out) until the deadline, which every answer restarts. An accepted price is used by the normal
@@ -39,7 +41,11 @@ class PriceOfferService
 
     public function __construct(private ProductQuery $products, private AuditService $audit) {}
 
-    /** @return list<string> */
+    /**
+     * Các thao tác mà người mua hoặc người bán được làm lúc này.
+     *
+     * @return list<string>
+     */
     public static function actions(PriceOffer $offer, string $role): array
     {
         if (! $offer->isLive()) {
@@ -49,7 +55,11 @@ class PriceOfferService
         return array_keys(array_filter(self::ACTIONS[$role] ?? [], fn (array $from): bool => in_array($offer->status, $from, true)));
     }
 
-    /** Units of a product held for other buyers. Pass rows already locked by the caller to reuse them. */
+    /**
+     * Số lượng đang giữ cho người mua khác.
+     *
+     * Units of a product held for other buyers. Pass rows already locked by the caller to reuse them.
+     */
     public static function heldForOthers(int $productId, ?int $buyerId, ?Collection $rows = null): int
     {
         $rows ??= PriceOffer::holding()->where('product_id', $productId)->get();
@@ -57,7 +67,11 @@ class PriceOfferService
         return (int) $rows->filter(fn (PriceOffer $offer): bool => $offer->product_id === $productId && $offer->buyer_id !== $buyerId && $offer->held && $offer->isLive())->sum('quantity');
     }
 
-    /** The buyer's accepted, still valid prices, keyed by product id. */
+    /**
+     * Các mức giá đã chốt còn hiệu lực của người mua.
+     *
+     * The buyer's accepted, still valid prices, keyed by product id.
+     */
     public static function deals(int $buyerId, array $productIds): Collection
     {
         if ($productIds === []) {
@@ -67,7 +81,11 @@ class PriceOfferService
         return PriceOffer::live()->where('buyer_id', $buyerId)->where('status', Status::ACCEPTED)->whereIn('product_id', $productIds)->get()->keyBy('product_id');
     }
 
-    /** The agreed price covers up to the agreed quantity; it never makes the item dearer than the listing. */
+    /**
+     * Đơn giá áp dụng: giá đã chốt hoặc giá niêm yết, lấy giá thấp hơn.
+     *
+     * The agreed price covers up to the agreed quantity; it never makes the item dearer than the listing.
+     */
     public static function unitPrice(Product $product, ?PriceOffer $deal, int $quantity): string
     {
         if ($deal === null || $quantity > $deal->quantity) {
@@ -77,7 +95,11 @@ class PriceOfferService
         return bccomp((string) $deal->agreed_price, (string) $product->price, 2) < 0 ? (string) $deal->agreed_price : (string) $product->price;
     }
 
-    /** What the product page needs: the viewer's own negotiation and how many units others hold. */
+    /**
+     * Tình trạng thương lượng hiển thị trên trang sản phẩm.
+     *
+     * What the product page needs: the viewer's own negotiation and how many units others hold.
+     */
     public function state(?User $viewer, Product $product): array
     {
         $mine = $viewer ? PriceOffer::live()->where('product_id', $product->id)->where('buyer_id', $viewer->id)->latest('id')->first() : null;
@@ -86,6 +108,7 @@ class PriceOfferService
         return ['offer' => $mine, 'held_for_others' => $held, 'available' => max(0, $product->stock_quantity - $held)];
     }
 
+    /** Người mua gửi đề nghị giá. */
     public function make(User $buyer, Product $product, array $data): PriceOffer
     {
         $ownerId = Shop::withTrashed()->whereKey($product->shop_id)->value('owner_id');
@@ -116,6 +139,7 @@ class PriceOfferService
         });
     }
 
+    /** Thực hiện một bước: đồng ý, trả giá lại, từ chối hoặc hủy. */
     public function act(User $actor, PriceOffer $offer, string $role, array $data): PriceOffer
     {
         $from = self::ACTIONS[$role][$data['action']] ?? abort(422, 'Unknown action.');
@@ -161,14 +185,22 @@ class PriceOfferService
         });
     }
 
-    /** Checkout used the agreed price: the negotiation is over. Caller holds the offer lock. */
+    /**
+     * Đánh dấu giá đã chốt được dùng để đặt hàng.
+     *
+     * Checkout used the agreed price: the negotiation is over. Caller holds the offer lock.
+     */
     public function ordered(User $buyer, PriceOffer $deal, int $orderId): void
     {
         $deal->forceFill(['status' => Status::ORDERED, 'order_id' => $orderId, 'held' => false, 'closed_at' => now()])->save();
         $this->audit->record($buyer, 'price_offers', $deal->id, 'price_offer.ordered', Status::ACCEPTED->value, Status::ORDERED->value, (string) $orderId);
     }
 
-    /** Closes negotiations past their deadline and tells both sides. Safe to run again. */
+    /**
+     * Đóng các thương lượng quá hạn và báo cho người liên quan.
+     *
+     * Closes negotiations past their deadline and tells both sides. Safe to run again.
+     */
     public function expireDue(int $limit = 500): int
     {
         $count = 0;
@@ -190,6 +222,7 @@ class PriceOfferService
         return $count;
     }
 
+    /** Chuyển các dòng quá hạn sang trạng thái hết hạn. */
     private function expireStale(Collection $rows): void
     {
         foreach ($rows as $row) {
@@ -199,6 +232,7 @@ class PriceOfferService
         }
     }
 
+    /** Kiểm tra đúng người mua hoặc chủ gian hàng. */
     private function authorize(User $actor, PriceOffer $offer, string $role): void
     {
         $allowed = match ($role) {
@@ -209,7 +243,11 @@ class PriceOfferService
         abort_unless($allowed, 404);
     }
 
-    /** @return array{0: User, 1: Shop, 2: Product, 3: Collection<int, PriceOffer>} */
+    /**
+     * Khóa tài khoản, gian hàng, sản phẩm và các đề nghị giá.
+     *
+     * @return array{0: User, 1: Shop, 2: Product, 3: Collection<int, PriceOffer>}
+     */
     private function lock(int $buyerId, ?int $ownerId, Product $product, ?int $actorId = null): array
     {
         $accounts = User::withTrashed()->whereIn('id', array_filter([$buyerId, $ownerId, $actorId]))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -222,12 +260,14 @@ class PriceOfferService
         return [$me, $shop, $locked, $rows];
     }
 
+    /** Báo lỗi nếu sản phẩm không còn bán. */
     private function assertOnSale(Product $product): void
     {
         abort_unless($this->products->publicVisible()->whereKey($product->id)->exists(), 409, 'Product is no longer available.');
         app(FixedPriceEligibility::class)->assertAvailable($product->id);
     }
 
+    /** Kiểm tra giá người bán đưa lại. */
     private function counterPrice(array $data, string $buyerPrice, string $listPrice): string
     {
         $price = $this->money($data['price'] ?? null);
@@ -238,6 +278,7 @@ class PriceOfferService
         return $price;
     }
 
+    /** Kiểm tra giá người mua đưa lại. */
     private function reofferPrice(array $data, string $sellerPrice): string
     {
         $price = $this->money($data['price'] ?? null);
@@ -248,6 +289,7 @@ class PriceOfferService
         return $price;
     }
 
+    /** Kiểm tra và chuẩn hóa số tiền. */
     private function money(mixed $value): string
     {
         if (! is_string($value) || ! preg_match('/^\d{1,13}(\.\d{1,2})?$/', $value) || bccomp($value, '0', 2) <= 0) {
@@ -257,12 +299,17 @@ class PriceOfferService
         return bcadd($value, '0', 2);
     }
 
+    /** Chạy trong giao dịch DB có thử lại. */
     private function transaction(callable $callback): mixed
     {
         return app(OrderLocks::class)->transaction($callback);
     }
 
-    /** Tells the other side what happened; delivered after commit (NotificationCreated). */
+    /**
+     * Báo cho bên còn lại.
+     *
+     * Tells the other side what happened; delivered after commit (NotificationCreated).
+     */
     private function notify(PriceOffer $offer, string $action, string $by): void
     {
         $product = $offer->product;
@@ -297,6 +344,7 @@ class PriceOfferService
         }
     }
 
+    /** Lưu một thông báo, không gửi trùng. */
     private function persist(int $recipientId, string $eventKey, string $message, string $target, array $extra): void
     {
         $user = User::find($recipientId);

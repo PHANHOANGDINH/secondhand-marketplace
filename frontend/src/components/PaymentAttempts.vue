@@ -1,3 +1,4 @@
+<!-- Các lượt thanh toán ZaloPay của đơn. -->
 <script setup>
 import { getStatusLabel } from '../utils/labels'
 import { computed, ref } from 'vue'

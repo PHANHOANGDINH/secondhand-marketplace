@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
+ * Kháng nghị để mở lại gian hàng bị khóa.
+ *
  * Reopening a suspended shop: the owner explains what was fixed, an administrator approves (the shop goes
  * back to ACTIVE through ShopService::moderate, so its checks and audit apply) or rejects with a reason.
  * One open appeal per shop; after a rejection the owner waits before asking again.
@@ -28,12 +30,17 @@ class ShopAppealService
 {
     public function __construct(private ShopService $shops, private AuditService $audit) {}
 
+    /** Số giờ phải chờ sau khi bị từ chối. */
     public static function cooldownHours(): int
     {
         return max(0, (int) config('moderation.shop_appeal_cooldown_hours', 24));
     }
 
-    /** What the owner of a suspended shop sees: why, the reports that were upheld, past appeals, and when they may ask. */
+    /**
+     * Lý do bị khóa, các vi phạm, kháng nghị đã gửi và khi nào được gửi tiếp.
+     *
+     * What the owner of a suspended shop sees: why, the reports that were upheld, past appeals, and when they may ask.
+     */
     public function overview(Shop $shop): array
     {
         $appeals = ShopAppeal::where('shop_id', $shop->id)->latest('id')->limit(10)->get();
@@ -53,6 +60,7 @@ class ShopAppealService
         ];
     }
 
+    /** Thời điểm được gửi kháng nghị tiếp theo. */
     private function nextAppealAt(Shop $shop, $appeals): ?Carbon
     {
         $rejected = $appeals->first(fn (ShopAppeal $appeal): bool => $appeal->status === ShopAppealStatus::REJECTED);
@@ -60,6 +68,7 @@ class ShopAppealService
         return $rejected?->decided_at?->copy()->addHours(self::cooldownHours());
     }
 
+    /** Chủ gian hàng gửi kháng nghị. */
     public function submit(User $user, string $message): ShopAppeal
     {
         return DB::transaction(function () use ($user, $message): ShopAppeal {
@@ -79,7 +88,11 @@ class ShopAppealService
         }, 3);
     }
 
-    /** `$data`: expected_status (PENDING), decision (APPROVED|REJECTED), reason. */
+    /**
+     * Quản trị viên chấp nhận hoặc từ chối.
+     *
+     * `$data`: expected_status (PENDING), decision (APPROVED|REJECTED), reason.
+     */
     public function decide(User $admin, ShopAppeal $appeal, array $data): ShopAppeal
     {
         return DB::transaction(function () use ($admin, $appeal, $data): ShopAppeal {
@@ -103,6 +116,7 @@ class ShopAppealService
         }, 3);
     }
 
+    /** Báo kết quả cho chủ gian hàng. */
     private function notify(ShopAppeal $appeal, Shop $shop): void
     {
         $owner = User::find($appeal->owner_id);

@@ -1,3 +1,4 @@
+<!-- Quản lý tin đăng của người bán. -->
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
 import { computed, onMounted, ref, watch } from 'vue'

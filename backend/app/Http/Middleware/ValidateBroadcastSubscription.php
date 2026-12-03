@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/** Kiểm tra yêu cầu đăng ký kênh realtime riêng tư. */
 class ValidateBroadcastSubscription
 {
     public function handle(Request $request, Closure $next): Response

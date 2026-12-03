@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** Phiên đấu giá. */
 class Auction extends Model
 {
     use HasFactory;
@@ -21,6 +22,7 @@ class Auction extends Model
         return ['winner_checkout_reminded_at' => 'immutable_datetime', 'winner_checkout_expires_at' => 'immutable_datetime', 'settled_at' => 'immutable_datetime', 'winner_order_id' => 'integer', 'start_price' => 'decimal:2', 'current_price' => 'decimal:2', 'bid_increment' => 'decimal:2', 'status' => AuctionStatus::class, 'starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime'];
     }
 
+    /** Tình trạng chốt phiên đã kết thúc (chờ thanh toán, đã tạo đơn, hết hạn…). */
     public function settlementState(): ?string
     {
         if ($this->status !== AuctionStatus::ENDED) {

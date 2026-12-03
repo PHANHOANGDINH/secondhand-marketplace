@@ -1,3 +1,4 @@
+<!-- Hiển thị đang tải, lỗi hoặc thành công. -->
 <script setup>
 import SkeletonState from './ui/SkeletonState.vue'
 defineProps({ busy: Boolean, error: String, success: String, loadingLayout: String })

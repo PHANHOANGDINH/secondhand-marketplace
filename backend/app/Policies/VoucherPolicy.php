@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\User;
 use App\Models\Voucher;
 
+/** Quyền với voucher: người bán với voucher gian hàng, quản trị viên với voucher sàn. */
 class VoucherPolicy
 {
     private function admin(User $user): bool

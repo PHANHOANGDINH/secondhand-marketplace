@@ -1,3 +1,4 @@
+<!-- Chuông thông báo. -->
 <script setup>
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

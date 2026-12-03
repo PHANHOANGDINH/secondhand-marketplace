@@ -1,3 +1,4 @@
+<!-- Ô tìm kiếm có gợi ý. -->
 <script setup>
 import { computed, onUnmounted, ref, useId, watch } from 'vue'
 import { productSuggestions } from '../api/product.api'

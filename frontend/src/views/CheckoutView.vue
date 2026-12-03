@@ -1,3 +1,4 @@
+<!-- Trang đặt hàng. -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { previewCheckout, voucherOptions } from '../api/voucher.api'

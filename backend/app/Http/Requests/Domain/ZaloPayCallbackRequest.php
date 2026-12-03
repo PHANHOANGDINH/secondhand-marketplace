@@ -6,6 +6,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Log;
 
+/** Kiểm tra dữ liệu ZaloPay gửi về. */
 class ZaloPayCallbackRequest extends DomainRequest
 {
     /** ZaloPay expects HTTP 200 with a return_code even for a malformed notification. */

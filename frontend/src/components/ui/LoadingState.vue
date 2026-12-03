@@ -1,3 +1,4 @@
+<!-- Trạng thái đang tải. -->
 <script setup>
 import SkeletonState from './SkeletonState.vue'
 defineProps({

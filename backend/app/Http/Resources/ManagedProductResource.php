@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 
+/** Dữ liệu tin đăng cho người bán và quản trị viên (thêm tồn kho, quyền sửa). */
 class ManagedProductResource extends ProductResource
 {
     public function toArray(Request $request): array

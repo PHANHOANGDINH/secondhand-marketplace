@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** Phần đơn hàng thuộc một gian hàng. */
 class ShopOrder extends Model
 {
     use HasFactory;

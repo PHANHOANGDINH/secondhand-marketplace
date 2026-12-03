@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\Auction;
 use App\Models\User;
 
+/** Quyền với phiên đấu giá: người bán quản lý, người khác trả giá, người thắng đặt hàng. */
 class AuctionPolicy
 {
     private function active(User $user): bool

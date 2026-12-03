@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu đặt ảnh chính hoặc đổi vị trí. */
 class UpdateProductImageRequest extends DomainRequest
 {
     public function rules(): array

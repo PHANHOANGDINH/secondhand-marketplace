@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\ShopOrderStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu người bán chuyển trạng thái đơn. */
 class UpdateShopOrderRequest extends DomainRequest
 {
     public function rules(): array

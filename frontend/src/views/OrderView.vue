@@ -1,3 +1,4 @@
+<!-- Chi tiết đơn hàng (người mua và người bán). -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import AppIcon from '../components/ui/AppIcon.vue'

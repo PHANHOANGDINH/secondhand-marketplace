@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/** Chặn tài khoản không còn hoạt động. */
 class EnsureActiveAccount
 {
     public function handle(Request $request, Closure $next): Response

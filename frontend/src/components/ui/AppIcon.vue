@@ -1,3 +1,4 @@
+<!-- Bộ biểu tượng dùng chung. -->
 <script setup>
 // Thin-stroke line icons (24×24 grid). Decorative: the control that holds one carries the label.
 defineProps({

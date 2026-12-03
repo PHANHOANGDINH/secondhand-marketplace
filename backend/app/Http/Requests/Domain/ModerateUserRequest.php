@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\UserStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra quyết định khóa hoặc mở khóa tài khoản. */
 class ModerateUserRequest extends DomainRequest
 {
     public function authorize(): bool

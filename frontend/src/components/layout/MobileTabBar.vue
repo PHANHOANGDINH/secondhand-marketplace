@@ -1,3 +1,4 @@
+<!-- Thanh điều hướng dưới cùng trên điện thoại. -->
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'

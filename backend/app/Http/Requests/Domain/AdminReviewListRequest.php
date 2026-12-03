@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReviewStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc đánh giá (quản trị). */
 class AdminReviewListRequest extends DomainRequest
 {
     public function rules(): array

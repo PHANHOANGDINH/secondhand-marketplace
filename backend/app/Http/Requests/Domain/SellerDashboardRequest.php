@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Services\SellerReportRange;
 use Illuminate\Validation\Validator;
 
+/** Kiểm tra khoảng ngày thống kê. */
 class SellerDashboardRequest extends DomainRequest
 {
     public function rules(): array

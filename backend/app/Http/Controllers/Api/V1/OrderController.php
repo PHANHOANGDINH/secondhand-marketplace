@@ -15,13 +15,16 @@ use App\Services\ShopOrderService;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
+/** API đơn mua của người mua. */
 class OrderController extends Controller
 {
+    /** Danh sách đơn mua. */
     public function index(OrderListRequest $request): AnonymousResourceCollection
     {
         return OrderResource::collection(OrderSummary::filter(Order::where('buyer_id', $request->user()->id), $request->input('overall_status'))->with(OrderSummary::RELATIONS)->latest('id')->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Chi tiết đơn mua. */
     public function show(DomainRequest $request, Order $order): OrderResource
     {
         Gate::authorize('view', $order);
@@ -29,6 +32,7 @@ class OrderController extends Controller
         return new OrderResource($order->load(OrderSummary::RELATIONS));
     }
 
+    /** Các lượt thanh toán của đơn. */
     public function payments(OrderListRequest $request, Order $order): AnonymousResourceCollection
     {
         Gate::authorize('view', $order);
@@ -36,6 +40,7 @@ class OrderController extends Controller
         return PaymentResource::collection($order->payments()->orderBy('attempt_number')->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Người mua hủy phần đơn của một gian hàng. */
     public function cancel(CancelShopOrderRequest $request, Order $order, ShopOrder $shopOrder, ShopOrderService $service): OrderResource
     {
         Gate::authorize('view', $order);

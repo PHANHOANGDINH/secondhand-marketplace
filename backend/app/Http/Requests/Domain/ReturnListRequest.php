@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReturnStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc yêu cầu trả hàng. */
 class ReturnListRequest extends DomainRequest
 {
     public function rules(): array

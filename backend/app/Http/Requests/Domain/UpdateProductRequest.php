@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu sửa tin. */
 class UpdateProductRequest extends StoreProductRequest
 {
     public function authorize(): bool

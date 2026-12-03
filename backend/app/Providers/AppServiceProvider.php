@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 
+/** Cấu hình chung khi ứng dụng khởi động. */
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -21,6 +22,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Cấu hình đường dẫn đặt lại mật khẩu và giới hạn số lần gọi API.
+     *
      * Bootstrap any application services.
      */
     public function boot(): void

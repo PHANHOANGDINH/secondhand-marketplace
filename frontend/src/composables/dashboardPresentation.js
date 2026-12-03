@@ -1,3 +1,5 @@
+// Khoảng ngày dùng cho thống kê.
+/** Tính khoảng 7 ngày, 30 ngày hoặc tháng này. */
 export function reportPreset(preset = '30', clock = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {

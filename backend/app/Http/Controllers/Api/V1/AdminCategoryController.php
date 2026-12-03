@@ -12,10 +12,12 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
+/** API quản trị danh mục. */
 class AdminCategoryController extends Controller
 {
     public function __construct(private CategoryService $service) {}
 
+    /** Danh sách danh mục. */
     public function index(Domain\CategoryListRequest $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Category::class);
@@ -27,6 +29,7 @@ class AdminCategoryController extends Controller
         return CategoryResource::collection($query->orderBy('id')->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Thêm danh mục. */
     public function store(Domain\StoreCategoryRequest $request): JsonResponse
     {
         Gate::authorize('create', Category::class);
@@ -34,6 +37,7 @@ class AdminCategoryController extends Controller
         return (new CategoryResource($this->service->save($request->user(), null, $request->validated())))->response()->setStatusCode(201);
     }
 
+    /** Sửa danh mục. */
     public function update(Domain\UpdateCategoryRequest $request, Category $category): CategoryResource
     {
         Gate::authorize('update', $category);
@@ -41,6 +45,7 @@ class AdminCategoryController extends Controller
         return new CategoryResource($this->service->save($request->user(), $category, $request->validated()));
     }
 
+    /** Xóa danh mục. */
     public function destroy(Domain\ReasonRequest $request, Category $category): Response
     {
         Gate::authorize('delete', $category);

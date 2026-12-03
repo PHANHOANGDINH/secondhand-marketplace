@@ -12,23 +12,28 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
+/** Khóa dữ liệu theo một thứ tự cố định để tránh deadlock. */
 class OrderLocks
 {
+    /** Khóa các tài khoản theo id tăng dần. */
     public function accounts(array $ids): Collection
     {
         return User::withTrashed()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
     }
 
+    /** Chặn tài khoản bị khóa hoặc đã xóa. */
     public function active(User $user): void
     {
         abort_unless(! $user->trashed() && $user->status === UserStatus::ACTIVE, 403);
     }
 
+    /** Khóa và lấy toàn bộ danh mục. */
     public function categories(): Collection
     {
         return Category::orderBy('id')->lockForUpdate()->get()->keyBy('id');
     }
 
+    /** Gian hàng, chủ gian hàng và danh mục có đang cho phép bán không. */
     public function eligible(Shop $shop, User $owner, Collection $categories, int $categoryId): bool
     {
         if ($shop->trashed() || $shop->status !== ShopStatus::ACTIVE || $owner->trashed() || $owner->status !== UserStatus::ACTIVE) {
@@ -47,6 +52,7 @@ class OrderLocks
         return true;
     }
 
+    /** Chạy giao dịch DB, thử lại khi deadlock; vẫn lỗi thì trả 409. */
     public function transaction(callable $callback): mixed
     {
         try {

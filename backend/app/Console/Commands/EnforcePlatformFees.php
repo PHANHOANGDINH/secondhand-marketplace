@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\PlatformFeeService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: nhắc phí sàn và khóa gian hàng quá hạn. */
 class EnforcePlatformFees extends Command
 {
     protected $signature = 'fees:enforce {--limit=500 : Maximum shops checked per invocation}';

@@ -1,3 +1,4 @@
+<!-- Tiêu đề trang. -->
 <script setup>
 // A short page header: the title and its actions share one row, so the work starts above the fold.
 defineProps({

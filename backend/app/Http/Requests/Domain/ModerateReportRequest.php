@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReportStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu xử lý báo cáo. */
 class ModerateReportRequest extends DomainRequest
 {
     protected function prepareForValidation(): void

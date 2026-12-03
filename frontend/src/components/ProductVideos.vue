@@ -1,3 +1,4 @@
+<!-- Video trên trang sản phẩm. -->
 <script setup>
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { listProductVideos } from '../api/productVideo.api'

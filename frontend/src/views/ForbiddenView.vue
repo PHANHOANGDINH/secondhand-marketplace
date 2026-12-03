@@ -1,3 +1,4 @@
+<!-- Trang báo không có quyền (403). -->
 <script setup>
 import PageHeader from '../components/ui/PageHeader.vue'
 </script>

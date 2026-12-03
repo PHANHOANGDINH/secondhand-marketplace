@@ -15,15 +15,18 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
+/** API tin đăng của người bán. */
 class SellerProductController extends Controller
 {
     public function __construct(private ProductService $service, private ProductQuery $query) {}
 
+    /** Đọc lại sản phẩm kèm dữ liệu liên quan để trả về. */
     private function resource(Product $product): ManagedProductResource
     {
         return new ManagedProductResource($this->query->related(Product::query())->findOrFail($product->id));
     }
 
+    /** Danh sách tin. */
     public function index(Domain\SellerProductListRequest $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Product::class);
@@ -34,7 +37,11 @@ class SellerProductController extends Controller
         return ManagedProductResource::collection($this->query->apply($products, $request->validated())->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
-    /** Tab counters for "Quản lý tin": every status plus products held by an auction, in one aggregate query. */
+    /**
+     * Số tin theo từng tab.
+     *
+     * Tab counters for "Quản lý tin": every status plus products held by an auction, in one aggregate query.
+     */
     public function counts(Domain\DomainRequest $request, FixedPriceEligibility $eligibility): JsonResponse
     {
         Gate::authorize('viewAny', Product::class);
@@ -46,11 +53,13 @@ class SellerProductController extends Controller
         return response()->json(['data' => array_map('intval', (array) $row)]);
     }
 
+    /** Tạo tin. */
     public function store(Domain\StoreProductRequest $request): JsonResponse
     {
         return $this->resource($this->service->create($request->user(), $request->validated()))->response()->setStatusCode(201);
     }
 
+    /** Xem tin. */
     public function show(Product $product): ManagedProductResource
     {
         Gate::authorize('view', $product);
@@ -58,11 +67,13 @@ class SellerProductController extends Controller
         return $this->resource($product);
     }
 
+    /** Sửa tin. */
     public function update(Domain\UpdateProductRequest $request, Product $product): ManagedProductResource
     {
         return $this->resource($this->service->update($request->user(), $product, $request->validated()));
     }
 
+    /** Xóa tin. */
     public function destroy(Domain\DomainRequest $request, Product $product): Response
     {
         Gate::authorize('delete', $product);
@@ -71,17 +82,23 @@ class SellerProductController extends Controller
         return response()->noContent();
     }
 
+    /** Đăng bán. */
     public function submit(Domain\DomainRequest $request, Product $product): ManagedProductResource
     {
         return $this->resource($this->service->action($request->user(), $product, 'submit'));
     }
 
+    /** Ẩn tin. */
     public function hide(Domain\DomainRequest $request, Product $product): ManagedProductResource
     {
         return $this->resource($this->service->action($request->user(), $product, 'hide'));
     }
 
-    /** A listing an admin took down asks to come back; an admin decides. */
+    /**
+     * Xin mở lại tin bị gỡ.
+     *
+     * A listing an admin took down asks to come back; an admin decides.
+     */
     public function reopen(Domain\DomainRequest $request, Product $product): ManagedProductResource
     {
         return $this->resource($this->service->action($request->user(), $product, 'reopen'));

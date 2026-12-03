@@ -1,3 +1,4 @@
+<!-- Địa chỉ giao hàng của đơn. -->
 <script setup>
 defineProps({ address: { type: Object, required: true } })
 </script>

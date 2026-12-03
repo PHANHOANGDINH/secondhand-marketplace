@@ -1,3 +1,4 @@
+// Khai báo đường dẫn và màn hình tương ứng.
 import { pageNames, pageTitle } from '../config/brand'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'

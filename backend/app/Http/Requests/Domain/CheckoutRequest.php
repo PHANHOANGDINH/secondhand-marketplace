@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/** Kiểm tra dữ liệu đặt hàng. */
 class CheckoutRequest extends DomainRequest
 {
     public function rules(): array

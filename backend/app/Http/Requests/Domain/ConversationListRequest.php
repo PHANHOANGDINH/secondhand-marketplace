@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra tham số danh sách hội thoại. */
 class ConversationListRequest extends DomainRequest
 {
     public function rules(): array

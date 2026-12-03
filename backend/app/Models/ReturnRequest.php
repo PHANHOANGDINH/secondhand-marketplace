@@ -7,6 +7,7 @@ use App\Enums\ReturnStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Yêu cầu trả hàng. */
 class ReturnRequest extends Model
 {
     protected $fillable = ['order_item_id', 'shop_order_id', 'buyer_id', 'shop_id', 'status', 'reason', 'description', 'evidence', 'quantity', 'item_amount', 'fee_payer', 'fee_amount', 'refund_amount', 'refund_account', 'respond_by'];

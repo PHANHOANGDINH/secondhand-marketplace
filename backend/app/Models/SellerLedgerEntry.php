@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One movement between the platform and a shop. `amount` > 0: the platform owes the shop; < 0: the shop owes the platform. */
+/**
+ * Một dòng sổ công nợ giữa sàn và gian hàng.
+ *
+ * One movement between the platform and a shop. `amount` > 0: the platform owes the shop; < 0: the shop owes the platform.
+ */
 class SellerLedgerEntry extends Model
 {
     public const ORDER = 'ORDER';

@@ -1,3 +1,4 @@
+// Tên thương hiệu và tiêu đề trang.
 // Single source for the product name. A rebrand touches this file and components/ui/BrandLogo.vue only.
 export const brand = {
   name: 'Passdi',
@@ -11,7 +12,11 @@ export const brandLine = `${brand.name} · ${brand.slogan}`
 export const sellerBrand = `${brand.name} · ${brand.sellerArea}`
 export const adminBrand = `${brand.name} · ${brand.adminArea}`
 
-/** "<page> · Passdi"; without a page name, the brand line. */
+/**
+ * Tiêu đề hiển thị trên tab trình duyệt.
+ *
+ * "<page> · Passdi"; without a page name, the brand line.
+ */
 export const pageTitle = (page) => (page ? `${page} · ${brand.name}` : brandLine)
 
 // Document titles by route name.

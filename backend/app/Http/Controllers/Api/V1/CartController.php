@@ -13,15 +13,18 @@ use App\Services\CartService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
+/** API giỏ hàng. */
 class CartController extends Controller
 {
     public function __construct(private CartService $service) {}
 
+    /** Xem giỏ hàng. */
     public function show(DomainRequest $request): CartResource
     {
         return new CartResource($this->service->read($request->user()));
     }
 
+    /** Thêm sản phẩm vào giỏ. */
     public function store(StoreCartItemRequest $request): JsonResponse
     {
         $result = $this->service->add($request->user(), $request->integer('product_id'), $request->integer('quantity'));
@@ -29,11 +32,13 @@ class CartController extends Controller
         return (new CartItemResource($result['item']))->response()->setStatusCode($result['created'] ? 201 : 200);
     }
 
+    /** Đổi số lượng. */
     public function update(UpdateCartItemRequest $request, CartItem $item): CartItemResource
     {
         return new CartItemResource($this->service->update($request->user(), $item, $request->integer('quantity')));
     }
 
+    /** Bỏ một món khỏi giỏ. */
     public function destroy(DomainRequest $request, CartItem $item): Response
     {
         $this->service->remove($request->user(), $item);
@@ -41,6 +46,7 @@ class CartController extends Controller
         return response()->noContent();
     }
 
+    /** Xóa sạch giỏ hàng. */
     public function clear(DomainRequest $request): Response
     {
         $this->service->clear($request->user());

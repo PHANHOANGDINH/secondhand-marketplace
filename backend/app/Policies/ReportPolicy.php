@@ -7,6 +7,7 @@ use App\Models\Report;
 use App\Models\User;
 use App\Services\ReportService;
 
+/** Quyền với báo cáo: người gửi được xem, quản trị viên xử lý. */
 class ReportPolicy
 {
     public function create(User $user): bool

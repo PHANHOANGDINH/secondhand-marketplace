@@ -1,3 +1,4 @@
+<!-- Hướng dẫn lần đầu sử dụng. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useFirstTime } from '../../composables/useFirstTime'

@@ -1,3 +1,4 @@
+<!-- Bộ lọc sản phẩm. -->
 <script setup>
 import DomainField from './DomainField.vue'
 import { conditions } from '../composables/productPresentation'

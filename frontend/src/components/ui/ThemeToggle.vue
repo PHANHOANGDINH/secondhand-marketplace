@@ -1,3 +1,4 @@
+<!-- Nút đổi sáng, tối. -->
 <script setup>
 import AppIcon from './AppIcon.vue'
 import { useTheme } from '../../composables/useTheme'

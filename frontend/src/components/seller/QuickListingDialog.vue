@@ -1,3 +1,4 @@
+<!-- Hộp thoại đăng bán nhanh. -->
 <script setup>
 import { nextTick, ref } from 'vue'
 import AccessibleDialog from '../ui/AccessibleDialog.vue'

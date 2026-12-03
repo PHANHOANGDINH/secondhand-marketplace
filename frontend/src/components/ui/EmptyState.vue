@@ -1,3 +1,4 @@
+<!-- Thông báo danh sách trống. -->
 <script setup>
 import AppIcon from './AppIcon.vue'
 defineProps({

@@ -1,3 +1,4 @@
+<!-- Nhãn trạng thái. -->
 <script setup>
 import { getStatusLabel } from '../../utils/labels'
 defineProps({ status: String, label: String, domain: String })

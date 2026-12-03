@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\URL;
 use Throwable;
 
 /**
+ * Xác minh email bằng đường dẫn có chữ ký hoặc mã 6 số.
+ *
  * Email verification, two ways from one mail: a signed link, or a six-digit code typed on the page.
  * The link opens a frontend page which posts its signature to the API, so scanners that open links in
  * a mail cannot verify an address. The code is kept only as a hash, expires, and dies after a few wrong tries.
@@ -22,7 +24,11 @@ class EmailVerificationService
 
     public function __construct(private AuditService $audit) {}
 
-    /** Mails a new code and link; a failure never undoes the registration, the user can ask for it again. */
+    /**
+     * Gửi email kèm mã và đường dẫn mới.
+     *
+     * Mails a new code and link; a failure never undoes the registration, the user can ask for it again.
+     */
     public function send(User $user): void
     {
         try {
@@ -34,7 +40,11 @@ class EmailVerificationService
         }
     }
 
-    /** Mails a new code and link to an active account still waiting for verification; silent for anyone else. */
+    /**
+     * Gửi lại cho tài khoản chưa xác minh; email khác thì bỏ qua, không báo gì.
+     *
+     * Mails a new code and link to an active account still waiting for verification; silent for anyone else.
+     */
     public function resend(string $email): void
     {
         $user = User::where('email', $email)->where('status', UserStatus::ACTIVE)->first();
@@ -43,7 +53,11 @@ class EmailVerificationService
         }
     }
 
-    /** Returns false when the account or address does not match the link; opening a used link is fine. */
+    /**
+     * Xác minh bằng đường dẫn trong email.
+     *
+     * Returns false when the account or address does not match the link; opening a used link is fine.
+     */
     public function verifyLink(int $id, string $hash): bool
     {
         return DB::transaction(function () use ($id, $hash): bool {
@@ -59,7 +73,11 @@ class EmailVerificationService
         });
     }
 
-    /** One answer for a wrong, expired or used-up code and for an account that is not waiting: false. */
+    /**
+     * Xác minh bằng mã 6 số; nhập sai quá số lần cho phép thì mã mất hiệu lực.
+     *
+     * One answer for a wrong, expired or used-up code and for an account that is not waiting: false.
+     */
     public function verifyCode(string $email, string $code): bool
     {
         return DB::transaction(function () use ($email, $code): bool {
@@ -80,6 +98,7 @@ class EmailVerificationService
         });
     }
 
+    /** Đánh dấu email đã xác minh. */
     private function confirm(User $user, string $how): void
     {
         $user->forceFill([
@@ -89,7 +108,11 @@ class EmailVerificationService
         $this->audit->record($user, 'users', $user->id, 'user.email_verified', null, null, $how);
     }
 
-    /** A new code replaces the previous one and gets its own tries. */
+    /**
+     * Tạo mã mới, chỉ lưu dạng băm.
+     *
+     * A new code replaces the previous one and gets its own tries.
+     */
     private function issueCode(User $user): string
     {
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -104,6 +127,7 @@ class EmailVerificationService
         return $code;
     }
 
+    /** Tạo đường dẫn xác minh có chữ ký và thời hạn. */
     private function link(User $user): string
     {
         $signed = URL::temporarySignedRoute('auth.email-verification.verify', now()->addMinutes($this->linkMinutes()), [
@@ -116,11 +140,13 @@ class EmailVerificationService
         ], '', '&', PHP_QUERY_RFC3986);
     }
 
+    /** Số phút đường dẫn còn hiệu lực. */
     private function linkMinutes(): int
     {
         return max(1, (int) config('auth.email_verification.minutes'));
     }
 
+    /** Số phút mã còn hiệu lực. */
     private function codeMinutes(): int
     {
         return max(1, (int) config('auth.email_verification.code_minutes'));

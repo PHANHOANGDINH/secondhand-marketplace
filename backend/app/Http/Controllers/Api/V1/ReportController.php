@@ -12,10 +12,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
+/** API báo cáo vi phạm (người dùng và quản trị viên). */
 class ReportController extends Controller
 {
     public function __construct(private ReportService $service) {}
 
+    /** Gửi báo cáo. */
     public function store(Domain\StoreReportRequest $request): JsonResponse
     {
         $report = $this->service->create($request->user(), $request->validated());
@@ -24,6 +26,7 @@ class ReportController extends Controller
         return (new ReportResource($report))->response()->setStatusCode(201);
     }
 
+    /** Danh sách báo cáo. */
     public function index(Domain\ReportListRequest $request): AnonymousResourceCollection
     {
         $admin = $request->is('api/v1/admin/reports');
@@ -54,6 +57,7 @@ class ReportController extends Controller
         return ReportResource::collection($page);
     }
 
+    /** Chi tiết báo cáo. */
     public function show(Domain\DomainRequest $request, Report $report): ReportResource
     {
         $admin = $request->is('api/v1/admin/reports/*');
@@ -69,6 +73,7 @@ class ReportController extends Controller
         return new ReportResource($report);
     }
 
+    /** Quản trị viên xử lý báo cáo. */
     public function updateStatus(Domain\ModerateReportRequest $request, Report $report): ReportResource
     {
         $report = $this->service->moderate($request->user(), $report, $request->validated());

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Validator;
 
+/** Kiểm tra dữ liệu sửa video. */
 class UpdateProductVideoRequest extends DomainRequest
 {
     public function authorize(): bool

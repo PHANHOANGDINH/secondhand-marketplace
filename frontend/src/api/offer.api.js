@@ -1,3 +1,4 @@
+// Gọi API thương lượng giá.
 import { read, mutate } from './domain.api'
 
 // Price negotiation. Prices, holds and deadlines are decided by the server; the screens only show them.

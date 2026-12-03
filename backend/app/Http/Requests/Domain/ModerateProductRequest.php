@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ProductStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra quyết định duyệt tin. */
 class ModerateProductRequest extends DomainRequest
 {
     public function authorize(): bool

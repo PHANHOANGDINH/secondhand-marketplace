@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+/** Trạng thái báo cáo: chờ xử lý, đang xem xét, đã xử lý, không vi phạm. */
 enum ReportStatus: string
 {
     case Pending = 'PENDING';
@@ -9,6 +10,7 @@ enum ReportStatus: string
     case Resolved = 'RESOLVED';
     case Dismissed = 'DISMISSED';
 
+    /** Tên tiếng Việt của trạng thái. */
     public function label(): string
     {
         return match ($this) {

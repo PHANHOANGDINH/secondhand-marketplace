@@ -20,20 +20,24 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
+/** Bình luận dưới video. */
 class VideoCommentService
 {
     public function __construct(private ProductQuery $products, private AuditService $audit) {}
 
+    /** Các video được hiển thị công khai. */
     public function publicVideos(): Builder
     {
         return ProductVideo::where('status', ProductVideoStatus::Ready)->whereIn('product_id', $this->products->publicVisible()->select('id'));
     }
 
+    /** Video có đang công khai hay không. */
     public function isPublic(int $id): bool
     {
         return $this->publicVideos()->whereKey($id)->exists();
     }
 
+    /** Khóa các dữ liệu liên quan theo đúng thứ tự. */
     private function context(User $actor, ProductVideo $video): array
     {
         $product = Product::withTrashed()->findOrFail($video->product_id);
@@ -50,6 +54,7 @@ class VideoCommentService
         return [$user, $video];
     }
 
+    /** Viết bình luận. */
     public function create(User $user, ProductVideo $video, string $body): VideoComment
     {
         $body = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $body);
@@ -69,6 +74,7 @@ class VideoCommentService
         }, 3);
     }
 
+    /** Ẩn bình luận. */
     public function hide(User $user, VideoComment $comment): void
     {
         DB::transaction(function () use ($user, $comment): void {

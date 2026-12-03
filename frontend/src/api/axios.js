@@ -1,3 +1,4 @@
+// Cấu hình axios dùng chung để gọi backend.
 import axios from 'axios'
 
 export default axios.create({

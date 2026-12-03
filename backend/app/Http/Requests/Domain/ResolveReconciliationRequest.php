@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Services\PaymentReconciliationService;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra kết quả đối soát. */
 class ResolveReconciliationRequest extends DomainRequest
 {
     public function authorize(): bool

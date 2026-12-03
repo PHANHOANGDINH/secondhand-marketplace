@@ -14,6 +14,8 @@ use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
+ * Thông báo về đơn hàng và trả hàng.
+ *
  * In-app reminders about orders: placed, paid online, and every status change, sent to the other party.
  * Rows join the caller's transaction (no extra locks); the broadcast is dispatched only after it commits.
  */
@@ -22,6 +24,7 @@ class OrderNotificationService
     /** Types listed under the "Đơn hàng" filter. */
     public const TYPES = ['ORDER_PLACED', 'ORDER_PAID', 'ORDER_STATUS_CHANGED', 'AUCTION_ORDER_CREATED', 'RETURN_UPDATED'];
 
+    /** Báo đơn vừa được đặt. */
     public function placed(Order $order): void
     {
         $code = $order->order_code;
@@ -35,6 +38,7 @@ class OrderNotificationService
         $this->sellers($order, 'ORDER_PLACED', 'order:'.$order->id, 'Bạn có đơn hàng mới '.$code.'. Hãy xác nhận đơn sớm nhé.');
     }
 
+    /** Báo đơn đã thanh toán qua ZaloPay. */
     public function paid(Order $order): void
     {
         $code = $order->order_code;
@@ -42,7 +46,11 @@ class OrderNotificationService
         $this->sellers($order, 'ORDER_PAID', 'order:'.$order->id, 'Đơn hàng '.$code.' đã được thanh toán qua ZaloPay. Hãy xác nhận đơn sớm nhé.');
     }
 
-    /** Expects the part with its order and shop loaded; a buyer's cancellation goes to the seller, everything else to the buyer. */
+    /**
+     * Báo đơn đổi trạng thái cho bên còn lại.
+     *
+     * Expects the part with its order and shop loaded; a buyer's cancellation goes to the seller, everything else to the buyer.
+     */
     public function statusChanged(ShopOrder $part, Status $status, bool $byBuyer): void
     {
         $order = $part->order;
@@ -70,6 +78,8 @@ class OrderNotificationService
     }
 
     /**
+     * Báo các bước của yêu cầu trả hàng.
+     *
      * A step of a return, told to the other side (an administrator's decision to both).
      * Expects the request with its order item and shop order (order, shop) loaded.
      */
@@ -111,6 +121,7 @@ class OrderNotificationService
         }
     }
 
+    /** Gửi thông báo cho mọi người bán trong đơn. */
     private function sellers(Order $order, string $type, string $eventKey, string $message): void
     {
         $parts = $order->shopOrders()->orderBy('id')->get(['id', 'shop_id']);
@@ -120,11 +131,13 @@ class OrderNotificationService
         }
     }
 
+    /** Thông tin đơn đính kèm thông báo. */
     private function extra(Order $order): array
     {
         return ['order_id' => (string) $order->id, 'order_code' => $order->order_code];
     }
 
+    /** Lưu một thông báo, không gửi trùng. */
     private function persist(?int $recipientId, string $type, string $eventKey, string $message, string $target, array $extra): void
     {
         $user = $recipientId === null ? null : User::find($recipientId);

@@ -1,3 +1,4 @@
+<!-- Biểu mẫu đăng nhập và đăng ký. -->
 <script setup>
 import { localizeValidationErrors } from '../utils/validationLabels'
 

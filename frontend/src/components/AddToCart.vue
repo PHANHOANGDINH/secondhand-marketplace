@@ -1,3 +1,4 @@
+<!-- Nút thêm vào giỏ và mua ngay. -->
 <script setup>
 import AppIcon from './ui/AppIcon.vue'
 import { ref } from 'vue'

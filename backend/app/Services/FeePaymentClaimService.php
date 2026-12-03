@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
+ * Người bán báo đã chuyển khoản phí sàn, quản trị viên xác nhận hoặc từ chối.
+ *
  * The seller pays the platform fee by bank transfer to the platform's QR code and reports it here (amount, the bank
  * transaction code, optionally a photo of the receipt). Administrators are told; one of them checks the bank
  * account and confirms it (recorded as a fee payment: CommissionService::recordPayment, which also reopens a shop
@@ -26,6 +28,7 @@ class FeePaymentClaimService
 
     public function __construct(private CommissionService $commission, private AuditService $audit, private AdminNotificationService $admins) {}
 
+    /** Người bán gửi báo chuyển khoản (có thể kèm ảnh biên lai). */
     public function submit(User $seller, array $data, ?UploadedFile $receipt): FeePaymentClaim
     {
         $path = $receipt ? $this->storeReceipt($receipt) : null;
@@ -52,7 +55,11 @@ class FeePaymentClaimService
         }
     }
 
-    /** `$data`: action CONFIRM|REJECT, expected_status, reason (required to reject). */
+    /**
+     * Quản trị viên xác nhận hoặc từ chối.
+     *
+     * `$data`: action CONFIRM|REJECT, expected_status, reason (required to reject).
+     */
     public function decide(User $admin, FeePaymentClaim $claim, array $data): FeePaymentClaim
     {
         return DB::transaction(function () use ($admin, $claim, $data): FeePaymentClaim {
@@ -76,6 +83,7 @@ class FeePaymentClaimService
         }, 3);
     }
 
+    /** Lưu ảnh biên lai ở nơi riêng tư. */
     private function storeReceipt(UploadedFile $receipt): string
     {
         $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$receipt->getMimeType()] ?? null;
@@ -86,6 +94,7 @@ class FeePaymentClaimService
         return Storage::disk(self::DISK)->putFileAs('fee-receipts', $receipt, Str::uuid().'.'.$extension);
     }
 
+    /** Báo người bán khoản chuyển chưa được xác nhận. */
     private function notifyRejected(Shop $shop, FeePaymentClaim $claim): void
     {
         $owner = User::find($shop->owner_id);

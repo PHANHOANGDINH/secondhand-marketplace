@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Ảnh hoặc video đính kèm tin nhắn. */
 class MessageAttachment extends Model
 {
     protected $fillable = ['message_id', 'kind', 'path', 'mime_type', 'size'];

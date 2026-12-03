@@ -1,3 +1,4 @@
+<!-- Khung bộ lọc thu gọn. -->
 <script setup>
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'

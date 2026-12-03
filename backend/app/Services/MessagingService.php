@@ -18,12 +18,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
+/** Tin nhắn giữa người mua và người bán. */
 class MessagingService
 {
     public const DISK = 'local';
 
     public function __construct(private ProductQuery $products, private ShopService $shops) {}
 
+    /** Mở hội thoại với người bán (dùng lại nếu đã có). */
     public function start(User $user, array $data): Conversation
     {
         return DB::transaction(function () use ($user, $data): Conversation {
@@ -50,6 +52,7 @@ class MessagingService
         }, 3);
     }
 
+    /** Các hội thoại của một người dùng. */
     public function forUser(User $user): Builder
     {
         return Conversation::whereHas('participants', fn (Builder $query) => $query->where('user_id', $user->id))
@@ -57,6 +60,7 @@ class MessagingService
             ->withCount(['messages as unread_count' => fn (Builder $query) => $this->unread($query, $user)]);
     }
 
+    /** Điều kiện lọc tin nhắn chưa đọc. */
     private function unread(Builder $query, User $user): Builder
     {
         return $query->where('sender_id', '!=', $user->id)
@@ -64,11 +68,13 @@ class MessagingService
                 ->whereColumn('conversation_participants.conversation_id', 'messages.conversation_id')->where('user_id', $user->id));
     }
 
+    /** Tổng số tin chưa đọc. */
     public function unreadTotal(User $user): int
     {
         return $this->unread(Message::query(), $user)->whereHas('conversation.participants', fn (Builder $query) => $query->where('user_id', $user->id))->count();
     }
 
+    /** Gắn thông tin sản phẩm còn công khai vào từng hội thoại. */
     public function productContexts(Collection $conversations): void
     {
         $products = $this->products->publicVisible()->whereIn('id', $conversations->pluck('product_id')->filter())->get(['id', 'name', 'slug', 'price'])->keyBy('id');
@@ -78,6 +84,8 @@ class MessagingService
     }
 
     /**
+     * Gửi tin nhắn chữ, ảnh hoặc video.
+     *
      * Sends text and/or attachments. Files are checked and stored privately first, then linked inside the
      * conversation lock; a failed send removes them again.
      *
@@ -107,7 +115,11 @@ class MessagingService
         }
     }
 
-    /** @param  UploadedFile[]  $files */
+    /**
+     * Kiểm tra và lưu tệp đính kèm (tối đa 5 ảnh hoặc 1 video).
+     *
+     * @param  UploadedFile[]  $files
+     */
     private function storeAttachments(Conversation $conversation, array $files): array
     {
         $kinds = ['image/jpeg' => ['IMAGE', 'jpg'], 'image/png' => ['IMAGE', 'png'], 'image/webp' => ['IMAGE', 'webp'], 'video/mp4' => ['VIDEO', 'mp4'], 'video/webm' => ['VIDEO', 'webm']];
@@ -135,6 +147,7 @@ class MessagingService
         return $stored;
     }
 
+    /** Đánh dấu đã đọc đến một tin nhắn. */
     public function markRead(User $user, Conversation $conversation, int $lastMessageId): int
     {
         return DB::transaction(function () use ($user, $conversation, $lastMessageId): int {

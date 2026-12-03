@@ -8,8 +8,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
+/** Quản lý sổ địa chỉ của người dùng; luôn giữ đúng một địa chỉ mặc định. */
 class AddressService
 {
+    /** Khóa dòng tài khoản và kiểm tra tài khoản còn hoạt động. */
     private function lockOwner(User $user): User
     {
         $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -18,6 +20,7 @@ class AddressService
         return $owner;
     }
 
+    /** Bảo đảm có đúng một địa chỉ mặc định (lấy địa chỉ cũ nhất nếu chưa có). */
     private function normalizeDefault(User $user): void
     {
         $default = $user->addresses()->where('is_default', true)->orderBy('id')->first() ?? $user->addresses()->orderBy('id')->first();
@@ -27,6 +30,7 @@ class AddressService
         }
     }
 
+    /** Thêm địa chỉ mới. */
     public function create(User $user, array $data): Address
     {
         return DB::transaction(function () use ($user, $data): Address {
@@ -41,6 +45,7 @@ class AddressService
         }, 3);
     }
 
+    /** Sửa địa chỉ của chính người dùng. */
     public function update(User $user, Address $address, array $data): Address
     {
         return DB::transaction(function () use ($user, $address, $data): Address {
@@ -57,11 +62,13 @@ class AddressService
         }, 3);
     }
 
+    /** Đặt làm địa chỉ mặc định. */
     public function setDefault(User $user, Address $address): Address
     {
         return $this->update($user, $address, ['is_default' => true]);
     }
 
+    /** Xóa địa chỉ, rồi chọn lại địa chỉ mặc định nếu cần. */
     public function delete(User $user, Address $address): void
     {
         DB::transaction(function () use ($user, $address): void {

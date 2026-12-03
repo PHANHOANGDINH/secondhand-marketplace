@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/** Sản phẩm (tin đăng bán). */
 class Product extends Model
 {
     use HasFactory, SoftDeletes;

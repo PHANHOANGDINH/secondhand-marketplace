@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** Đơn hàng của người mua (có thể gồm nhiều gian hàng). */
 class Order extends Model
 {
     use HasFactory;

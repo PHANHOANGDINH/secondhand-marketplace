@@ -1,3 +1,4 @@
+// Gọi API đấu giá.
 import { read, mutate } from './domain.api'
 export const listAuctions = (params) => read('auctions', params)
 export const listAuctionBids = (id, params) =>
@@ -17,6 +18,7 @@ export const getAuction = async (id) => (await read(`auctions/${encodeURICompone
 
 export const getAuctionCheckout = async (id) =>
   (await read(`auctions/${encodeURIComponent(id)}/checkout`)).data
+/** Đặt hàng cho phiên đã thắng. */
 export async function checkoutAuction(id, data, key) {
   const [{ default: api }, { getCsrfCookie }] = await Promise.all([
     import('./axios'),

@@ -8,6 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
 
 /**
+ * Dữ liệu yêu cầu trả hàng.
+ *
  * A return as one side sees it. `role` (buyer, seller, admin) decides the offered actions and whether the
  * buyer's refund account (cash-on-delivery orders) is shown: only to the seller who pays it and to admins.
  */

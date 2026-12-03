@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
+ * Mật khẩu tạm cho chức năng "Quên mật khẩu".
+ *
  * "Forgot password" by mail: a random one-time password, kept only as a hash next to the normal
  * password. The normal password keeps working, so someone who only knows an email address cannot
  * lock its owner out; using the temporary one signs in once and forces a new password.
@@ -23,7 +25,11 @@ class TemporaryPasswordService
 
     public function __construct(private AuditService $audit) {}
 
-    /** Mails a new temporary password to an active account with this email; silent for anyone else. */
+    /**
+     * Gửi mật khẩu tạm qua email; email không hợp lệ thì bỏ qua, không báo gì.
+     *
+     * Mails a new temporary password to an active account with this email; silent for anyone else.
+     */
     public function issue(string $email): void
     {
         $minutes = max(1, (int) config('auth.temporary_password_minutes'));
@@ -50,6 +56,8 @@ class TemporaryPasswordService
     }
 
     /**
+     * Đăng nhập bằng mật khẩu tạm (dùng một lần, sau đó phải đổi mật khẩu).
+     *
      * Signs in with an unexpired temporary password: it is used up at once and the account must set a
      * new password. Returns the user, or null when the password is not a valid temporary one.
      */
@@ -71,7 +79,11 @@ class TemporaryPasswordService
         });
     }
 
-    /** A normal sign-in shows the owner remembered the password: a pending temporary one is dropped. */
+    /**
+     * Hủy mật khẩu tạm khi người dùng đã đăng nhập bằng mật khẩu thật.
+     *
+     * A normal sign-in shows the owner remembered the password: a pending temporary one is dropped.
+     */
     public function discard(User $user): void
     {
         if ($user->temporary_password !== null) {
@@ -79,7 +91,11 @@ class TemporaryPasswordService
         }
     }
 
-    /** 12 characters without look-alikes (0/O, 1/l/I), always with letters and digits. */
+    /**
+     * Tạo mật khẩu ngẫu nhiên dễ đọc.
+     *
+     * 12 characters without look-alikes (0/O, 1/l/I), always with letters and digits.
+     */
     private function generate(): string
     {
         $all = self::ALPHABET_LETTERS.self::ALPHABET_DIGITS;

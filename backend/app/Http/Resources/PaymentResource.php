@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu lượt thanh toán. */
 class PaymentResource extends JsonResource
 {
     public function toArray(Request $request): array

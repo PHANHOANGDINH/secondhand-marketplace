@@ -1,3 +1,4 @@
+// Gọi API video sản phẩm.
 import api from './axios'
 import { getCsrfCookie } from './auth.api'
 import { read, mutate } from './domain.api'
@@ -10,6 +11,7 @@ export const updateVideo = (id, video, data) =>
   mutate('patch', `${path(id)}/${encodeURIComponent(video)}`, data)
 export const deleteVideo = (id, video) =>
   mutate('delete', `${path(id)}/${encodeURIComponent(video)}`)
+/** Tải video lên và báo tiến độ. */
 export async function uploadVideo(id, file, metadata, onProgress) {
   await getCsrfCookie()
   const data = new FormData()

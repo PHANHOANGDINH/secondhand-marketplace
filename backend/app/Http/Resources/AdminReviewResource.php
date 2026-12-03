@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
 
+/** Dữ liệu đánh giá cho quản trị viên. */
 class AdminReviewResource extends JsonResource
 {
     public function toArray(Request $request): array

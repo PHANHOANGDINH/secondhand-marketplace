@@ -1,3 +1,4 @@
+// Gọi API sản phẩm: công khai, người bán, quản trị.
 import { read, mutate } from './domain.api'
 export const listProducts = (params) => read('products', params)
 export const getProduct = async (slug) => (await read(`products/${encodeURIComponent(slug)}`)).data
@@ -14,6 +15,7 @@ export const listAdminProducts = (params) => read('admin/products', params)
 export const getAdminProduct = async (id) => (await read(`admin/products/${id}`)).data
 export const moderateProduct = async (id, data) =>
   (await mutate('patch', `admin/products/${id}/status`, data)).data
+/** Tải ảnh sản phẩm lên. */
 export async function uploadProductImages(id, files) {
   const data = new FormData()
   files.forEach((file) => data.append('images[]', file))

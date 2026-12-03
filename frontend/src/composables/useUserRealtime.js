@@ -1,6 +1,8 @@
+// Nghe sự kiện riêng của người dùng.
 import { onScopeDispose, ref, toValue, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { realtimeConnection, subscribeRealtime } from './auctionEcho'
+/** Nhận tin bị trả giá cao hơn. */
 export function useUserRealtime(userSource) {
   const auth = userSource === undefined ? useAuthStore() : null
   const outbid = ref(null)

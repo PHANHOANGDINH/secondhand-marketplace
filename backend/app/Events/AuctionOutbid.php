@@ -4,6 +4,7 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
 
+/** Sự kiện: người dùng vừa bị trả giá cao hơn. */
 class AuctionOutbid extends AuctionBroadcastEvent
 {
     public function __construct(private readonly int $recipientId, array $payload)

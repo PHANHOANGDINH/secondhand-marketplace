@@ -1,3 +1,4 @@
+<!-- Các tab tin đăng trên trang chủ. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

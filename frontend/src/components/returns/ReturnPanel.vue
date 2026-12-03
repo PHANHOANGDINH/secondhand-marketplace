@@ -1,3 +1,4 @@
+<!-- Khung trả hàng trong trang đơn. -->
 <script setup>
 import { computed, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

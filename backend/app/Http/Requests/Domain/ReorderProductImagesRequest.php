@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra thứ tự ảnh mới. */
 class ReorderProductImagesRequest extends DomainRequest
 {
     public function rules(): array

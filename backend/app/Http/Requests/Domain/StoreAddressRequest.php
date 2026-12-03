@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra địa chỉ mới. */
 class StoreAddressRequest extends DomainRequest
 {
     public function rules(): array

@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\CartItem;
 use App\Models\User;
 
+/** Quyền với món trong giỏ: chỉ chủ giỏ hàng. */
 class CartItemPolicy
 {
     public function update(User $user, CartItem $item): bool

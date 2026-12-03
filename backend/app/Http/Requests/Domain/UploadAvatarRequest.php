@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/** Kiểm tra ảnh đại diện hoặc logo tải lên. */
 class UploadAvatarRequest extends FormRequest
 {
     public function authorize(): bool

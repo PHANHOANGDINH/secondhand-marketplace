@@ -18,10 +18,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/** API trả hàng. */
 class ReturnController extends Controller
 {
     private const RELATIONS = ['orderItem', 'shopOrder.order', 'shopOrder.shop'];
 
+    /** Người mua gửi yêu cầu trả hàng. */
     public function store(StoreReturnRequest $request, OrderItem $orderItem, ReturnService $service): JsonResponse
     {
         $return = $service->request($request->user(), $orderItem, $request->safe()->except('images'), $request->file('images', []));
@@ -29,11 +31,13 @@ class ReturnController extends Controller
         return (new ReturnRequestResource($return->load(self::RELATIONS), 'buyer'))->response()->setStatusCode(201);
     }
 
+    /** Thao tác của người mua. */
     public function buyerAction(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service): ReturnRequestResource
     {
         return $this->act($request, $returnRequest, $service, 'buyer');
     }
 
+    /** Yêu cầu trả hàng của gian hàng. */
     public function sellerIndex(ReturnListRequest $request): array
     {
         $shops = Shop::withTrashed()->where('owner_id', $request->user()->id)->select('id');
@@ -41,22 +45,29 @@ class ReturnController extends Controller
         return $this->page($request, ReturnRequest::whereIn('shop_id', $shops), 'seller');
     }
 
+    /** Thao tác của người bán. */
     public function sellerAction(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service): ReturnRequestResource
     {
         return $this->act($request, $returnRequest, $service, 'seller');
     }
 
+    /** Yêu cầu trả hàng của toàn sàn. */
     public function adminIndex(ReturnListRequest $request): array
     {
         return $this->page($request, ReturnRequest::query(), 'admin');
     }
 
+    /** Thao tác của quản trị viên. */
     public function adminAction(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service): ReturnRequestResource
     {
         return $this->act($request, $returnRequest, $service, 'admin');
     }
 
-    /** The buyer's photos, only for the buyer, the shop owner and administrators (stored privately). */
+    /**
+     * Xem ảnh bằng chứng.
+     *
+     * The buyer's photos, only for the buyer, the shop owner and administrators (stored privately).
+     */
     public function evidence(DomainRequest $request, ReturnRequest $returnRequest, int $index): StreamedResponse
     {
         abort_unless(ReturnService::visibleTo($request->user(), $returnRequest), 404);
@@ -66,6 +77,7 @@ class ReturnController extends Controller
         return Storage::disk(ReturnService::DISK)->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
+    /** Phần chung của ba loại thao tác trả hàng. */
     private function act(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service, string $role): ReturnRequestResource
     {
         $data = $request->validated();
@@ -74,6 +86,7 @@ class ReturnController extends Controller
         return new ReturnRequestResource($return->load(self::RELATIONS), $role);
     }
 
+    /** Phần chung của danh sách trả hàng có phân trang. */
     private function page(ReturnListRequest $request, Builder $query, string $role): array
     {
         if ($request->filled('status')) {

@@ -1,3 +1,4 @@
+<!-- Phần đầu trang chủ: giới thiệu, tìm kiếm, danh mục. -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'

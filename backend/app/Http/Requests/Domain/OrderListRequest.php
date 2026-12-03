@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\OrderStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc đơn mua. */
 class OrderListRequest extends DomainRequest
 {
     public function rules(): array

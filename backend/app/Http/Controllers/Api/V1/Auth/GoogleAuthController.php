@@ -12,9 +12,14 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
+/** API đăng nhập bằng Google. */
 class GoogleAuthController extends Controller
 {
-    /** Signs in (linking or creating the account) with the access token from Google's account chooser. */
+    /**
+     * Đăng nhập hoặc tạo tài khoản bằng Google.
+     *
+     * Signs in (linking or creating the account) with the access token from Google's account chooser.
+     */
     public function login(GoogleLoginRequest $request, GoogleSignInService $google, TemporaryPasswordService $temporary): AuthUserResource
     {
         abort_if(Auth::guard('web')->check(), 409, 'Already authenticated.');

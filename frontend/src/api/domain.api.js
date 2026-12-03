@@ -1,12 +1,16 @@
+// Các hàm gọi API dùng chung.
 import api from './axios'
 import { getCsrfCookie } from './auth.api'
+/** Gọi GET. */
 export async function read(path, params) {
   return (await api.get(`/api/v1/${path}`, { params })).data
 }
+/** Gọi POST, PATCH, DELETE (lấy CSRF trước). */
 export async function mutate(method, path, data = {}) {
   await getCsrfCookie()
   return (await api.request({ method, url: `/api/v1/${path}`, data })).data
 }
+/** Đổi lỗi từ API sang câu tiếng Việt. */
 export function domainError(error) {
   const status = error.response?.status
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'

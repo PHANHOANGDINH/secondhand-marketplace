@@ -1,3 +1,4 @@
+<!-- Khung gửi kháng nghị khi gian hàng bị khóa. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

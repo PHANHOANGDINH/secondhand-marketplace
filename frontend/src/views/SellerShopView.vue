@@ -1,3 +1,4 @@
+<!-- Người bán: gian hàng của tôi. -->
 <script setup>
 import FirstTimeGuide from '../components/onboarding/FirstTimeGuide.vue'
 import { useSellerIdentity } from '../components/seller/useSellerIdentity'

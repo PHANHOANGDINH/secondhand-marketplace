@@ -1,3 +1,4 @@
+<!-- Nhãn gian hàng đang bị khóa. -->
 <script setup>
 // A listing that is still ACTIVE but whose shop is suspended: hidden from the marketplace and not buyable
 // until the shop is reopened (its own status is kept so it comes back unchanged).

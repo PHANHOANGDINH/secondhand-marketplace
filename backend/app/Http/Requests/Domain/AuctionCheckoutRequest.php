@@ -2,7 +2,11 @@
 
 namespace App\Http\Requests\Domain;
 
-/** Same body as a fixed-price checkout, minus what only makes sense for a cart: vouchers and a cart selection. */
+/**
+ * Kiểm tra dữ liệu đặt hàng của người thắng đấu giá.
+ *
+ * Same body as a fixed-price checkout, minus what only makes sense for a cart: vouchers and a cart selection.
+ */
 class AuctionCheckoutRequest extends CheckoutRequest
 {
     public function rules(): array

@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/** API đổi mật khẩu khi đã đăng nhập. */
 class AccountPasswordController extends Controller
 {
+    /** Đổi mật khẩu. */
     public function update(ChangePasswordRequest $request, AuditService $audit): AuthUserResource
     {
         $data = $request->validated();

@@ -6,7 +6,11 @@ use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
-/** A signed-in user's new password; the current one is asked for unless a temporary password was just used. */
+/**
+ * Kiểm tra dữ liệu đổi mật khẩu.
+ *
+ * A signed-in user's new password; the current one is asked for unless a temporary password was just used.
+ */
 class ChangePasswordRequest extends FormRequest
 {
     public function authorize(): bool

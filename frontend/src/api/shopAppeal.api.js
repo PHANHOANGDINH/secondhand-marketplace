@@ -1,3 +1,4 @@
+// Gọi API kháng nghị gian hàng.
 import { read, mutate } from './domain.api'
 
 // Reopening a suspended shop: the owner appeals, an administrator decides.

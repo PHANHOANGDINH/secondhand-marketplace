@@ -11,10 +11,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** Danh mục sản phẩm (tối đa ba cấp). */
 class CategoryService
 {
     public function __construct(private SlugGenerator $slugs, private AuditService $audit) {}
 
+    /** Các danh mục đang hoạt động, kể cả mọi danh mục cha. */
     public function publicQuery(): Builder
     {
         return Category::where('status', CategoryStatus::ACTIVE)->where(function (Builder $query): void {
@@ -26,6 +28,7 @@ class CategoryService
         });
     }
 
+    /** Kiểm tra cây danh mục không bị vòng lặp và không quá ba cấp. */
     private function validateTree(array $parents): void
     {
         foreach (array_keys($parents) as $id) {
@@ -41,6 +44,7 @@ class CategoryService
         }
     }
 
+    /** Tạo hoặc sửa danh mục. */
     public function save(User $user, ?Category $category, array $data): Category
     {
         return DB::transaction(function () use ($user, $category, $data): Category {
@@ -67,6 +71,7 @@ class CategoryService
         }, 3);
     }
 
+    /** Xóa danh mục khi không có danh mục con và sản phẩm. */
     public function delete(User $user, Category $category, string $reason): void
     {
         try {

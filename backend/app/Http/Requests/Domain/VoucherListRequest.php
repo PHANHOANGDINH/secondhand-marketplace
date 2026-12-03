@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Models\Voucher;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc voucher. */
 class VoucherListRequest extends DomainRequest
 {
     public function rules(): array

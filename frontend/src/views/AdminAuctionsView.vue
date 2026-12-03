@@ -1,3 +1,4 @@
+<!-- Quản trị: phiên đấu giá. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'

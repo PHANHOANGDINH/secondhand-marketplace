@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\PriceOfferService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: đóng các thương lượng giá quá hạn. */
 class ExpirePriceOffers extends Command
 {
     protected $signature = 'offers:expire {--limit=500 : Maximum negotiations closed per invocation}';

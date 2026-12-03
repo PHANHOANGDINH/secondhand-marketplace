@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\ProductImage;
 use App\Models\User;
 
+/** Quyền với ảnh: người được sửa sản phẩm. */
 class ProductImagePolicy
 {
     public function update(User $user, ProductImage $image): bool

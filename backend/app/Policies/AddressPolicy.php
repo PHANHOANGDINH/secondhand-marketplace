@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\Address;
 use App\Models\User;
 
+/** Quyền với địa chỉ: chỉ chủ địa chỉ. */
 class AddressPolicy
 {
     public function viewAny(User $user): bool

@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
+ * Chatbot Passi tư vấn giá: tìm dữ liệu liên quan trên sàn rồi nhờ Gemini trả lời (RAG).
+ *
  * Answers a question from three kinds of marketplace data (RAG): items sold in completed orders (what things
  * really sell for), listings that can be bought now, and upcoming or running auctions. The question is embedded,
  * the closest documents of each kind are found by cosine similarity, listings and auctions are re-read from the
@@ -62,6 +64,8 @@ TXT;
     public function __construct(private GeminiClient $gemini, private AdvisorCatalog $catalog) {}
 
     /**
+     * Trả lời một câu hỏi, có thể kèm ảnh món đồ và lịch sử hội thoại.
+     *
      * @param  list<array{role: string, text: string}>  $history  earlier turns, oldest first
      * @param  array{mime: string, data: string}|null  $image  a photo of the item (base64), if any
      * @return array{answer: string, sources: list<array>, documents: int, image_description: ?string}
@@ -129,7 +133,11 @@ TXT;
         return ['answer' => self::withoutCitations($answer), 'sources' => $this->sources(array_values(array_filter($entries, fn (array $entry): bool => isset($used[$entry['number']])))), 'documents' => $documents, 'image_description' => $described];
     }
 
-    /** One line about the item in the photo, or null when Gemini sees no item to sell. */
+    /**
+     * Nhờ Gemini mô tả món đồ trong ảnh bằng một dòng; null nếu không thấy món đồ nào.
+     *
+     * One line about the item in the photo, or null when Gemini sees no item to sell.
+     */
     private function describe(array $image, string $question): ?string
     {
         $text = 'Mô tả món đồ trong ảnh.'.($question !== '' ? "\nNgười dùng hỏi kèm: {$question}" : '');
@@ -139,7 +147,11 @@ TXT;
         return $line === '' || str_contains($line, self::NO_ITEM) ? null : mb_substr($line, 0, 300);
     }
 
-    /** @return list<array{doc: mixed, score: float}> the closest documents above the minimum score */
+    /**
+     * Chọn các tài liệu gần nghĩa với câu hỏi nhất.
+     *
+     * @return list<array{doc: mixed, score: float}> the closest documents above the minimum score
+     */
     private function rank(Collection $documents, array $query, int $limit): array
     {
         if ($query === [] || $limit < 1) {
@@ -152,7 +164,11 @@ TXT;
             ->sortByDesc('score')->take($limit)->values()->all();
     }
 
-    /** Numbers [1], [2]… in the order the sections are shown. */
+    /**
+     * Đánh số nguồn [1], [2]… theo thứ tự các mục.
+     *
+     * Numbers [1], [2]… in the order the sections are shown.
+     */
     private function numbered(array $entries): array
     {
         $order = array_flip(array_keys(self::SECTIONS));
@@ -164,6 +180,7 @@ TXT;
         return $entries;
     }
 
+    /** Ghép các nguồn thành đoạn dữ liệu gửi cho Gemini. */
     private function context(array $entries): string
     {
         $parts = [];
@@ -175,7 +192,11 @@ TXT;
         return implode("\n\n", $parts);
     }
 
-    /** What the screen shows under the answer; a sold item links to its listing only while it is public. */
+    /**
+     * Danh sách nguồn hiển thị dưới câu trả lời.
+     *
+     * What the screen shows under the answer; a sold item links to its listing only while it is public.
+     */
     private function sources(array $entries): array
     {
         $soldIds = array_column(array_filter($entries, fn (array $entry): bool => $entry['kind'] === 'SOLD'), 'order_item_id');
@@ -205,7 +226,11 @@ TXT;
         return $out;
     }
 
-    /** The screen shows plain text: Markdown bold and headings go, "*" bullets become "- ". */
+    /**
+     * Bỏ định dạng Markdown khỏi câu trả lời.
+     *
+     * The screen shows plain text: Markdown bold and headings go, "*" bullets become "- ".
+     */
     public static function plain(string $answer): string
     {
         $answer = preg_replace('/\*\*(.+?)\*\*/su', '$1', $answer);
@@ -215,7 +240,11 @@ TXT;
         return trim(preg_replace('/\n{3,}/', "\n\n", $answer));
     }
 
-    /** Drops the citation marks ("[2]", "[1, 2]", "[1], [9]") with the space before them. */
+    /**
+     * Bỏ các dấu trích dẫn [1], [2] khỏi câu trả lời.
+     *
+     * Drops the citation marks ("[2]", "[1, 2]", "[1], [9]") with the space before them.
+     */
     public static function withoutCitations(string $answer): string
     {
         $mark = '\[\d+(?:\s*,\s*\d+)*\]';
@@ -224,7 +253,11 @@ TXT;
         return trim(preg_replace('/[ \t]+([.,;:!?])/u', '$1', $answer));
     }
 
-    /** @param  list<float>  $a  @param  list<float>  $b */
+    /**
+     * Tính độ giống nhau (cosine) giữa hai vector.
+     *
+     * @param  list<float>  $a  @param  list<float>  $b
+     */
     public static function cosine(array $a, array $b): float
     {
         $dot = $na = $nb = 0.0;

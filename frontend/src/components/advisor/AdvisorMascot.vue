@@ -1,3 +1,4 @@
+<!-- Hình robot Passi. -->
 <script setup>
 // Passi, the advisor's robot. "idle": bobs and blinks; "hello": also waves every few seconds (the launcher);
 // "wave": waves a few times in a row (again on each switch); "thinking": the antenna light pulses and the eyes

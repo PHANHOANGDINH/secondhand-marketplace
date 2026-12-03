@@ -10,6 +10,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 
 /**
+ * Đối soát khoản tiền ZaloPay về muộn, khi đơn không còn nhận thanh toán.
+ *
  * Records an Admin decision about verified money that arrived when the order could no longer accept it.
  * It never calls the gateway and never moves money: a refund happens outside this application.
  */
@@ -19,7 +21,11 @@ class PaymentReconciliationService
 
     public function __construct(private OrderLocks $locks, private AuditService $audit) {}
 
-    /** KEEP_PAID is only meaningful while the order can still be fulfilled for exactly this amount. */
+    /**
+     * Có thể giữ khoản tiền này cho đơn hay không.
+     *
+     * KEEP_PAID is only meaningful while the order can still be fulfilled for exactly this amount.
+     */
     public static function canKeep(Payment $payment, Order $order): bool
     {
         $parts = $order->shopOrders;
@@ -29,6 +35,7 @@ class PaymentReconciliationService
             && bccomp($payment->amount, $order->total_amount, 2) === 0;
     }
 
+    /** Ghi quyết định của quản trị viên: giữ tiền hoặc đã hoàn ngoài hệ thống. */
     public function resolve(User $admin, Payment $payment, array $data): Payment
     {
         return $this->locks->transaction(function () use ($admin, $payment, $data): Payment {

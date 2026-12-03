@@ -1,3 +1,4 @@
+<!-- Thẻ một cuộc thương lượng giá. -->
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'

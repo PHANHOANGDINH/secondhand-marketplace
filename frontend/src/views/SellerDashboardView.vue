@@ -1,3 +1,4 @@
+<!-- Người bán: thống kê gian hàng. -->
 <script setup>
 import SellerActionCenter from '../components/seller/SellerActionCenter.vue'
 import { localizeValidationErrors } from '../utils/validationLabels'

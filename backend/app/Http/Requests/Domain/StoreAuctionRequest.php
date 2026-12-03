@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Models\Auction;
 use App\Services\DecimalPrice;
 
+/** Kiểm tra phiên đấu giá mới. */
 class StoreAuctionRequest extends DomainRequest
 {
     public function authorize(): bool

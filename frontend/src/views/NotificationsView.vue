@@ -1,3 +1,4 @@
+<!-- Trang thông báo. -->
 <script setup>
 import { onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

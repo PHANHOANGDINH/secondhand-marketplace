@@ -1,3 +1,4 @@
+<!-- Thông báo nổi khi bị trả giá cao hơn. -->
 <script setup>
 import { onUnmounted, ref, watch } from 'vue'
 import { useUserRealtime } from '../../composables/useUserRealtime'

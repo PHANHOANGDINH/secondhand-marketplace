@@ -14,11 +14,16 @@ use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** Người thắng đấu giá đặt hàng. */
 class AuctionCheckoutService
 {
     public function __construct(private OrderLocks $locks, private OrderCreator $creator) {}
 
-    /** @return array{order: Order, created: bool} */
+    /**
+     * Tạo đơn hàng từ phiên đã thắng; gửi lại cùng yêu cầu thì trả về đơn cũ.
+     *
+     * @return array{order: Order, created: bool}
+     */
     public function checkout(User $user, Auction $auction, int $addressId, string $key, PaymentMethod $method = PaymentMethod::COD, array $channels = []): array
     {
         Gate::forUser($user)->authorize('checkout', $auction);

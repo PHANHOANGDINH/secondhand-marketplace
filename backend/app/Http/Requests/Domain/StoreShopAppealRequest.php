@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra kháng nghị mới. */
 class StoreShopAppealRequest extends DomainRequest
 {
     public function rules(): array

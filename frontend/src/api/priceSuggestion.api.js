@@ -1,3 +1,4 @@
+// Gọi API gợi ý giá.
 import { read } from './domain.api'
 
 /** A price range from similar items sold and listed on the marketplace (never guessed). */

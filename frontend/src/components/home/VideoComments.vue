@@ -1,3 +1,4 @@
+<!-- Bình luận của video. -->
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

@@ -1,8 +1,10 @@
+// Toàn bộ trạng thái thông báo.
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import * as api from '../api/notification.api'
 import { domainError } from '../api/domain.api'
 export const notificationsKey = Symbol('marketplace-notifications')
+/** Lấy trạng thái thông báo dùng chung. */
 export const useNotifications = () => inject(notificationsKey, null)
 // Only in-app pages a notification may open (anything else falls back to the notification list).
 const SAFE_TARGETS = [
@@ -18,11 +20,13 @@ const SAFE_TARGETS = [
   /^\/admin\/payments\?reconciliation=1$/,
   /^\/admin\/finance\?claims=1$/,
 ]
+/** Chỉ cho mở các trang hợp lệ trong ứng dụng. */
 export function safeNotificationTarget(value) {
   return typeof value === 'string' && SAFE_TARGETS.some((pattern) => pattern.test(value))
     ? value
     : '/notifications'
 }
+/** Tạo và chia sẻ trạng thái thông báo cho cả trang. */
 export function provideNotifications() {
   const auth = useAuthStore(),
     rows = ref([]),
@@ -42,6 +46,7 @@ export function provideNotifications() {
     items
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
       .slice(0, 20)
+  /** Tải danh sách thông báo. */
   async function load() {
     if (!auth.isAuthenticated || disposed) return
     const g = generation,
@@ -63,6 +68,7 @@ export function provideNotifications() {
       if (current(g) && s === sequence) loading.value = false
     }
   }
+  /** Nhận thông báo mới qua realtime. */
   async function receive(row) {
     if (!auth.isAuthenticated || !row?.id || !row?.created_at) return
     const g = generation
@@ -82,6 +88,7 @@ export function provideNotifications() {
       /* The next database refresh restores the authoritative count. */
     }
   }
+  /** Đánh dấu một thông báo đã đọc. */
   async function read(row) {
     if (writing.value) return false
     if (row.read_at) return true
@@ -104,6 +111,7 @@ export function provideNotifications() {
       if (current(g)) writing.value = false
     }
   }
+  /** Đánh dấu tất cả đã đọc. */
   async function readAll() {
     if (writing.value) return
     const g = generation

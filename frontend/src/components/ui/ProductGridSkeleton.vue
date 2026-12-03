@@ -1,3 +1,4 @@
+<!-- Khung chờ của lưới sản phẩm. -->
 <script setup>
 // Placeholder for a page of product cards: same grid and same 4:5 photo frame as ProductCard,
 // so nothing jumps when the real cards arrive.

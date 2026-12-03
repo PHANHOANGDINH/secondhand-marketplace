@@ -11,10 +11,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
+/** API gian hàng của người bán. */
 class SellerShopController extends Controller
 {
     public function __construct(private ShopService $service) {}
 
+    /** Xem gian hàng của mình. */
     public function show(Request $request): ManagedShopResource
     {
         $shop = $request->user()->shop()->firstOrFail();
@@ -23,6 +25,7 @@ class SellerShopController extends Controller
         return new ManagedShopResource($shop);
     }
 
+    /** Mở gian hàng. */
     public function store(Domain\StoreShopRequest $request): JsonResponse
     {
         Gate::authorize('create', Shop::class);
@@ -30,6 +33,7 @@ class SellerShopController extends Controller
         return (new ManagedShopResource($this->service->create($request->user(), $request->validated())))->response()->setStatusCode(201);
     }
 
+    /** Sửa gian hàng. */
     public function update(Domain\UpdateShopRequest $request): ManagedShopResource
     {
         $shop = $request->user()->shop()->firstOrFail();
@@ -38,6 +42,7 @@ class SellerShopController extends Controller
         return new ManagedShopResource($this->service->update($request->user(), $shop, $request->validated()));
     }
 
+    /** Đổi logo. */
     public function uploadLogo(Domain\UploadAvatarRequest $request): ManagedShopResource
     {
         $shop = $request->user()->shop()->firstOrFail();
@@ -47,6 +52,7 @@ class SellerShopController extends Controller
         return new ManagedShopResource($this->service->replaceLogo($request->user(), $shop, $request->file('avatar')));
     }
 
+    /** Gỡ logo. */
     public function removeLogo(Request $request): ManagedShopResource
     {
         $shop = $request->user()->shop()->firstOrFail();
@@ -55,6 +61,7 @@ class SellerShopController extends Controller
         return new ManagedShopResource($this->service->removeLogo($request->user(), $shop));
     }
 
+    /** Gửi duyệt lại. */
     public function submit(Domain\DomainRequest $request): ManagedShopResource
     {
         $shop = $request->user()->shop()->firstOrFail();

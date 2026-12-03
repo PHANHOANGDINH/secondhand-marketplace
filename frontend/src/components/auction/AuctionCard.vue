@@ -1,3 +1,4 @@
+<!-- Thẻ phiên đấu giá. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import { getProduct } from '../../api/product.api'

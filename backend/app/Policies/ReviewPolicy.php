@@ -7,6 +7,7 @@ use App\Models\OrderItem;
 use App\Models\Review;
 use App\Models\User;
 
+/** Quyền với đánh giá: người đã mua viết và sửa, quản trị viên ẩn hoặc hiện. */
 class ReviewPolicy
 {
     public function create(User $user, OrderItem $item): bool

@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A seller says they paid the platform fee by bank transfer; an administrator confirms or rejects it. */
+/**
+ * Báo đã chuyển khoản phí sàn của người bán.
+ *
+ * A seller says they paid the platform fee by bank transfer; an administrator confirms or rejects it.
+ */
 class FeePaymentClaim extends Model
 {
     public const PENDING = 'PENDING';

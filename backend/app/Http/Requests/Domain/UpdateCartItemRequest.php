@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra số lượng mới trong giỏ. */
 class UpdateCartItemRequest extends DomainRequest
 {
     public function authorize(): bool

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Auth;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 
+/** Kiểm tra dữ liệu quên mật khẩu. */
 class ForgotPasswordRequest extends FormRequest
 {
     public function authorize(): bool

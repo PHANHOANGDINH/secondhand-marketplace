@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+/** Trạng thái chung của đơn: chờ xử lý, đang xử lý, hoàn thành, hoàn thành một phần, đã hủy. */
 enum OrderStatus: string
 {
     case PENDING = 'PENDING';

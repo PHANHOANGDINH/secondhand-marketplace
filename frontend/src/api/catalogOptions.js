@@ -1,5 +1,7 @@
+// Danh sách lựa chọn danh mục và gian hàng cho bộ lọc.
 import { listCategories } from './category.api'
 import { listShops } from './shop.api'
+/** Tải lần lượt mọi trang của một danh sách. */
 async function pages(loader, params = {}) {
   const rows = []
   let page = 1,
@@ -12,6 +14,7 @@ async function pages(loader, params = {}) {
   } while (page <= last)
   return rows
 }
+/** Lựa chọn danh mục, thụt đầu dòng theo cấp. */
 export async function categoryOptions() {
   // One request for the whole tree, then parents first with their children under them.
   const { data } = await listCategories({ all: 1 })
@@ -30,6 +33,7 @@ export async function categoryOptions() {
   level(null, '', 1)
   return result
 }
+/** Lựa chọn gian hàng. */
 export async function shopOptions() {
   return (await pages(listShops)).map((shop) => ({ value: shop.id, label: shop.name }))
 }

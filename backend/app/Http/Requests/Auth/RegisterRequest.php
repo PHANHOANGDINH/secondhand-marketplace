@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
+/** Kiểm tra dữ liệu đăng ký. */
 class RegisterRequest extends FormRequest
 {
     public function authorize(): bool

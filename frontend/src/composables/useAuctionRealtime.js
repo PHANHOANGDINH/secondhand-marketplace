@@ -1,9 +1,11 @@
+// Dữ liệu trực tiếp của phòng đấu giá.
 import { onScopeDispose, ref, toValue, watch } from 'vue'
 import { getAuction } from '../api/auction.api'
 import { domainError } from '../api/domain.api'
 import { realtimeConnection, subscribeRealtime } from './auctionEcho'
 import { createAuctionClock } from './auctionTimeSync'
 
+/** Tải phiên và nghe lượt trả giá mới. */
 export function useAuctionRealtime(auctionId) {
   const auction = ref(null),
     latestBid = ref(null),
@@ -14,6 +16,7 @@ export function useAuctionRealtime(auctionId) {
   let generation = 0,
     request = 0,
     release = () => {}
+  /** Áp dụng dữ liệu mới, bỏ qua dữ liệu cũ hơn. */
   function apply(payload, bid = false) {
     if (String(payload.auction_id || payload.id) !== String(toValue(auctionId))) return
     const current = auction.value
@@ -34,6 +37,7 @@ export function useAuctionRealtime(auctionId) {
     }
     if (bid) latestBid.value = payload.latest_bid
   }
+  /** Tải lại phiên từ máy chủ. */
   async function refresh() {
     const id = toValue(auctionId),
       g = generation,

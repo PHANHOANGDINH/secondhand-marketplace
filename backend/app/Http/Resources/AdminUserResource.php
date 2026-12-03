@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu người dùng cho quản trị viên. */
 class AdminUserResource extends JsonResource
 {
     public function toArray(Request $request): array

@@ -19,8 +19,10 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
+/** API đăng ký, đăng nhập, đăng xuất. */
 class AuthController extends Controller
 {
+    /** Đăng ký tài khoản. */
     public function register(RegisterRequest $request, EmailVerificationService $verification): JsonResponse
     {
         abort_if(Auth::guard('web')->check(), 409, 'Already authenticated.');
@@ -38,6 +40,7 @@ class AuthController extends Controller
         return (new AuthUserResource($user))->additional(['message' => 'Registration successful. Please verify your email.'])->response()->setStatusCode(201);
     }
 
+    /** Đăng nhập bằng email và mật khẩu. */
     public function login(LoginRequest $request, TemporaryPasswordService $temporary): AuthUserResource
     {
         abort_if(Auth::guard('web')->check(), 409, 'Already authenticated.');
@@ -67,11 +70,13 @@ class AuthController extends Controller
         return new AuthUserResource(Auth::guard('web')->user());
     }
 
+    /** Thông tin người đang đăng nhập. */
     public function me(Request $request): JsonResponse
     {
         return (new AuthUserResource($request->user()))->response()->setStatusCode(200);
     }
 
+    /** Đăng xuất. */
     public function logout(Request $request): Response
     {
         Auth::guard('web')->logout();

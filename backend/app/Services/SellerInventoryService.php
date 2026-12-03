@@ -11,8 +11,10 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
+/** Tồn kho và việc cần làm của người bán. */
 class SellerInventoryService
 {
+    /** Gian hàng của người dùng hiện tại. */
     public function shop(User $user): Shop
     {
         $shop = $user->shop()->firstOrFail();
@@ -21,6 +23,7 @@ class SellerInventoryService
         return $shop;
     }
 
+    /** Danh sách tồn kho có lọc và sắp xếp. */
     public function inventory(Shop $shop, array $filters): Builder
     {
         $query = Product::where('shop_id', $shop->id);
@@ -49,6 +52,7 @@ class SellerInventoryService
         };
     }
 
+    /** Các đơn người bán cần xử lý. */
     public function actionableOrders(Builder $query): Builder
     {
         return $query->whereIn('status', ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING'])
@@ -58,6 +62,7 @@ class SellerInventoryService
                 ->whereDoesntHave('payments', fn (Builder $p): Builder => $p->where('reconciliation_required', true)->whereNull('reconciliation_resolved_at'))));
     }
 
+    /** Các phiên đang diễn ra, có thể chỉ lấy phiên sắp kết thúc. */
     public function liveAuctions(Builder $query, bool $endingSoon = false): Builder
     {
         $time = now();
@@ -69,6 +74,7 @@ class SellerInventoryService
         return $query;
     }
 
+    /** Đếm việc cần làm: sắp hết hàng, chờ xử lý, phiên sắp kết thúc… */
     public function summary(Shop $shop): array
     {
         $threshold = config('seller-inventory.low_stock_threshold');

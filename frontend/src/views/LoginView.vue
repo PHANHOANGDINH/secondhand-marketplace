@@ -1,3 +1,4 @@
+<!-- Trang đăng nhập. -->
 <script setup>
 import AuthForm from '../components/AuthForm.vue'
 </script>

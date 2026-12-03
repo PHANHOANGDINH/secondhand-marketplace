@@ -1,3 +1,4 @@
+<!-- Ô nhập số tiền. -->
 <script setup>
 import { ref, watch } from 'vue'
 import { formatMoneyInput, parseMoneyInput } from '../../utils/moneyInput'

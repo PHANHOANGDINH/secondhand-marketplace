@@ -1,3 +1,4 @@
+// Gọi API hoa hồng, phí sàn và công nợ.
 import { read, mutate } from './domain.api'
 
 // Platform commission and the balance with each shop (amount > 0: the platform owes the shop).

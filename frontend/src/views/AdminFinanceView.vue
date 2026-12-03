@@ -1,3 +1,4 @@
+<!-- Quản trị: doanh thu sàn và công nợ gian hàng. -->
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {

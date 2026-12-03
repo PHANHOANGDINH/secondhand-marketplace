@@ -1,3 +1,4 @@
+// Khu vực (tỉnh, thành phố) người dùng chọn.
 import { computed, ref } from 'vue'
 import { read } from '../api/domain.api'
 
@@ -17,7 +18,11 @@ try {
   /* storage unavailable: no remembered area */
 }
 
-/** Loads the province list once; a failed request leaves it empty and can be retried. */
+/**
+ * Tải danh sách tỉnh, thành phố.
+ *
+ * Loads the province list once; a failed request leaves it empty and can be retried.
+ */
 export function loadProvinces() {
   if (provinces.value.length) return Promise.resolve(provinces.value)
   loading ??= read('provinces')
@@ -32,9 +37,11 @@ export function loadProvinces() {
   return loading
 }
 
+/** Đọc và đổi khu vực đang chọn. */
 export function useArea() {
   const area = computed(() => provinces.value.find((row) => row.code === code.value) || null)
   const label = computed(() => area.value?.name || 'Toàn quốc')
+  /** Đổi khu vực và nhớ lại cho lần sau. */
   function setArea(next) {
     code.value = /^\d{2}$/.test(String(next || '')) ? String(next) : ''
     try {

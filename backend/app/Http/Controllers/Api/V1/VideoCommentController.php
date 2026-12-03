@@ -14,10 +14,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
+/** API bình luận video. */
 class VideoCommentController extends Controller
 {
     public function __construct(private VideoCommentService $service) {}
 
+    /** Danh sách bình luận. */
     public function index(Domain\ListVideoCommentsRequest $request, ProductVideo $video): AnonymousResourceCollection
     {
         $video = $this->service->publicVideos()->whereKey($video->id)->with('product.shop')->firstOrFail();
@@ -33,11 +35,13 @@ class VideoCommentController extends Controller
         return VideoCommentResource::collection($comments)->additional(['permissions' => ['can_moderate' => (bool) $request->user()?->can('hide', $probe)]]);
     }
 
+    /** Viết bình luận. */
     public function store(Domain\StoreVideoCommentRequest $request, ProductVideo $video): JsonResponse
     {
         return (new VideoCommentResource($this->service->create($request->user(), $video, $request->validated('body'))))->response()->setStatusCode(201);
     }
 
+    /** Ẩn bình luận. */
     public function update(Domain\HideVideoCommentRequest $request, VideoComment $comment): Response
     {
         $this->service->hide($request->user(), $comment);

@@ -1,6 +1,8 @@
+// Lưu người đang đăng nhập.
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as authApi from '../api/auth.api'
+/** Kho trạng thái đăng nhập dùng chung. */
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const initialized = ref(false)
@@ -10,6 +12,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => user.value !== null)
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
   let initialization = null
+  /** Tải thông tin người dùng từ máy chủ. */
   async function fetchUser() {
     try {
       user.value = await authApi.me()
@@ -25,6 +28,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     return user.value
   }
+  /** Kiểm tra phiên đăng nhập một lần khi mở trang. */
   async function initialize() {
     if (initialized.value) return
     if (initialization) return initialization
@@ -41,6 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
     })()
     return initialization
   }
+  /** Phần chung của đăng nhập thường và Google. */
   async function authenticate(action, data) {
     loading.value = true
     initializationError.value = ''
@@ -57,6 +62,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
   const login = (data) => authenticate(authApi.login, data)
   const loginWithGoogle = (data) => authenticate(authApi.googleLogin, data)
+  /** Đăng ký tài khoản. */
   async function register(data) {
     loading.value = true
     try {
@@ -65,6 +71,7 @@ export const useAuthStore = defineStore('auth', () => {
       loading.value = false
     }
   }
+  /** Đăng xuất. */
   async function logout() {
     loading.value = true
     try {

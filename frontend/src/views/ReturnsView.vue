@@ -1,3 +1,4 @@
+<!-- Yêu cầu trả hàng (người bán và quản trị). -->
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { listAdminReturns, listSellerReturns } from '../api/return.api'

@@ -1,3 +1,4 @@
+<!-- Tìm kiếm và lọc sản phẩm. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { localizeValidationErrors } from '../utils/validationLabels'

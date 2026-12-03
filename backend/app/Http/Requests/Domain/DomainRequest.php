@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
+/** Lớp cha của các request nghiệp vụ; từ chối trường không khai báo. */
 class DomainRequest extends FormRequest
 {
     public function authorize(): bool

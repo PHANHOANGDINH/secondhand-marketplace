@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ShopStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc gian hàng. */
 class ShopListRequest extends DomainRequest
 {
     public function rules(): array

@@ -1,3 +1,4 @@
+<!-- Người bán quản lý ảnh sản phẩm. -->
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import * as productsApi from '../api/product.api'

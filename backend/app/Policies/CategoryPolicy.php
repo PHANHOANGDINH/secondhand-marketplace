@@ -7,6 +7,7 @@ use App\Enums\UserStatus;
 use App\Models\Category;
 use App\Models\User;
 
+/** Quyền với danh mục: chỉ quản trị viên. */
 class CategoryPolicy
 {
     public function viewAny(User $user): bool

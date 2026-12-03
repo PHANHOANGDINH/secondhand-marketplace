@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
+ * Gọi API Gemini của Google: tạo vector và sinh câu trả lời.
+ *
  * The Gemini REST API (generativelanguage.googleapis.com): embeddings for retrieval and text answers.
  * The key travels only in the x-goog-api-key header and is never logged. Any failure becomes a
  * RuntimeException with a safe message; callers turn it into "the advisor is unavailable".
@@ -17,17 +19,23 @@ class GeminiClient
 {
     private const BATCH = 50;
 
+    /** Đã cấu hình khóa API hay chưa. */
     public function configured(): bool
     {
         return is_string(config('advisor.api_key')) && trim((string) config('advisor.api_key')) !== '';
     }
 
+    /** Tên mô hình tạo vector. */
     public function embeddingModel(): string
     {
         return (string) config('advisor.embedding_model');
     }
 
-    /** @return list<list<float>> one vector per document, in order */
+    /**
+     * Tạo vector cho nhiều tài liệu.
+     *
+     * @return list<list<float>> one vector per document, in order
+     */
     public function embedDocuments(array $titledTexts): array
     {
         $legacy = $this->legacyEmbedding();
@@ -43,7 +51,11 @@ class GeminiClient
         return $vectors;
     }
 
-    /** @return list<float> */
+    /**
+     * Tạo vector cho câu hỏi.
+     *
+     * @return list<float>
+     */
     public function embedQuery(string $question): array
     {
         $input = $this->legacyEmbedding() ? ['text' => $question, 'taskType' => 'RETRIEVAL_QUERY'] : ['text' => 'task: search result | query: '.$question];
@@ -52,6 +64,8 @@ class GeminiClient
     }
 
     /**
+     * Sinh câu trả lời từ hội thoại (có thể kèm ảnh).
+     *
      * A turn may carry a photo (base64 data and its MIME type), sent inline after the text.
      *
      * @param  list<array{role: string, text: string, image?: array{mime: string, data: string}}>  $turns
@@ -80,12 +94,17 @@ class GeminiClient
         return trim($text);
     }
 
+    /** Có phải mô hình vector đời cũ (khác cách truyền tham số) không. */
     private function legacyEmbedding(): bool
     {
         return str_starts_with($this->embeddingModel(), 'gemini-embedding-001') || str_starts_with($this->embeddingModel(), 'text-embedding');
     }
 
-    /** @return list<list<float>> */
+    /**
+     * Gửi một lô văn bản để lấy vector.
+     *
+     * @return list<list<float>>
+     */
     private function batchEmbed(array $inputs): array
     {
         $model = $this->embeddingModel();
@@ -108,6 +127,7 @@ class GeminiClient
         return array_map(fn (array $values): array => array_map('floatval', $values), $vectors);
     }
 
+    /** Gửi yêu cầu HTTP tới Gemini và xử lý lỗi. */
     private function post(string $path, array $body): array
     {
         if (! $this->configured()) {

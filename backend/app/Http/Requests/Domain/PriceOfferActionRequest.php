@@ -5,7 +5,11 @@ namespace App\Http\Requests\Domain;
 use App\Enums\PriceOfferStatus;
 use Illuminate\Validation\Rule;
 
-/** One turn of a negotiation. Which actions a role may take is checked by PriceOfferService. */
+/**
+ * Kiểm tra một bước thương lượng giá.
+ *
+ * One turn of a negotiation. Which actions a role may take is checked by PriceOfferService.
+ */
 class PriceOfferActionRequest extends DomainRequest
 {
     public function rules(): array

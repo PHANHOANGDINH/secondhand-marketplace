@@ -12,11 +12,16 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
+/** Ghi đơn hàng xuống DB (dùng chung cho giỏ hàng và đấu giá). */
 class OrderCreator
 {
     public function __construct(private AuditService $audit) {}
 
-    /** Caller holds account, address, shop, category and product locks inside a transaction. */
+    /**
+     * Tạo đơn, tách theo từng gian hàng, trừ tồn kho và tạo lượt thanh toán.
+     *
+     * Caller holds account, address, shop, category and product locks inside a transaction.
+     */
     public function create(User $buyer, Address $address, string $key, string $hash, PaymentMethod $method, array $channels, array $groups, Collection $products, string $total, ?array $plan = null): Order
     {
         $shipping = [];

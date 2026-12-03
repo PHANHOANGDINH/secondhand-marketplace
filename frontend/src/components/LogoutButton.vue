@@ -1,3 +1,4 @@
+<!-- Nút đăng xuất. -->
 <script setup>
 import AppIcon from './ui/AppIcon.vue'
 import { ref } from 'vue'

@@ -8,6 +8,7 @@ use App\Services\PaymentReconciliationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu thanh toán cho quản trị viên. */
 class AdminPaymentResource extends JsonResource
 {
     /** Identifiers an Admin needs to find the transaction; never the gateway URL, MAC or raw payload. */

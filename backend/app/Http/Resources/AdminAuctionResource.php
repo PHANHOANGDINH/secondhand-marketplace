@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\AuctionStatus;
 use Illuminate\Http\Request;
 
+/** Dữ liệu phiên đấu giá cho quản trị viên. */
 class AdminAuctionResource extends AuctionResource
 {
     public function toArray(Request $request): array

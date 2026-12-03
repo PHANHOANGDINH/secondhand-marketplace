@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
+ * Hoa hồng của sàn và công nợ với từng gian hàng.
+ *
  * Platform commission and the balance with each shop (DECIMAL + BCMath).
  *  revenue    = items − the shop's own voucher − refunded returns
  *  commission = rate × revenue, whole VND rounded down
@@ -33,6 +35,7 @@ class CommissionService
 
     public function __construct(private AuditService $audit, private PlatformFeeService $fees) {}
 
+    /** Tỷ lệ hoa hồng lấy từ cấu hình. */
     public static function rate(): string
     {
         $rate = (string) config('commission.rate');
@@ -41,7 +44,11 @@ class CommissionService
         return bcadd($rate, '0', 4);
     }
 
-    /** The settlement figures of one shop order part, given its refunded amount. */
+    /**
+     * Tính doanh thu, hoa hồng và số tiền phải trả của một phần đơn.
+     *
+     * The settlement figures of one shop order part, given its refunded amount.
+     */
     public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds): array
     {
         $rate = self::rate();
@@ -54,7 +61,11 @@ class CommissionService
         return ['gross' => $gross, 'refunds' => $refunds, 'platform_subsidy' => $subsidy, 'commission_rate' => $rate, 'commission' => $commission, 'amount' => $amount];
     }
 
-    /** Settles shop orders whose return window has passed. Returns how many were settled. */
+    /**
+     * Chốt sổ các đơn đã qua hạn trả hàng.
+     *
+     * Settles shop orders whose return window has passed. Returns how many were settled.
+     */
     public function settleDue(int $limit = 200): int
     {
         $cutoff = now()->subDays((int) config('returns.window_days'))->format('Y-m-d H:i:s.u');
@@ -84,12 +95,15 @@ class CommissionService
         return $settled;
     }
 
+    /** Số dư ròng giữa sàn và gian hàng. */
     public static function balance(int $shopId): string
     {
         return bcadd((string) SellerLedgerEntry::where('shop_id', $shopId)->sum('amount'), '0', 2);
     }
 
     /**
+     * Tách riêng: sàn nợ gian hàng bao nhiêu, gian hàng nợ phí sàn bao nhiêu.
+     *
      * What each side owes. payout: ZaloPay revenue and platform-voucher subsidies minus transfers to the shop;
      * fee: the commission of every settled order minus the fee the shop has paid. balance = payout − fee.
      *
@@ -110,6 +124,8 @@ class CommissionService
     public const FEE_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' THEN commission WHEN amount > 0 THEN -amount ELSE 0 END), 0)";
 
     /**
+     * Ghi nhận một khoản chuyển khoản giữa sàn và gian hàng.
+     *
      * Money moved outside the system (bank transfer). TO_SHOP: the platform paid the shop; FROM_SHOP: the shop paid
      * the platform fee. The amount may not exceed what is owed in that direction. A shop suspended for an overdue
      * fee reopens once that fee is paid.
@@ -134,6 +150,7 @@ class CommissionService
         });
     }
 
+    /** Báo cho chủ gian hàng về khoản tiền vừa ghi nhận. */
     private function notify(Shop $shop, bool $toShop, string $amount, SellerLedgerEntry $entry): void
     {
         $owner = User::find($shop->owner_id);

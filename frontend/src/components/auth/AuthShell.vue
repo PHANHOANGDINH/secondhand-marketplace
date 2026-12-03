@@ -1,3 +1,4 @@
+<!-- Khung trang đăng nhập, đăng ký, mật khẩu. -->
 <script setup>
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

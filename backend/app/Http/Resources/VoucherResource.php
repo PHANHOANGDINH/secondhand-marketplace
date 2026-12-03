@@ -6,6 +6,7 @@ use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu voucher. */
 class VoucherResource extends JsonResource
 {
     public function toArray(Request $request): array

@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/** Chỉ nhận yêu cầu từ phiên đăng nhập của trang web. */
 class EnsureSpaSession
 {
     public function handle(Request $request, Closure $next): Response

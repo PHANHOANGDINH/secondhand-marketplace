@@ -16,10 +16,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** Tin đăng của người bán: tạo, sửa, đăng, ẩn, xóa, duyệt. */
 class ProductService
 {
     public function __construct(private ProductLocks $locks, private SlugGenerator $slugs, private AuditService $audit, private FixedPriceEligibility $claims) {}
 
+    /** Tạo tin ở trạng thái nháp. */
     public function create(User $user, array $data): Product
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
@@ -43,6 +45,7 @@ class ProductService
         abort(409, 'Product creation conflicted. Please retry.');
     }
 
+    /** Sửa tin hoặc tồn kho; hết hàng thì chuyển sang đã bán. */
     public function update(User $user, Product $product, array $data): Product
     {
         return DB::transaction(function () use ($user, $product, $data): Product {
@@ -94,6 +97,8 @@ class ProductService
     }
 
     /**
+     * Trạng thái của tin đã bán hết khi nhập thêm hàng.
+     *
      * A restocked sold-out listing goes back on sale at once when its shop, owner and category could sell it;
      * otherwise it is HIDDEN, and the seller publishes it again once that is fixed (publishing re-checks all).
      */
@@ -108,6 +113,7 @@ class ProductService
         return ProductStatus::ACTIVE;
     }
 
+    /** Kiểm tra tin đủ điều kiện đăng bán. */
     public function requirePublishable(Product $product): void
     {
         abort_unless($product->shop->status === ShopStatus::ACTIVE && ! $product->shop->trashed() && $product->shop->owner && $product->shop->owner->status === UserStatus::ACTIVE && ! $product->shop->owner->trashed(), 409, 'Shop and owner must be active.');
@@ -127,6 +133,7 @@ class ProductService
         }
     }
 
+    /** Người bán đăng, ẩn hoặc xin mở lại tin. */
     public function action(User $user, Product $product, string $action): Product
     {
         return DB::transaction(function () use ($user, $product, $action): Product {
@@ -156,6 +163,7 @@ class ProductService
         }, 3);
     }
 
+    /** Quản trị viên duyệt hoặc gỡ tin. */
     public function moderate(User $user, Product $product, array $data): Product
     {
         return DB::transaction(function () use ($user, $product, $data): Product {
@@ -190,6 +198,7 @@ class ProductService
         }, 3);
     }
 
+    /** Xóa tin (xóa mềm). */
     public function delete(User $user, Product $product): void
     {
         DB::transaction(function () use ($user, $product): void {
@@ -200,7 +209,11 @@ class ProductService
         }, 3);
     }
 
-    /** Empty input clears the "price before the discount"; any other value is kept with two decimals. */
+    /**
+     * Chuẩn hóa giá trước khi giảm.
+     *
+     * Empty input clears the "price before the discount"; any other value is kept with two decimals.
+     */
     private function normalizeCompareAt(array $data): array
     {
         if (array_key_exists('compare_at_price', $data)) {
@@ -210,6 +223,7 @@ class ProductService
         return $data;
     }
 
+    /** Giá trước khi giảm phải cao hơn giá bán. */
     private function assertCompareAt(string $price, ?string $compareAt): void
     {
         if ($compareAt !== null && bccomp($compareAt, bcadd($price, '0', 2), 2) <= 0) {

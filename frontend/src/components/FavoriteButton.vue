@@ -1,3 +1,4 @@
+<!-- Nút yêu thích. -->
 <script setup>
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

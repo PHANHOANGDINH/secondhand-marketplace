@@ -1,3 +1,4 @@
+<!-- Danh sách gian hàng. -->
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
 import { onMounted, ref } from 'vue'

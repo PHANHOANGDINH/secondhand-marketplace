@@ -11,8 +11,10 @@ use App\Services\OrderSummary;
 use App\Services\ZaloPayService;
 use Illuminate\Http\JsonResponse;
 
+/** API đặt hàng từ giỏ. */
 class CheckoutController extends Controller
 {
+    /** Tạo đơn hàng. */
     public function __invoke(CheckoutRequest $request, CheckoutService $service): JsonResponse
     {
         $result = $service->checkout($request->user(), $request->integer('address_id'), strtolower($request->header('Idempotency-Key')), PaymentMethod::from($request->input('payment_method')), $request->input('preferred_payment_method', []), $request->input('cart_item_ids', []), ['platform' => $request->input('platform_voucher'), 'shops' => $request->input('shop_vouchers', [])]);

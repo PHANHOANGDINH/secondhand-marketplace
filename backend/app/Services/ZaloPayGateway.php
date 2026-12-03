@@ -6,10 +6,12 @@ use App\Models\Payment;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
+/** Giao tiếp trực tiếp với cổng ZaloPay (ký và gửi yêu cầu). */
 class ZaloPayGateway
 {
     public const CHANNELS = ['international_card', 'domestic_card', 'account', 'zalopay_wallet', 'vietqr'];
 
+    /** Kiểm tra cấu hình ZaloPay. */
     public function configured(): void
     {
         abort_unless(ctype_digit((string) config('zalopay.app_id')) && config('zalopay.key1') && config('zalopay.key2'), 503, 'ZaloPay is not configured.');
@@ -21,6 +23,7 @@ class ZaloPayGateway
         abort_unless(config('zalopay.expire_seconds') >= 300 && config('zalopay.expire_seconds') <= 2592000, 503, 'Invalid payment expiry configuration.');
     }
 
+    /** Đổi số tiền sang số nguyên VND. */
     public static function amount(string $amount): int
     {
         abort_unless(preg_match('/^[0-9]+\.00$/D', $amount) && bccomp($amount, '0', 2) > 0, 422, 'ZaloPay requires a positive whole VND amount. Choose COD for fractional prices.');
@@ -28,6 +31,7 @@ class ZaloPayGateway
         return (int) bcadd($amount, '0', 0);
     }
 
+    /** Kiểm tra đường dẫn thanh toán có đúng của ZaloPay không. */
     public static function safeUrl(mixed $url): bool
     {
         if (! is_string($url) || strlen($url) > 4000) {
@@ -38,7 +42,11 @@ class ZaloPayGateway
         return is_array($parts) && ($parts['scheme'] ?? '') === 'https' && ! isset($parts['user']) && ! isset($parts['pass']) && (! isset($parts['port']) || $parts['port'] === 443) && preg_match('/^(?:[a-z0-9-]+\.)*zalopay\.vn$/D', strtolower($parts['host'] ?? '')) === 1;
     }
 
-    /** @return array<string, int|string> */
+    /**
+     * Dữ liệu tạo giao dịch, có chữ ký MAC.
+     *
+     * @return array<string, int|string>
+     */
     public function payload(Payment $payment): array
     {
         $embed = json_encode(['redirecturl' => config('zalopay.redirect_url').'?order='.$payment->order_id, 'preferred_payment_method' => $payment->preferred_payment_method ?? []], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -51,6 +59,7 @@ class ZaloPayGateway
         return $data;
     }
 
+    /** Gửi yêu cầu tạo giao dịch. */
     public function create(Payment $payment): ?array
     {
         $this->configured();
@@ -58,6 +67,7 @@ class ZaloPayGateway
         return $this->send('create', $this->payload($payment));
     }
 
+    /** Hỏi trạng thái giao dịch. */
     public function query(Payment $payment): ?array
     {
         $this->configured();
@@ -68,6 +78,7 @@ class ZaloPayGateway
         return $this->send('query', $data);
     }
 
+    /** Gửi yêu cầu HTTP tới ZaloPay. */
     private function send(string $operation, array $data): ?array
     {
         try {
@@ -80,6 +91,7 @@ class ZaloPayGateway
         }
     }
 
+    /** Kiểm tra chữ ký và đọc dữ liệu ZaloPay gửi về. */
     public function callbackData(array $input): ?array
     {
         if (! config('zalopay.key2') || ($input['type'] ?? null) !== 1 || ! is_string($input['data'] ?? null) || ! is_string($input['mac'] ?? null)) {

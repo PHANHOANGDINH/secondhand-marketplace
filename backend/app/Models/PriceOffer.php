@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Một cuộc thương lượng giá. */
 class PriceOffer extends Model
 {
     protected $fillable = ['product_id', 'buyer_id', 'shop_id', 'status', 'quantity', 'list_price', 'buyer_price', 'seller_price', 'agreed_price', 'message', 'seller_note', 'held', 'expires_at', 'rounds'];
@@ -29,18 +30,27 @@ class PriceOffer extends Model
         ];
     }
 
-    /** Open and not past its deadline (the scheduler closes expired rows, this never waits for it). */
+    /**
+     * Chỉ lấy thương lượng còn mở và chưa quá hạn.
+     *
+     * Open and not past its deadline (the scheduler closes expired rows, this never waits for it).
+     */
     public function scopeLive(Builder $query): Builder
     {
         return $query->whereIn('status', PriceOfferStatus::openValues())->where('expires_at', '>', now()->format('Y-m-d H:i:s.u'));
     }
 
-    /** Units the seller has set aside for this buyer. */
+    /**
+     * Chỉ lấy thương lượng đang giữ hàng cho người mua.
+     *
+     * Units the seller has set aside for this buyer.
+     */
     public function scopeHolding(Builder $query): Builder
     {
         return $query->live()->where('held', true);
     }
 
+    /** Thương lượng còn mở và chưa quá hạn hay không. */
     public function isLive(): bool
     {
         return $this->status->open() && $this->expires_at->isFuture();

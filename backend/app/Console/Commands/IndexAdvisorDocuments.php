@@ -7,7 +7,11 @@ use App\Services\GeminiClient;
 use Illuminate\Console\Command;
 use RuntimeException;
 
-/** Keeps the advisor's search index in step with completed orders (new, changed or refunded items). */
+/**
+ * Lệnh định kỳ: cập nhật chỉ mục tìm kiếm của chatbot.
+ *
+ * Keeps the advisor's search index in step with completed orders (new, changed or refunded items).
+ */
 class IndexAdvisorDocuments extends Command
 {
     protected $signature = 'advisor:index {--limit=200 : Most items to embed in one run}';

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Người theo dõi một phiên đấu giá. */
 class AuctionWatcher extends Model
 {
     protected $fillable = ['auction_id', 'user_id'];

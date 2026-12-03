@@ -1,3 +1,4 @@
+<!-- Sản phẩm gợi ý, tương tự hoặc mới nhất. -->
 <script setup>
 import { ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'

@@ -1,3 +1,4 @@
+// Đổi lỗi kiểm tra dữ liệu sang tiếng Việt.
 import { getStatusLabel } from './labels'
 
 const fields = {
@@ -15,6 +16,7 @@ const fields = {
   payment_method: 'Phương thức thanh toán', file: 'Tệp', video: 'Video', images: 'Ảnh',
   from: 'Ngày bắt đầu', to: 'Ngày kết thúc', min_price: 'Giá thấp nhất', max_price: 'Giá cao nhất',
 }
+/** Đổi một câu lỗi. */
 export function localizeValidationMessage(message, field = '') {
   const key = field.replace(/\.\d+(?:\..*)?$/, '')
   const label = Object.hasOwn(fields, key) ? fields[key] : 'Trường này'
@@ -34,6 +36,7 @@ export function localizeValidationMessage(message, field = '') {
   if (max) return `${label} không được vượt quá ${max[1]} ký tự.`
   return `${label} không hợp lệ. Vui lòng kiểm tra lại.`
 }
+/** Đổi toàn bộ lỗi của biểu mẫu. */
 export function localizeValidationErrors(errors = {}) {
   return Object.fromEntries(Object.entries(errors || {}).map(([field, messages]) => [
     field, (Array.isArray(messages) ? messages : [messages]).map((message) =>

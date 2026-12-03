@@ -5,7 +5,11 @@ namespace App\Http\Requests\Domain;
 use App\Enums\AuctionStatus;
 use Illuminate\Validation\Rule;
 
-/** "Bán ngay": the seller confirms the status and the highest bid they saw; a note is optional. */
+/**
+ * Kiểm tra dữ liệu "Bán ngay" của người bán.
+ *
+ * "Bán ngay": the seller confirms the status and the highest bid they saw; a note is optional.
+ */
 class AcceptAuctionBidRequest extends DomainRequest
 {
     public function authorize(): bool

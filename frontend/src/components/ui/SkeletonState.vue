@@ -1,3 +1,4 @@
+<!-- Khung chờ tải nội dung. -->
 <script setup>
 import SkeletonBlock from './SkeletonBlock.vue'
 defineProps({

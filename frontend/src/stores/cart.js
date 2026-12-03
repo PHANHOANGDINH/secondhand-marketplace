@@ -1,8 +1,10 @@
+// Lưu giỏ hàng của người dùng.
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
 import * as cartApi from '../api/cart.api'
 import { domainError } from '../api/domain.api'
+/** Kho trạng thái giỏ hàng dùng chung. */
 export const useCartStore = defineStore('cart', () => {
   const auth = useAuthStore()
   const data = ref(null),
@@ -13,6 +15,7 @@ export const useCartStore = defineStore('cart', () => {
   const count = computed(() => data.value?.total_quantity ?? null)
   let revision = 0,
     pendingLoad = null
+  /** Xóa dữ liệu giỏ khi đổi tài khoản. */
   function reset() {
     revision++
     data.value = null
@@ -22,6 +25,7 @@ export const useCartStore = defineStore('cart', () => {
     pendingLoad = null
   }
   watch(() => auth.user?.id ?? null, reset, { flush: 'sync' })
+  /** Tải giỏ hàng. */
   async function load() {
     if (!auth.isAuthenticated) {
       reset()
@@ -52,6 +56,7 @@ export const useCartStore = defineStore('cart', () => {
     })()
     return pendingLoad
   }
+  /** Tải lại giỏ sau khi thay đổi. */
   async function refreshAfterWrite(ticket) {
     try {
       const result = await cartApi.getCart()
@@ -64,6 +69,7 @@ export const useCartStore = defineStore('cart', () => {
       }
     }
   }
+  /** Phần chung của thêm, sửa, xóa món. */
   async function change(action) {
     if (!auth.isAuthenticated) throw new Error('Authentication required')
     if (writing.value) throw new Error('A cart update is already running')

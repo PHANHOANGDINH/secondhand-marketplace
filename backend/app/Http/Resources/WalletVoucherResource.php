@@ -5,7 +5,11 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** A wallet entry: the voucher, where it came from and what it can do now. */
+/**
+ * Dữ liệu voucher trong kho của người mua.
+ *
+ * A wallet entry: the voucher, where it came from and what it can do now.
+ */
 class WalletVoucherResource extends JsonResource
 {
     public function toArray(Request $request): array

@@ -1,3 +1,4 @@
+// Bình luận của một video.
 import { localizeValidationMessage } from '../utils/validationLabels'
 import { computed, onScopeDispose, ref, toValue, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
@@ -5,6 +6,7 @@ import { listVideoComments, createVideoComment, hideVideoComment } from '../api/
 import { domainError } from '../api/domain.api'
 import { realtimeConnection, subscribeRealtime } from './auctionEcho'
 
+/** Tải, nghe, gửi và ẩn bình luận. */
 export function useVideoComments(videoId) {
   const auth = useAuthStore()
   const rows = ref([]),
@@ -25,6 +27,7 @@ export function useVideoComments(videoId) {
   const hidden = new Set(),
     live = new Map()
   const sort = (a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)
+  /** Gộp bình luận, bỏ trùng và bỏ bình luận đã ẩn. */
   function merge(values) {
     rows.value = [
       ...new Map(
@@ -32,6 +35,7 @@ export function useVideoComments(videoId) {
       ).values(),
     ].sort(sort)
   }
+  /** Thêm bình luận mới. */
   function insert(payload) {
     if (String(payload.video_id) !== String(toValue(videoId))) return
     const comment = payload.comment
@@ -42,12 +46,14 @@ export function useVideoComments(videoId) {
     merge([...rows.value, comment])
     if (!exists) change.value++
   }
+  /** Bỏ bình luận vừa bị ẩn. */
   function remove(payload) {
     if (String(payload.video_id) !== String(toValue(videoId))) return
     hidden.add(String(payload.comment_id))
     live.delete(String(payload.comment_id))
     merge(rows.value)
   }
+  /** Tải lại bình luận. */
   async function refresh() {
     const id = toValue(videoId),
       g = generation,
@@ -74,6 +80,7 @@ export function useVideoComments(videoId) {
       if (g === generation && seq === request) loading.value = false
     }
   }
+  /** Tải bình luận cũ hơn. */
   async function older() {
     if (olderBusy.value || !hasOlder.value || !cursor) return
     const id = toValue(videoId),
@@ -93,6 +100,7 @@ export function useVideoComments(videoId) {
       if (g === generation) olderBusy.value = false
     }
   }
+  /** Gửi bình luận. */
   async function send(body) {
     if (sending.value || !auth.isAuthenticated) return false
     const id = toValue(videoId),
@@ -112,6 +120,7 @@ export function useVideoComments(videoId) {
       if (g === generation) sending.value = false
     }
   }
+  /** Ẩn bình luận. */
   async function hide(id) {
     if (managing.value) return
     const g = generation,

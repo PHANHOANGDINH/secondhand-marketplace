@@ -1,3 +1,4 @@
+<!-- Trang hồ sơ cá nhân. -->
 <script setup>
 import PageHeader from '../components/ui/PageHeader.vue'
 import { onMounted, reactive, ref } from 'vue'

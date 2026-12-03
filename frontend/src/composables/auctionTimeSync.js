@@ -1,3 +1,5 @@
+// Đồng hồ khớp giờ máy chủ.
+// Tạo đồng hồ đếm giờ theo giờ máy chủ.
 // Display clock only. Bid validity always comes from the REST backend.
 export function createAuctionClock({
   clientNow = Date.now,

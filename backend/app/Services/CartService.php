@@ -17,22 +17,32 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+/** Giỏ hàng của người mua. */
 class CartService
 {
     public function __construct(private ProductQuery $products) {}
 
+    /** Chặn tài khoản bị khóa hoặc đã xóa. */
     private function activeBuyer(User $user): void
     {
         abort_unless($user->status === UserStatus::ACTIVE && ! $user->trashed(), 403);
     }
 
-    /** Caller holds the buyer row lock, including when the cart does not exist. */
+    /**
+     * Lấy giỏ hàng kèm khóa, tạo mới nếu chưa có.
+     *
+     * Caller holds the buyer row lock, including when the cart does not exist.
+     */
     private function lockedCart(User $buyer): Cart
     {
         return $buyer->cart()->lockForUpdate()->first() ?? $buyer->cart()->create();
     }
 
-    /** @return array{cart: Cart, items: array, total_quantity: int, subtotal: string, available_subtotal: string} */
+    /**
+     * Đọc giỏ hàng: từng món, tổng số lượng, tổng tiền.
+     *
+     * @return array{cart: Cart, items: array, total_quantity: int, subtotal: string, available_subtotal: string}
+     */
     public function read(User $user): array
     {
         return DB::transaction(function () use ($user): array {
@@ -56,6 +66,8 @@ class CartService
     }
 
     /**
+     * Tính giá từng món và lý do không mua được (hết hàng, đang đấu giá, đang giữ cho người khác…).
+     *
      * @param  Collection<int, CartItem>  $items
      * @return array<int, array{item: CartItem, public: bool, reason: ?string, subtotal: ?string}>
      */
@@ -90,7 +102,11 @@ class CartService
         })->all();
     }
 
-    /** @return array{item: array, created: bool} */
+    /**
+     * Thêm sản phẩm vào giỏ.
+     *
+     * @return array{item: array, created: bool}
+     */
     public function add(User $user, int $productId, int $quantity): array
     {
         $product = Product::withTrashed()->findOrFail($productId);
@@ -99,7 +115,11 @@ class CartService
         return ['item' => $this->describe(new Collection([$item]), $user)[0], 'created' => $created];
     }
 
-    /** @return array{item: CartItem, public: bool, reason: ?string, subtotal: ?string} */
+    /**
+     * Đổi số lượng một món.
+     *
+     * @return array{item: CartItem, public: bool, reason: ?string, subtotal: ?string}
+     */
     public function update(User $user, CartItem $item, int $quantity): array
     {
         Gate::forUser($user)->authorize('update', $item);
@@ -109,7 +129,11 @@ class CartService
         return $this->describe(new Collection([$saved]), $user)[0];
     }
 
-    /** @return array{0: CartItem, 1: bool} */
+    /**
+     * Phần chung của thêm và sửa: khóa dữ liệu, kiểm tra tồn kho rồi lưu.
+     *
+     * @return array{0: CartItem, 1: bool}
+     */
     private function write(User $user, Product $product, int $quantity, ?CartItem $existing = null): array
     {
         $ownerId = Shop::withTrashed()->whereKey($product->shop_id)->value('owner_id');
@@ -149,6 +173,7 @@ class CartService
         }, 3);
     }
 
+    /** Bỏ một món khỏi giỏ. */
     public function remove(User $user, CartItem $item): void
     {
         Gate::forUser($user)->authorize('delete', $item);
@@ -161,6 +186,7 @@ class CartService
         }, 3);
     }
 
+    /** Xóa sạch giỏ hàng. */
     public function clear(User $user): void
     {
         DB::transaction(function () use ($user): void {

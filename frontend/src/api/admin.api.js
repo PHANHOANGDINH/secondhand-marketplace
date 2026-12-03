@@ -1,3 +1,4 @@
+// Gọi API quản trị: tổng quan, người dùng, đánh giá, đơn hàng, đối soát, đấu giá.
 import { read, mutate } from './domain.api'
 export const getAdminDashboard = async () => (await read('admin/dashboard')).data
 export const listAdminUsers = (params) => read('admin/users', params)

@@ -9,8 +9,10 @@ use App\Services\EmailVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/** API xác minh email. */
 class EmailVerificationController extends Controller
 {
+    /** Xác minh bằng đường dẫn trong email. */
     public function verify(Request $request, EmailVerificationService $verification, int $id, string $hash): JsonResponse
     {
         if (! $request->hasValidRelativeSignature() || ! $verification->verifyLink($id, $hash)) {
@@ -20,6 +22,7 @@ class EmailVerificationController extends Controller
         return response()->json(['message' => 'Email verified. Please sign in.']);
     }
 
+    /** Xác minh bằng mã 6 số. */
     public function verifyCode(VerifyEmailCodeRequest $request, EmailVerificationService $verification): JsonResponse
     {
         $data = $request->validated();
@@ -30,7 +33,11 @@ class EmailVerificationController extends Controller
         return response()->json(['message' => 'Email verified. Please sign in.']);
     }
 
-    /** The answer is the same whether or not the account exists or still needs verification. */
+    /**
+     * Gửi lại email xác minh.
+     *
+     * The answer is the same whether or not the account exists or still needs verification.
+     */
     public function resend(ForgotPasswordRequest $request, EmailVerificationService $verification): JsonResponse
     {
         $verification->resend($request->safe()->string('email')->toString());

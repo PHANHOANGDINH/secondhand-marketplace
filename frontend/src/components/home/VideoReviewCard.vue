@@ -1,3 +1,4 @@
+<!-- Thẻ video đánh giá. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatPrice } from '../../composables/productPresentation'

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReturnReason;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra yêu cầu trả hàng mới. */
 class StoreReturnRequest extends DomainRequest
 {
     public function rules(): array

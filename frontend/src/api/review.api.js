@@ -1,3 +1,4 @@
+// Gọi API đánh giá sản phẩm.
 import { read, mutate } from './domain.api'
 export const listProductReviews = (slug, params) =>
   read(`products/${encodeURIComponent(slug)}/reviews`, params)
@@ -8,6 +9,7 @@ export const createReview = async (itemId, data) =>
 export const updateReview = async (id, data) => (await mutate('patch', `reviews/${id}`, data)).data
 // One optional MP4/WebM video per review; uploading again replaces it.
 export const REVIEW_VIDEO_MAX_BYTES = 50 * 1024 * 1024
+/** Gắn video vào đánh giá. */
 export async function uploadReviewVideo(id, file) {
   const data = new FormData()
   data.append('video', file)

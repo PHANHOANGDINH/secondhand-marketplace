@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Models\Conversation;
 use App\Models\User;
 
+/** Quyền với hội thoại: chỉ người tham gia. */
 class ConversationPolicy
 {
     public function create(User $user): bool

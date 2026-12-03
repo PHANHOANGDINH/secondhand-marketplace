@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra quyết định về kháng nghị. */
 class DecideShopAppealRequest extends DomainRequest
 {
     public function rules(): array

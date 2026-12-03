@@ -1,3 +1,4 @@
+// Nhãn và định dạng ngày cho báo cáo vi phạm.
 export const reportTypes = {
   PRODUCT: 'Sản phẩm',
   SHOP: 'Gian hàng',
@@ -25,6 +26,7 @@ export const reportActions = {
   RESOLVED: [],
   DISMISSED: [],
 }
+/** Định dạng ngày giờ của báo cáo. */
 export const reportDate = (value) =>
   value
     ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })

@@ -1,3 +1,4 @@
+<!-- Biểu mẫu yêu cầu trả hàng. -->
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'

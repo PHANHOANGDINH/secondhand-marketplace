@@ -1,3 +1,4 @@
+<!-- Các trang thông tin: trợ giúp, an toàn, liên hệ, giới thiệu, điều khoản, bảo mật. -->
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import PageHeader from '../components/ui/PageHeader.vue'

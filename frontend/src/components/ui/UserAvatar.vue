@@ -1,3 +1,4 @@
+<!-- Ảnh đại diện hoặc chữ cái đầu tên. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 // A person's picture, or their initials when there is none or it fails to load. Decoration only: the

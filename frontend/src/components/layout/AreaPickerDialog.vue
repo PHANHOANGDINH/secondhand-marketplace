@@ -1,3 +1,4 @@
+<!-- Hộp thoại chọn khu vực. -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import AccessibleDialog from '../ui/AccessibleDialog.vue'

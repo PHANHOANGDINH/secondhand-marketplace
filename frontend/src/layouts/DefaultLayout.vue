@@ -1,3 +1,4 @@
+<!-- Khung chung của trang: đầu trang, menu, chân trang, tin nhắn, thông báo. -->
 <script setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { provideNotifications } from '../composables/useNotifications'

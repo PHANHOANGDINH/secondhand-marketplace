@@ -1,3 +1,4 @@
+<!-- Việc người bán cần xử lý. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import { getActionCenter } from '../../api/inventory.api'

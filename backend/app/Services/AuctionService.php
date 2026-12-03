@@ -24,16 +24,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
+/** Nghiệp vụ đấu giá: tạo phiên, trả giá, bắt đầu, kết thúc, hủy. */
 class AuctionService
 {
     public function __construct(private ProductQuery $products) {}
 
+    /** Các phiên đấu giá được hiển thị công khai. */
     public function publicQuery(): Builder
     {
         return Auction::whereIn('product_id', $this->products->publicVisible()->select('products.id'))->where('status', '!=', AuctionStatus::CANCELLED)->with('product:id,name,slug')->withCount('bids');
     }
 
     /**
+     * Khóa tài khoản, gian hàng, danh mục, sản phẩm theo đúng thứ tự và kiểm tra sản phẩm còn bán được.
+     *
      * Lock in the marketplace's user -> shop -> category -> product order before the auction.
      *
      * @return array{Product, Shop, ?User, bool}
@@ -63,6 +67,7 @@ class AuctionService
         return [$product, $shop, $actor ? $users->get($actor->id) : null, $visible];
     }
 
+    /** Người bán tạo phiên đấu giá. */
     public function create(User $seller, array $data): Auction
     {
         $data = Validator::make($data, (new StoreAuctionRequest)->rules())->validate();
@@ -88,6 +93,7 @@ class AuctionService
         }
     }
 
+    /** Trả giá; nếu trả ở những giây cuối thì phiên được kéo dài thêm. */
     public function placeBid(User $bidder, Auction $auction, string $amount): Bid
     {
         Validator::make(['amount' => $amount], ['amount' => ['required', new DecimalPrice]])->validate();
@@ -129,6 +135,7 @@ class AuctionService
         }, 3);
     }
 
+    /** Chuyển phiên sang đang diễn ra khi đến giờ. */
     public function start(Auction $auction): Auction
     {
         return DB::transaction(function () use ($auction): Auction {
@@ -146,6 +153,7 @@ class AuctionService
         }, 3);
     }
 
+    /** Người bán hủy phiên khi chưa có ai trả giá. */
     public function cancel(User $seller, Auction $auction): Auction
     {
         return DB::transaction(function () use ($seller, $auction): Auction {
@@ -162,7 +170,11 @@ class AuctionService
         }, 3);
     }
 
-    /** Admin cancellation: allowed after bids, which stay in history; every participant is told why. */
+    /**
+     * Quản trị viên hủy phiên, kể cả khi đã có người trả giá.
+     *
+     * Admin cancellation: allowed after bids, which stay in history; every participant is told why.
+     */
     public function cancelByAdmin(User $admin, Auction $auction, array $data): Auction
     {
         return DB::transaction(function () use ($admin, $auction, $data): Auction {
@@ -179,7 +191,11 @@ class AuctionService
         }, 3);
     }
 
-    /** Runs inside the shop moderation (or fee lock) transaction, after the shop is locked; `$admin` null: the system. */
+    /**
+     * Hủy mọi phiên đang mở của gian hàng bị khóa.
+     *
+     * Runs inside the shop moderation (or fee lock) transaction, after the shop is locked; `$admin` null: the system.
+     */
     public function cancelForSuspendedShop(?User $admin, Shop $shop, string $reason): int
     {
         $auctions = Auction::whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->whereIn('product_id', Product::withTrashed()->where('shop_id', $shop->id)->select('id'))->orderBy('id')->lockForUpdate()->get();
@@ -192,7 +208,11 @@ class AuctionService
         return $auctions->count();
     }
 
-    /** The single place an auction becomes CANCELLED; the generated active_product_id frees the product. */
+    /**
+     * Nơi duy nhất chuyển phiên sang trạng thái đã hủy.
+     *
+     * The single place an auction becomes CANCELLED; the generated active_product_id frees the product.
+     */
     private function close(Auction $locked, ?string $reason, bool $notifyBidders): void
     {
         $locked->forceFill(['status' => AuctionStatus::CANCELLED])->save();
@@ -200,6 +220,7 @@ class AuctionService
         $this->statusChanged($locked);
     }
 
+    /** Kết thúc phiên đã hết giờ và chọn người thắng. */
     public function finalize(Auction $auction): Auction
     {
         return DB::transaction(function () use ($auction): Auction {
@@ -216,6 +237,8 @@ class AuctionService
     }
 
     /**
+     * "Bán ngay": người bán chốt giá cao nhất và kết thúc phiên sớm.
+     *
      * "Bán ngay": during a live auction the seller accepts the current highest bid, which ends the auction at once.
      * The seller confirms the bid they saw (expected_bid_id); a newer bid makes this a 409 so they can look again.
      */
@@ -242,7 +265,11 @@ class AuctionService
         }, 3);
     }
 
-    /** The single place an auction becomes ENDED; an early end (seller accepted a bid) also moves ends_at to now. */
+    /**
+     * Nơi duy nhất chuyển phiên sang trạng thái đã kết thúc.
+     *
+     * The single place an auction becomes ENDED; an early end (seller accepted a bid) also moves ends_at to now.
+     */
     private function end(Auction $locked, ?Bid $winner, ?CarbonImmutable $endedAt = null): void
     {
         $locked->forceFill([
@@ -254,6 +281,7 @@ class AuctionService
         $this->statusChanged($locked);
     }
 
+    /** Giá tối thiểu của lượt trả tiếp theo; null nếu phiên đã đóng. */
     public static function minimumNextBid(Auction $auction, int $bidCount): ?string
     {
         if (in_array($auction->status, [AuctionStatus::ENDED, AuctionStatus::CANCELLED], true)) {
@@ -264,6 +292,7 @@ class AuctionService
         return bccomp($minimum, '9999999999999.99', 2) > 0 ? null : $minimum;
     }
 
+    /** Phát sự kiện đổi trạng thái phiên cho người đang xem. */
     private function statusChanged(Auction $auction): void
     {
         event(new AuctionStatusChanged(['auction_id' => (string) $auction->id, 'status' => $auction->status->value, 'starts_at' => $auction->starts_at->toISOString(), 'ends_at' => $auction->ends_at->toISOString(), 'current_price' => $auction->current_price, 'updated_at' => $auction->updated_at->toISOString(), 'server_time' => now()->toISOString()]));

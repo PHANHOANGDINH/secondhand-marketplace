@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc người dùng (quản trị). */
 class AdminUserListRequest extends DomainRequest
 {
     public function rules(): array

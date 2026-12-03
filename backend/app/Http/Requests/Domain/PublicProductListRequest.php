@@ -9,6 +9,7 @@ use App\Services\ShopService;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/** Kiểm tra bộ lọc sản phẩm công khai. */
 class PublicProductListRequest extends DomainRequest
 {
     protected function prepareForValidation(): void

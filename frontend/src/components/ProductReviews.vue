@@ -1,3 +1,4 @@
+<!-- Đánh giá trên trang sản phẩm. -->
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'

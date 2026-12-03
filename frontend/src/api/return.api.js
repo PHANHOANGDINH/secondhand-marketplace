@@ -1,3 +1,4 @@
+// Gọi API trả hàng.
 import { read, mutate } from './domain.api'
 
 // Returns after delivery. Amounts come from the server; the screens only show them.

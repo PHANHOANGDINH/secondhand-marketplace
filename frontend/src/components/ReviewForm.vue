@@ -1,3 +1,4 @@
+<!-- Biểu mẫu đánh giá sản phẩm. -->
 <script setup>
 import { ref } from 'vue'
 import {

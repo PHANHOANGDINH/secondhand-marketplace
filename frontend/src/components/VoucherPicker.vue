@@ -1,3 +1,4 @@
+<!-- Chọn voucher khi đặt hàng. -->
 <script setup>
 import { computed } from 'vue'
 import { formatPrice, voucherSummary } from '../composables/productPresentation'

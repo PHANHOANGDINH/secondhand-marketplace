@@ -10,10 +10,18 @@ use App\Models\VoucherRedemption;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 
-/** The buyer's voucher wallet: public vouchers saved from shop pages and vouchers earned by missions. */
+/**
+ * Kho voucher của người mua.
+ *
+ * The buyer's voucher wallet: public vouchers saved from shop pages and vouchers earned by missions.
+ */
 class VoucherWalletService
 {
-    /** Saves a public voucher that is running now. Saving twice is harmless. */
+    /**
+     * Lưu voucher vào kho.
+     *
+     * Saves a public voucher that is running now. Saving twice is harmless.
+     */
     public function save(User $buyer, Voucher $voucher): UserVoucher
     {
         abort_unless($voucher->visibility === Voucher::PUBLIC, 404);
@@ -31,7 +39,11 @@ class VoucherWalletService
         }
     }
 
-    /** Wallet entries with what each voucher can do now: USABLE, SCHEDULED, USED or EXPIRED. */
+    /**
+     * Các voucher trong kho kèm tình trạng hiện tại.
+     *
+     * Wallet entries with what each voucher can do now: USABLE, SCHEDULED, USED or EXPIRED.
+     */
     public function wallet(User $buyer): Collection
     {
         $rows = UserVoucher::where('user_id', $buyer->id)->with('voucher.shop')->latest('id')->limit(200)->get();

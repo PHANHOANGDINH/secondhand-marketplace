@@ -1,3 +1,4 @@
+// Hướng dẫn chỉ hiện lần đầu.
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -5,6 +6,7 @@ const PREFIX = 'passlai:first-time'
 export const firstTimeKeys = ['welcome', 'quick-listing', 'auction-room', 'shop-created', 'area']
 const storageKey = (userId, key) => `${PREFIX}:${userId}:${key}`
 
+// Người dùng đã xem hướng dẫn này chưa.
 // Storage can be missing, full or blocked. Any failure counts as "already seen",
 // so a broken browser never shows the same guide again and again.
 function hasSeen(userId, key) {
@@ -15,6 +17,7 @@ function hasSeen(userId, key) {
     return true
   }
 }
+/** Ghi nhớ đã xem. */
 function remember(userId, key) {
   if (!userId) return
   try {
@@ -24,7 +27,11 @@ function remember(userId, key) {
   }
 }
 
-/** Forget every guide of one user ("Xem lại hướng dẫn"). Returns false when storage is unusable. */
+/**
+ * Cho xem lại mọi hướng dẫn.
+ *
+ * Forget every guide of one user ("Xem lại hướng dẫn"). Returns false when storage is unusable.
+ */
 export function resetFirstTime(userId) {
   if (!userId) return false
   try {
@@ -36,6 +43,8 @@ export function resetFirstTime(userId) {
 }
 
 /**
+ * Trạng thái của một hướng dẫn.
+ *
  * Per-user "first time" flag kept in localStorage.
  * `pending` is true until the signed-in user has seen or skipped the guide named `key`.
  */
@@ -46,6 +55,7 @@ export function useFirstTime(key) {
     seen.value = hasSeen(auth.user?.id, key)
   }
   watch(() => auth.user?.id, refresh, { immediate: true })
+  /** Đánh dấu đã xem. */
   function markSeen() {
     remember(auth.user?.id, key)
     seen.value = true

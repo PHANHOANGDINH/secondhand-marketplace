@@ -1,3 +1,4 @@
+<!-- Sản phẩm của gian hàng. -->
 <script setup>
 import { ref, watch } from 'vue'
 import { listProducts } from '../api/product.api'

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use App\Models\VideoComment;
 
+/** Kiểm tra bình luận mới. */
 class StoreVideoCommentRequest extends DomainRequest
 {
     public function authorize(): bool

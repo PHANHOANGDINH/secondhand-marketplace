@@ -1,3 +1,4 @@
+<!-- Người bán: tồn kho. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'

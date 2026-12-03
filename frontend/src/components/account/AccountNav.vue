@@ -1,3 +1,4 @@
+<!-- Menu trang tài khoản. -->
 <template>
   <nav class="account-nav" aria-label="Điều hướng tài khoản">
     <RouterLink to="/account" exact-active-class="active">Tài khoản</RouterLink

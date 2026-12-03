@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
+ * Nhiệm vụ mua hàng nhận voucher.
+ *
  * Missions: "complete an order of at least X (at this shop) and get a voucher for a later order".
  * A reward is a new PRIVATE voucher in the buyer's wallet, given only once the return window of the order has
  * passed without a return (so buying and returning does not earn rewards). One reward per mission and order part.
@@ -29,6 +31,7 @@ class VoucherMissionService
 
     public function __construct(private AuditService $audit) {}
 
+    /** Tạo nhiệm vụ. */
     public function create(User $actor, ?Shop $shop, array $data): VoucherMission
     {
         return DB::transaction(function () use ($actor, $shop, $data): VoucherMission {
@@ -45,7 +48,11 @@ class VoucherMissionService
         });
     }
 
-    /** Turns a mission on or off; `expected_status` guards against stale screens. */
+    /**
+     * Bật hoặc tắt nhiệm vụ.
+     *
+     * Turns a mission on or off; `expected_status` guards against stale screens.
+     */
     public function setStatus(User $actor, VoucherMission $mission, string $expected, string $status): VoucherMission
     {
         return DB::transaction(function () use ($actor, $mission, $expected, $status): VoucherMission {
@@ -60,7 +67,11 @@ class VoucherMissionService
         });
     }
 
-    /** Rewards order parts whose return window has passed. Returns how many vouchers were given. */
+    /**
+     * Tặng voucher cho các đơn đã qua hạn trả hàng.
+     *
+     * Rewards order parts whose return window has passed. Returns how many vouchers were given.
+     */
     public function awardDue(int $limit = 200): int
     {
         $window = (int) config('returns.window_days');
@@ -94,6 +105,7 @@ class VoucherMissionService
         return $given;
     }
 
+    /** Tặng voucher cho một đơn. */
     private function award(VoucherMission $mission, ShopOrder $part): bool
     {
         $buyerId = $part->order->buyer_id;
@@ -125,6 +137,7 @@ class VoucherMissionService
         }
     }
 
+    /** Tạo mã voucher không trùng. */
     private function code(): string
     {
         do {
@@ -135,6 +148,7 @@ class VoucherMissionService
         return $code;
     }
 
+    /** Báo người mua vừa được tặng voucher. */
     private function notify(int $buyerId, Voucher $voucher, VoucherMission $mission, ShopOrder $part): void
     {
         $user = User::find($buyerId);

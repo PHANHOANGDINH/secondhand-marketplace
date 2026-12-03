@@ -1,3 +1,4 @@
+<!-- Bảng sổ công nợ. -->
 <script setup>
 import { formatPrice, formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 

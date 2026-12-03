@@ -5,7 +5,11 @@ namespace App\Notifications;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-/** The mail sent after registering: a signed link and a code, either one confirms the address. */
+/**
+ * Email xác minh tài khoản.
+ *
+ * The mail sent after registering: a signed link and a code, either one confirms the address.
+ */
 class VerifyEmailNotification extends Notification
 {
     public function __construct(private string $url, private int $minutes, private string $code, private int $codeMinutes) {}

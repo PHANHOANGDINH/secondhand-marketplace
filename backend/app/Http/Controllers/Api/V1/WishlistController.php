@@ -13,10 +13,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 
+/** API sản phẩm yêu thích. */
 class WishlistController extends Controller
 {
     public function __construct(private ProductQuery $query) {}
 
+    /** Danh sách yêu thích. */
     public function index(WishlistListRequest $request): AnonymousResourceCollection
     {
         $userId = $request->user()->id;
@@ -28,6 +30,7 @@ class WishlistController extends Controller
         return ProductResource::collection($query->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Thêm vào yêu thích. */
     public function store(DomainRequest $request, string $product): JsonResponse
     {
         DB::transaction(function () use ($request, $product): void {
@@ -38,6 +41,7 @@ class WishlistController extends Controller
         return response()->json(['data' => ['is_wishlisted' => true]]);
     }
 
+    /** Bỏ yêu thích. */
     public function destroy(DomainRequest $request, string $product): JsonResponse
     {
         Wishlist::where('user_id', $request->user()->id)->where('product_id', $product)->delete();

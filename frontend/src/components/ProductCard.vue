@@ -1,3 +1,4 @@
+<!-- Thẻ sản phẩm trong danh sách. -->
 <script setup>
 import { computed } from 'vue'
 import ProductPhoto from './ProductPhoto.vue'

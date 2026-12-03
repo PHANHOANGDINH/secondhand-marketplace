@@ -1,3 +1,4 @@
+<!-- Trang sản phẩm yêu thích. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { onUnmounted, ref, watch } from 'vue'

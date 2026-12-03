@@ -13,11 +13,16 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
+/** Quy trình thanh toán ZaloPay của đơn hàng. */
 class ZaloPayService
 {
     public function __construct(private ZaloPayGateway $gateway, private AuditService $audit, private OrderLocks $locks) {}
 
-    /** Call only while holding the Order lock (or creating the Order). */
+    /**
+     * Tạo một lượt thanh toán mới.
+     *
+     * Call only while holding the Order lock (or creating the Order).
+     */
     public function newAttempt(Order $order, int $number, array $channels = [], ?string $key = null): Payment
     {
         $this->gateway->configured();
@@ -26,6 +31,7 @@ class ZaloPayService
         return $order->payments()->create(['attempt_number' => $number, 'method' => PaymentMethod::ZALOPAY, 'status' => PaymentStatus::PENDING, 'amount' => $order->total_amount, 'currency' => 'VND', 'transaction_reference' => now('Asia/Ho_Chi_Minh')->format('ymd').'_'.str_replace('-', '', (string) Str::uuid()), 'request_key' => $key, 'preferred_payment_method' => $channels, 'gateway_app_id' => (int) config('zalopay.app_id'), 'gateway_app_time' => now()->getTimestampMs(), 'expires_at' => now()->addSeconds(config('zalopay.expire_seconds'))]);
     }
 
+    /** Gửi lượt thanh toán sang ZaloPay để lấy đường dẫn. */
     public function start(Payment $payment): void
     {
         $this->gateway->configured();
@@ -63,6 +69,7 @@ class ZaloPayService
         });
     }
 
+    /** Đánh dấu lượt thanh toán thất bại. */
     private function fail(Payment $payment, string $code): void
     {
         $payment->update(['status' => PaymentStatus::FAILED, 'failed_at' => now(), 'failure_code' => $code, 'order_url' => null]);
@@ -70,6 +77,8 @@ class ZaloPayService
     }
 
     /**
+     * Nhận kết quả ZaloPay gửi về.
+     *
      * ZaloPay callback: 1 = accepted now, 2 = the same transaction was already recorded, -1 = rejected
      * (bad MAC, unknown or mismatched payment). The log carries the references and only a MAC prefix.
      */
@@ -88,6 +97,7 @@ class ZaloPayService
         return $code;
     }
 
+    /** Đối chiếu dữ liệu nhận được với lượt thanh toán. */
     private function handleCallback(array $data): int
     {
         $reference = $data['app_trans_id'] ?? null;
@@ -102,6 +112,7 @@ class ZaloPayService
         return $this->confirm($payment, $data);
     }
 
+    /** Chủ động hỏi ZaloPay để cập nhật trạng thái. */
     public function sync(Payment $payment): Payment
     {
         if ($payment->status === PaymentStatus::PENDING && ! $payment->gateway_requested_at && $payment->expires_at?->isPast()) {
@@ -136,6 +147,7 @@ class ZaloPayService
         return $payment->refresh();
     }
 
+    /** Ghi nhận đã nhận tiền, hoặc chuyển sang đối soát nếu tiền về muộn. */
     private function confirm(Payment $payment, array $data): int
     {
         $amount = $data['amount'] ?? null;
@@ -200,6 +212,7 @@ class ZaloPayService
         }
     }
 
+    /** Thanh toán lại đơn có lượt trước thất bại. */
     public function retry(User $user, Order $order, string $key, array $channels): Payment
     {
         Gate::forUser($user)->authorize('view', $order);
@@ -234,6 +247,7 @@ class ZaloPayService
         return $payment->refresh();
     }
 
+    /** Đơn có thể thanh toán lại hay không. */
     public static function canRetry(Order $order): bool
     {
         $payments = $order->payments;

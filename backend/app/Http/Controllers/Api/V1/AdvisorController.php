@@ -8,9 +8,14 @@ use App\Http\Requests\Domain\AdvisorChatRequest;
 use App\Services\AdvisorService;
 use Illuminate\Http\JsonResponse;
 
-/** The advisor chatbot: answers from marketplace data. Nothing about the conversation is stored, the photo included. */
+/**
+ * API chatbot tư vấn giá.
+ *
+ * The advisor chatbot: answers from marketplace data. Nothing about the conversation is stored, the photo included.
+ */
 class AdvisorController extends Controller
 {
+    /** Nhận câu hỏi và trả về câu trả lời kèm nguồn. */
     public function chat(AdvisorChatRequest $request, AdvisorService $advisor): JsonResponse
     {
         $history = array_map(fn (array $turn): array => ['role' => $turn['role'], 'text' => trim($turn['text'])], $request->validated('history') ?? []);

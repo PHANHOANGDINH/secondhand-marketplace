@@ -1,3 +1,4 @@
+<!-- Nút dạng biểu tượng. -->
 <script setup>
 import { RouterLink } from 'vue-router'
 import AppIcon from './AppIcon.vue'

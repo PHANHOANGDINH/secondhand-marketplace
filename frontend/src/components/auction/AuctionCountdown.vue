@@ -1,3 +1,4 @@
+<!-- Đồng hồ đếm ngược. -->
 <script setup>
 import { useAuctionCountdown } from '../../composables/useAuctionCountdown'
 const props = defineProps({

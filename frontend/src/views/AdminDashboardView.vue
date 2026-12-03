@@ -1,3 +1,4 @@
+<!-- Quản trị: tổng quan. -->
 <script setup>
 import { getRoleLabel } from '../utils/labels'
 import PageHeader from '../components/ui/PageHeader.vue'

@@ -12,6 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 
+/** Người dùng (người mua, người bán hoặc quản trị viên). */
 class User extends Authenticatable
 {
     use HasFactory, Notifiable, SoftDeletes;
@@ -22,7 +23,11 @@ class User extends Authenticatable
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    /** New accounts must confirm their address before signing in; older ones are exempt (config/auth.php). */
+    /**
+     * Có phải xác minh email trước khi đăng nhập hay không.
+     *
+     * New accounts must confirm their address before signing in; older ones are exempt (config/auth.php).
+     */
     public function requiresEmailVerification(): bool
     {
         return ! $this->hasVerifiedEmail()

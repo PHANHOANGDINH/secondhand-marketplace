@@ -15,10 +15,12 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/** API tin nhắn. */
 class ConversationController extends Controller
 {
     public function __construct(private MessagingService $service) {}
 
+    /** Danh sách hội thoại. */
     public function index(Domain\ConversationListRequest $request): AnonymousResourceCollection
     {
         Gate::authorize('create', Conversation::class);
@@ -29,6 +31,7 @@ class ConversationController extends Controller
         return ConversationResource::collection($conversations)->additional(['unread_total' => $this->service->unreadTotal($request->user())]);
     }
 
+    /** Mở hội thoại mới. */
     public function store(Domain\StartConversationRequest $request): JsonResponse
     {
         $conversation = $this->service->start($request->user(), $request->validated());
@@ -38,6 +41,7 @@ class ConversationController extends Controller
         return (new ConversationResource($resource))->response()->setStatusCode($conversation->wasRecentlyCreated ? 201 : 200);
     }
 
+    /** Các tin nhắn của hội thoại. */
     public function messages(Domain\MessageListRequest $request, Conversation $conversation): AnonymousResourceCollection
     {
         Gate::authorize('view', $conversation);
@@ -54,12 +58,17 @@ class ConversationController extends Controller
         return MessageResource::collection($query->with('attachments')->paginate($request->integer('per_page', 30))->withQueryString());
     }
 
+    /** Gửi tin nhắn. */
     public function send(Domain\SendMessageRequest $request, Conversation $conversation): JsonResponse
     {
         return (new MessageResource($this->service->send($request->user(), $conversation, (string) $request->validated('body', ''), $request->file('attachments', []))))->response()->setStatusCode(201);
     }
 
-    /** A photo or video of a message, only for the two people in the conversation (stored privately). */
+    /**
+     * Xem ảnh hoặc video trong tin nhắn.
+     *
+     * A photo or video of a message, only for the two people in the conversation (stored privately).
+     */
     public function attachment(Domain\DomainRequest $request, Conversation $conversation, MessageAttachment $attachment): StreamedResponse
     {
         Gate::authorize('view', $conversation);
@@ -69,6 +78,7 @@ class ConversationController extends Controller
         return Storage::disk(MessagingService::DISK)->response($attachment->path, null, ['Content-Type' => $attachment->mime_type, 'Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
+    /** Đánh dấu đã đọc. */
     public function read(Domain\ReadConversationRequest $request, Conversation $conversation): JsonResponse
     {
         $checkpoint = $this->service->markRead($request->user(), $conversation, $request->integer('last_message_id'));

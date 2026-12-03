@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Services\DecimalPrice;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra khoản chuyển khoản cần ghi nhận. */
 class LedgerPaymentRequest extends DomainRequest
 {
     public function rules(): array

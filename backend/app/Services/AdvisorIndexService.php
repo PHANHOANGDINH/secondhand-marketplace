@@ -15,6 +15,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
+ * Xây dựng chỉ mục tìm kiếm (vector) cho chatbot tư vấn giá.
+ *
  * Builds the advisor's search index:
  *  - sold items of completed shop orders (cash collected or paid online), leaving out items refunded through
  *    a return. Each item becomes an anonymised text: product, category, condition, unit price, quantity, how it
@@ -28,6 +30,7 @@ class AdvisorIndexService
 
     public function __construct(private GeminiClient $gemini, private AdvisorCatalog $catalog) {}
 
+    /** Các món đã bán thành công và không bị hoàn tiền. */
     public static function eligible(): Builder
     {
         return OrderItem::query()
@@ -36,7 +39,11 @@ class AdvisorIndexService
             ->whereNotExists(fn ($q) => $q->from('return_requests')->whereColumn('return_requests.order_item_id', 'order_items.id')->where('return_requests.status', ReturnStatus::REFUNDED->value));
     }
 
-    /** @return array{added: int, updated: int, removed: int, pending: int} */
+    /**
+     * Cập nhật chỉ mục: thêm mới, sửa thay đổi, xóa món không còn phù hợp.
+     *
+     * @return array{added: int, updated: int, removed: int, pending: int}
+     */
     public function sync(int $limit = 200): array
     {
         $orders = $this->syncOrders($limit);
@@ -45,7 +52,11 @@ class AdvisorIndexService
         return array_map(fn (string $key): int => $orders[$key] + $catalog[$key], ['added' => 'added', 'updated' => 'updated', 'removed' => 'removed', 'pending' => 'pending']);
     }
 
-    /** @return array{added: int, updated: int, removed: int, pending: int} */
+    /**
+     * Đồng bộ phần tin đang bán và phiên đấu giá.
+     *
+     * @return array{added: int, updated: int, removed: int, pending: int}
+     */
     private function syncCatalog(int $limit): array
     {
         $model = $this->gemini->embeddingModel();
@@ -79,7 +90,11 @@ class AdvisorIndexService
         return $result;
     }
 
-    /** @return array{added: int, updated: int, removed: int, pending: int} */
+    /**
+     * Đồng bộ phần món đã bán trong đơn hoàn tất.
+     *
+     * @return array{added: int, updated: int, removed: int, pending: int}
+     */
     private function syncOrders(int $limit): array
     {
         $model = $this->gemini->embeddingModel();
@@ -116,7 +131,11 @@ class AdvisorIndexService
         return $result;
     }
 
-    /** @return array<int, string> order item id => text */
+    /**
+     * Viết mô tả ẩn danh cho từng món đã bán (không đọc dữ liệu người mua).
+     *
+     * @return array<int, string> order item id => text
+     */
     public function describe(Collection $items): array
     {
         $products = Product::withTrashed()->whereIn('id', $items->pluck('product_id'))->get(['id', 'category_id', 'condition'])->keyBy('id');

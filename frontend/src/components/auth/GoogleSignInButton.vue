@@ -1,3 +1,4 @@
+<!-- Nút đăng nhập bằng Google. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { googleClientId, loadGoogleIdentity } from '../../utils/googleIdentity'

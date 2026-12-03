@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra dữ liệu sửa hồ sơ. */
 class UpdateProfileRequest extends DomainRequest
 {
     public function rules(): array

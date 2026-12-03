@@ -13,11 +13,16 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
+/** API đánh giá gian hàng. */
 class ShopReviewController extends Controller
 {
     public function __construct(private ShopReviewService $service, private ShopService $shops) {}
 
-    /** Public: published ratings of a public shop, newest first, with the star summary. */
+    /**
+     * Đánh giá của một gian hàng.
+     *
+     * Public: published ratings of a public shop, newest first, with the star summary.
+     */
     public function index(ReviewListRequest $request, string $slug): AnonymousResourceCollection
     {
         $shop = $this->shops->publicQuery()->where('slug', $slug)->firstOrFail();
@@ -26,7 +31,11 @@ class ShopReviewController extends Controller
             ->additional(['summary' => ShopReviewService::summary($shop->id)]);
     }
 
-    /** Signed in: how many completed orders here can I still rate, and which ratings did I give (any status)? */
+    /**
+     * Đánh giá của tôi và số đơn còn đánh giá được.
+     *
+     * Signed in: how many completed orders here can I still rate, and which ratings did I give (any status)?
+     */
     public function mine(Request $request, string $slug): JsonResponse
     {
         $shop = $this->shops->publicQuery()->where('slug', $slug)->firstOrFail();
@@ -43,6 +52,7 @@ class ShopReviewController extends Controller
         ]]);
     }
 
+    /** Viết đánh giá. */
     public function store(SaveShopReviewRequest $request, string $slug): JsonResponse
     {
         $shop = $this->shops->publicQuery()->where('slug', $slug)->firstOrFail();
@@ -51,6 +61,7 @@ class ShopReviewController extends Controller
         return (new ShopReviewResource($review))->additional(['summary' => ShopReviewService::summary($shop->id)])->response()->setStatusCode(201);
     }
 
+    /** Sửa đánh giá. */
     public function update(SaveShopReviewRequest $request, ShopReview $shopReview): ShopReviewResource
     {
         // Only while the shop is public, as when rating it.

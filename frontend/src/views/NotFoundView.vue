@@ -1,3 +1,4 @@
+<!-- Trang không tìm thấy (404). -->
 <template>
   <section>
     <h1 class="h3">Không tìm thấy trang</h1>

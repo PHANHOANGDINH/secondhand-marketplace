@@ -15,6 +15,8 @@ use App\Models\VoucherRedemption;
 use Illuminate\Support\Collection;
 
 /**
+ * Tính giảm giá bằng voucher khi đặt hàng.
+ *
  * Voucher pricing for fixed-price checkout. All money is DECIMAL strings handled with BCMath
  * and every discount is rounded DOWN to a whole đồng. Rules: docs/extension-d6-vouchers-verification.md.
  *
@@ -26,7 +28,11 @@ class VoucherService
 {
     public function __construct(private AuditService $audit) {}
 
-    /** Upper-case, trimmed codes; empty input means "no voucher". */
+    /**
+     * Chuẩn hóa các mã đã nhập.
+     *
+     * Upper-case, trimmed codes; empty input means "no voucher".
+     */
     public static function codes(?string $platform, array $shops): array
     {
         $clean = fn (mixed $code): string => is_string($code) ? strtoupper(trim($code)) : '';
@@ -42,6 +48,8 @@ class VoucherService
     }
 
     /**
+     * Tính giảm giá cho đơn dự kiến và báo lỗi của từng mã.
+     *
      * Prices one prospective order. Nothing is written; with `$lock` the vouchers are locked for the caller's transaction.
      *
      * @param  array<int, string>  $subtotals  shop id => shop order subtotal, in the order the shop orders will be created
@@ -142,12 +150,17 @@ class VoucherService
         return ['parts' => $parts, 'platform' => $platform, 'platform_discount' => $platformDiscount, 'subtotal' => $subtotal, 'discount' => $discount, 'total' => bcsub($subtotal, $discount, 2), 'errors' => $errors];
     }
 
+    /** Có mã nào không áp dụng được hay không. */
     public static function failed(array $plan): bool
     {
         return $plan['errors']['platform_voucher'] !== null || $plan['errors']['shop_vouchers'] !== [];
     }
 
-    /** PERCENT: base × value / 100, capped by max_discount. FIXED: value. Never above the base; whole đồng, rounded down. */
+    /**
+     * Số tiền một voucher giảm được.
+     *
+     * PERCENT: base × value / 100, capped by max_discount. FIXED: value. Never above the base; whole đồng, rounded down.
+     */
     public static function discount(Voucher $voucher, string $base): string
     {
         $raw = $voucher->type === Voucher::PERCENT ? bcdiv(bcmul($base, $voucher->value, 4), '100', 4) : $voucher->value;
@@ -162,6 +175,8 @@ class VoucherService
     }
 
     /**
+     * Chia tiền giảm của sàn cho từng gian hàng theo tỷ lệ.
+     *
      * Splits a platform discount over the shop orders in proportion to their bases, each share rounded down
      * to a whole đồng. The leftover đồng go to the last shop order (the one that gets the highest id); if that
      * one cannot absorb all of it, the rest moves to the one before it. The shares always add up to `$discount`.
@@ -194,7 +209,11 @@ class VoucherService
         return array_map(fn (string $share): string => $share.'.00', $shares);
     }
 
-    /** Records the use of every voucher in an accepted plan. The caller holds the voucher locks taken by plan(). */
+    /**
+     * Ghi nhận voucher đã dùng cho đơn.
+     *
+     * Records the use of every voucher in an accepted plan. The caller holds the voucher locks taken by plan().
+     */
     public function commit(array $plan, Order $order, User $buyer): void
     {
         $shopOrders = $order->shopOrders()->get()->keyBy('shop_id');
@@ -214,6 +233,8 @@ class VoucherService
     }
 
     /**
+     * Trả lại lượt dùng voucher khi đơn bị hủy.
+     *
      * Gives uses back after a shop order was cancelled: its SHOP voucher always, the order's PLATFORM voucher
      * only once every shop order of the order is cancelled. A redemption is released at most once, and the
      * platform discount already split over the shop orders is not redistributed.
@@ -247,6 +268,8 @@ class VoucherService
      * @return array<string, mixed>
      */
     /**
+     * Tổng tiền theo từng gian hàng trong giỏ.
+     *
      * The buyer's cart (or the chosen lines) as shop subtotals, for previews and voucher choices.
      *
      * @return array{0: array<int, string>, 1: Collection<int, Shop>}
@@ -274,6 +297,8 @@ class VoucherService
     }
 
     /**
+     * Các voucher người mua có thể chọn khi đặt hàng.
+     *
      * Vouchers the buyer can pick at checkout instead of typing a code: public ones of the platform and of the shops
      * in the cart, plus those in the buyer's wallet. Each is priced alone by plan(), so the reasons match checkout.
      */
@@ -309,6 +334,7 @@ class VoucherService
         return ['platform' => $sort($platform), 'shops' => (object) array_map($sort, $byShop)];
     }
 
+    /** Xem trước số tiền sau giảm giá, không ghi DB. */
     public function preview(User $buyer, array $itemIds, ?string $platformCode, array $shopCodes): array
     {
         [$subtotals, $shops] = $this->cart($buyer, $itemIds);

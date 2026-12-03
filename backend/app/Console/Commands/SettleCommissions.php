@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\CommissionService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: chốt hoa hồng các đơn đã qua hạn trả hàng. */
 class SettleCommissions extends Command
 {
     protected $signature = 'ledger:settle {--limit=200 : Maximum shop orders settled per invocation}';

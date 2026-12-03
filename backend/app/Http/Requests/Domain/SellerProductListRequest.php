@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ProductStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc tin của người bán. */
 class SellerProductListRequest extends DomainRequest
 {
     public function rules(): array

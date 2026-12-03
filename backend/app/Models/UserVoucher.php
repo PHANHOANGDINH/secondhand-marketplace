@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A voucher in a buyer's wallet: saved from a shop page, or earned by a mission. */
+/**
+ * Voucher trong kho của người mua.
+ *
+ * A voucher in a buyer's wallet: saved from a shop page, or earned by a mission.
+ */
 class UserVoucher extends Model
 {
     public const SAVED = 'SAVED';

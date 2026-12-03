@@ -1,3 +1,4 @@
+<!-- Hiển thị một ảnh sản phẩm. -->
 <script setup>
 import { ref, watch } from 'vue'
 const props = defineProps({

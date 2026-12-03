@@ -21,11 +21,16 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
+/** Đánh giá sản phẩm của người đã mua. */
 class ReviewService
 {
     public function __construct(private OrderLocks $locks, private AuditService $audit) {}
 
-    /** The same visibility predicate backs public lists and SQL aggregates. */
+    /**
+     * Điều kiện đánh giá được hiển thị công khai.
+     *
+     * The same visibility predicate backs public lists and SQL aggregates.
+     */
     public static function published(Builder $query): Builder
     {
         return $query->where('status', ReviewStatus::PUBLISHED)->whereHas('orderItem', function (Builder $items): void {
@@ -37,12 +42,14 @@ class ReviewService
         });
     }
 
+    /** Thêm số lượt và điểm đánh giá trung bình vào sản phẩm. */
     public static function withSummary(Builder $products): Builder
     {
         return $products->withCount(['reviews as review_count' => fn (Builder $reviews) => self::published($reviews)])
             ->withAvg(['reviews as average_rating' => fn (Builder $reviews) => self::published($reviews)], 'rating');
     }
 
+    /** Các món người mua đã nhận và có thể đánh giá. */
     public function eligibleItems(User $buyer, Product $product): Builder
     {
         return OrderItem::where('product_id', $product->id)->whereHas('shopOrder', function (Builder $parts) use ($buyer, $product): void {
@@ -52,6 +59,7 @@ class ReviewService
         })->with('review')->orderByDesc('id');
     }
 
+    /** Đánh dấu món có thể đánh giá hoặc sửa đánh giá. */
     public static function describeItem(OrderItem $item, User $buyer, bool $completed, int $ownerId): void
     {
         $eligible = $completed && $ownerId !== $buyer->id;
@@ -59,6 +67,7 @@ class ReviewService
         $item->setAttribute('can_edit_review', $eligible && $item->review?->user_id === $buyer->id);
     }
 
+    /** Viết đánh giá. */
     public function create(User $user, OrderItem $item, array $data): Review
     {
         Gate::forUser($user)->authorize('create', [Review::class, $item]);
@@ -66,6 +75,7 @@ class ReviewService
         return $this->save($user, $item, $data);
     }
 
+    /** Sửa đánh giá của mình. */
     public function update(User $user, Review $review, array $data): Review
     {
         Gate::forUser($user)->authorize('update', $review);
@@ -73,7 +83,11 @@ class ReviewService
         return $this->save($user, $review->orderItem, $data, $review);
     }
 
-    /** Attaches or replaces the review's one video. The file is checked and stored first, then linked under the review locks. */
+    /**
+     * Gắn hoặc thay video của đánh giá.
+     *
+     * Attaches or replaces the review's one video. The file is checked and stored first, then linked under the review locks.
+     */
     public function attachVideo(User $user, Review $review, UploadedFile $file): Review
     {
         Gate::forUser($user)->authorize('update', $review);
@@ -101,6 +115,7 @@ class ReviewService
         }
     }
 
+    /** Gỡ video khỏi đánh giá. */
     public function removeVideo(User $user, Review $review): Review
     {
         Gate::forUser($user)->authorize('update', $review);
@@ -108,6 +123,7 @@ class ReviewService
         return $this->save($user, $review->orderItem, ['video_path' => null, 'video_mime_type' => null, 'video_size' => null], $review);
     }
 
+    /** Xóa tệp video không còn dùng. */
     private function cleanupVideo(string $path, int $reviewId): void
     {
         if (! preg_match('#^review-videos/'.preg_quote((string) $reviewId, '#').'/[a-f0-9-]{36}\.(mp4|webm)$#D', $path)) {
@@ -125,6 +141,7 @@ class ReviewService
         }
     }
 
+    /** Phần chung của tạo và sửa đánh giá. */
     private function save(User $user, OrderItem $item, array $data, ?Review $existing = null): Review
     {
         $part = $item->shopOrder;
@@ -165,6 +182,7 @@ class ReviewService
         });
     }
 
+    /** Quản trị viên ẩn hoặc hiện đánh giá. */
     public function moderate(User $actor, Review $review, array $data): Review
     {
         return DB::transaction(function () use ($actor, $review, $data): Review {

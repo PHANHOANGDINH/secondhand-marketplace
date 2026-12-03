@@ -1,3 +1,4 @@
+// Kết nối realtime (Reverb) dùng chung.
 import Echo from 'laravel-echo'
 import Pusher from 'pusher-js'
 import { readonly, shallowRef } from 'vue'
@@ -10,6 +11,7 @@ const channels = new Map()
 let echo, connection, stateChanged, online
 const configured = () => !!import.meta.env.VITE_REVERB_APP_KEY
 
+/** Tạo kết nối khi cần lần đầu. */
 function ensureEcho() {
   if (echo) return echo
   if (!configured()) {
@@ -65,6 +67,7 @@ function ensureEcho() {
   }
 }
 
+/** Đăng ký nghe một kênh; trả về hàm hủy đăng ký. */
 export function subscribeRealtime(kind, id, handlers = {}, onReady = () => {}) {
   if (!['public', 'private', 'video'].includes(kind)) return () => {}
   if (!/^[1-9][0-9]*$/.test(String(id))) return () => {}
@@ -115,9 +118,11 @@ export function subscribeRealtime(kind, id, handlers = {}, onReady = () => {}) {
     }
   }
 }
+/** Kết nối lại. */
 export function reconnectRealtime() {
   connection?.connect()
 }
+/** Ngắt kết nối và dọn dẹp. */
 export function disconnectRealtime() {
   if (online) window.removeEventListener('online', online)
   if (connection && stateChanged) connection.unbind('state_change', stateChanged)

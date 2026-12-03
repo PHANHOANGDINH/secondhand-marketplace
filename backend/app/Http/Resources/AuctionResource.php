@@ -6,6 +6,7 @@ use App\Services\AuctionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu phiên đấu giá trả về API. */
 class AuctionResource extends JsonResource
 {
     public function toArray(Request $request): array

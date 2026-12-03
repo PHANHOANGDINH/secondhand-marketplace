@@ -1,3 +1,4 @@
+<!-- Chuyển chế độ sử dụng (chỉ đổi lối tắt, không đổi quyền). -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

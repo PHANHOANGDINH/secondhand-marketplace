@@ -8,11 +8,16 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
+/** Đếm các việc đang chờ quản trị viên xử lý. */
 class AdminActionCenterService
 {
     private const OPEN = ['PENDING', 'IN_REVIEW'];
 
-    /** Owners with enough open reports against their shop, products or video comments in the configured window. */
+    /**
+     * Những tài khoản bị báo cáo nhiều lần trong khoảng thời gian cấu hình.
+     *
+     * Owners with enough open reports against their shop, products or video comments in the configured window.
+     */
     public function flaggedOwners(): QueryBuilder
     {
         $since = now()->subDays(config('admin-action-center.flagged_window_days'));
@@ -24,17 +29,23 @@ class AdminActionCenterService
         return DB::query()->fromSub($owners, 'reported_owners')->select('owner_id')->groupBy('owner_id')->havingRaw('COUNT(*) >= ?', [config('admin-action-center.flagged_min_reports')]);
     }
 
+    /** Các khoản thanh toán cần đối soát mà chưa xử lý. */
     public function unresolvedPayments(): Builder
     {
         return Payment::where('reconciliation_required', true)->whereNull('reconciliation_resolved_at');
     }
 
-    /** Unfinished auctions whose end passed long enough ago that the scheduler should already have closed them. */
+    /**
+     * Các phiên đấu giá đã quá giờ kết thúc nhưng chưa được đóng.
+     *
+     * Unfinished auctions whose end passed long enough ago that the scheduler should already have closed them.
+     */
     public function overdueAuctions(Builder $query): Builder
     {
         return $query->whereIn('status', ['SCHEDULED', 'LIVE'])->where('ends_at', '<', now()->subMinutes(config('admin-action-center.overdue_grace_minutes')));
     }
 
+    /** Lọc phiên đã kết thúc theo tình trạng chốt: không có người thắng, đã tạo đơn, chờ thanh toán, hết hạn. */
     public function settlement(Builder $query, string $state): Builder
     {
         $query->where('status', 'ENDED');
@@ -47,7 +58,11 @@ class AdminActionCenterService
         };
     }
 
-    /** A fixed number of aggregate queries, independent of how many rows match. */
+    /**
+     * Tổng hợp số lượng từng loại việc cần xử lý.
+     *
+     * A fixed number of aggregate queries, independent of how many rows match.
+     */
     public function summary(): array
     {
         $time = now();

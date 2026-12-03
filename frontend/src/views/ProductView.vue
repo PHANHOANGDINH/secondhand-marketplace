@@ -1,3 +1,4 @@
+<!-- Chi tiết sản phẩm. -->
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
 import { computed, ref, watch } from 'vue'

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ShopAppealStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc kháng nghị. */
 class ShopAppealListRequest extends DomainRequest
 {
     public function rules(): array

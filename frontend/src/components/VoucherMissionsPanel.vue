@@ -1,3 +1,4 @@
+<!-- Quản lý nhiệm vụ nhận voucher. -->
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import AppIcon from './ui/AppIcon.vue'

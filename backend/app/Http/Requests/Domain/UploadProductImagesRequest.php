@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Validator;
 
+/** Kiểm tra ảnh sản phẩm tải lên. */
 class UploadProductImagesRequest extends DomainRequest
 {
     public function authorize(): bool

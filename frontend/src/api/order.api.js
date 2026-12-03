@@ -1,6 +1,8 @@
+// Gọi API đặt hàng và đơn hàng.
 import { read, mutate } from './domain.api'
 import api from './axios'
 import { getCsrfCookie } from './auth.api'
+/** Đặt hàng từ giỏ. */
 export async function checkout(data, key) {
   await getCsrfCookie()
   return (await api.post('/api/v1/checkout', data, { headers: { 'Idempotency-Key': key } })).data

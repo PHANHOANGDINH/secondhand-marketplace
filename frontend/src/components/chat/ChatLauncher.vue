@@ -1,3 +1,4 @@
+<!-- Nút mở tin nhắn. -->
 <script setup>
 import AppIcon from '../ui/AppIcon.vue'
 import { useMessaging } from '../../composables/useMessaging'

@@ -15,9 +15,14 @@ use App\Services\ShopAppealService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
+/** API kháng nghị gian hàng bị khóa. */
 class ShopAppealController extends Controller
 {
-    /** The owner's own shop: suspension reason, upheld reports, appeals and whether a new one may be sent. */
+    /**
+     * Tình trạng và lịch sử kháng nghị.
+     *
+     * The owner's own shop: suspension reason, upheld reports, appeals and whether a new one may be sent.
+     */
     public function sellerShow(DomainRequest $request, ShopAppealService $service): array
     {
         $shop = Shop::where('owner_id', $request->user()->id)->first();
@@ -28,11 +33,13 @@ class ShopAppealController extends Controller
         return ['data' => $overview];
     }
 
+    /** Gửi kháng nghị. */
     public function sellerStore(StoreShopAppealRequest $request, ShopAppealService $service): JsonResponse
     {
         return (new ShopAppealResource($service->submit($request->user(), $request->validated('message'))))->response()->setStatusCode(201);
     }
 
+    /** Danh sách kháng nghị. */
     public function adminIndex(ShopAppealListRequest $request): AnonymousResourceCollection
     {
         $query = ShopAppeal::with(['shop', 'owner'])->latest('id');
@@ -41,6 +48,7 @@ class ShopAppealController extends Controller
         return ShopAppealResource::collection($query->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
+    /** Chấp nhận hoặc từ chối. */
     public function adminDecide(DecideShopAppealRequest $request, ShopAppeal $shopAppeal, ShopAppealService $service): ShopAppealResource
     {
         return new ShopAppealResource($service->decide($request->user(), $shopAppeal, $request->validated())->load(['shop', 'owner']));

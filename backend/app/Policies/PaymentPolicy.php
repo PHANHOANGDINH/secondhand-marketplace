@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Payment;
 use App\Models\User;
 
+/** Quyền với thanh toán: quản trị viên, trừ đơn của chính mình. */
 class PaymentPolicy
 {
     public function viewAdmin(User $user): bool

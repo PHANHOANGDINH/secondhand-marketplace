@@ -10,10 +10,12 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
+/** Số liệu tổng quan cho trang quản trị. */
 class AdminDashboardService
 {
     private const REVENUE_MONTHS = 6;
 
+    /** Đếm người dùng, gian hàng, sản phẩm, đơn hàng và tính doanh thu. */
     public function summary(): array
     {
         return DB::transaction(function (): array {
@@ -29,7 +31,11 @@ class AdminDashboardService
         });
     }
 
-    /** Completed merchandise of the current Vietnam month and the five before it; empty months stay in the series. */
+    /**
+     * Doanh thu hàng hóa đã hoàn tất của 6 tháng gần nhất (giờ Việt Nam).
+     *
+     * Completed merchandise of the current Vietnam month and the five before it; empty months stay in the series.
+     */
     private function revenueByMonth(): array
     {
         $first = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfMonth()->subMonths(self::REVENUE_MONTHS - 1);

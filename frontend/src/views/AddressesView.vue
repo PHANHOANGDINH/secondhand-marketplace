@@ -1,3 +1,4 @@
+<!-- Trang sổ địa chỉ. -->
 <script setup>
 import PageHeader from '../components/ui/PageHeader.vue'
 import EmptyState from '../components/ui/EmptyState.vue'

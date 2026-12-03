@@ -5,6 +5,8 @@ namespace App\Http\Requests\Domain;
 use Illuminate\Validation\Validator;
 
 /**
+ * Kiểm tra câu hỏi gửi chatbot.
+ *
  * A question to the advisor chatbot, with the last few turns of the conversation (kept only in the browser).
  * A photo of the item may come with it (multipart); then the text is optional.
  */

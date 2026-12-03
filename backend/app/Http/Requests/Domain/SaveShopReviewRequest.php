@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra đánh giá gian hàng. */
 class SaveShopReviewRequest extends DomainRequest
 {
     public function rules(): array

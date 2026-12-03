@@ -1,3 +1,4 @@
+// Gọi API sổ địa chỉ.
 import { read, mutate } from './domain.api'
 export const listAddresses = (params) => read('addresses', params)
 export const createAddress = async (data) => (await mutate('post', 'addresses', data)).data

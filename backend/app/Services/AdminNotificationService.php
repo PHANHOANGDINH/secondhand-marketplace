@@ -17,6 +17,8 @@ use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
+ * Gửi thông báo cho mọi quản trị viên khi có việc mới.
+ *
  * Tells every active administrator that new work is waiting: a report, a listing to review, a shop appeal,
  * a disputed return, a payment to reconcile or a platform fee paid by transfer. Called inside the caller's
  * transaction, so the rows commit (or roll back) with the work itself; the broadcast is sent after commit.
@@ -24,12 +26,17 @@ use Illuminate\Support\Str;
  */
 class AdminNotificationService
 {
+    /** Báo có báo cáo vi phạm mới. */
     public function reported(Report $report): void
     {
         $this->send('ADMIN_REPORT', 'report:'.$report->id, "Báo cáo vi phạm mới: {$report->target_type->label()} \"{$report->target_name}\".", '/admin/reports?report='.$report->id);
     }
 
-    /** `$why`: "reopen" (the seller asks to put it back on sale) or "reported" (hidden after several reports). */
+    /**
+     * Báo có tin đăng cần duyệt (người bán xin mở lại, hoặc bị ẩn vì nhiều báo cáo).
+     *
+     * `$why`: "reopen" (the seller asks to put it back on sale) or "reported" (hidden after several reports).
+     */
     public function productToReview(Product $product, string $why): void
     {
         $message = $why === 'reopen'
@@ -38,26 +45,31 @@ class AdminNotificationService
         $this->send('ADMIN_PRODUCT_REVIEW', 'product:'.$product->id.':'.$why.':'.$product->updated_at?->toISOString(), $message, '/admin/products?inspect='.$product->id);
     }
 
+    /** Báo có gian hàng gửi kháng nghị. */
     public function shopAppeal(ShopAppeal $appeal, Shop $shop): void
     {
         $this->send('ADMIN_SHOP_APPEAL', 'appeal:'.$appeal->id, "Gian hàng \"{$shop->name}\" gửi kháng nghị xin mở lại.", '/admin/shop-appeals');
     }
 
+    /** Báo có yêu cầu trả hàng bị khiếu nại. */
     public function returnDisputed(ReturnRequest $return): void
     {
         $this->send('ADMIN_RETURN_DISPUTE', 'return:'.$return->id.':dispute', "Yêu cầu trả hàng #{$return->id} bị khiếu nại, cần quản trị viên quyết định.", '/admin/returns');
     }
 
+    /** Báo có thanh toán ZaloPay cần đối soát thủ công. */
     public function paymentToReconcile(Payment $payment, string $orderCode): void
     {
         $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/payments?reconciliation=1');
     }
 
+    /** Báo người bán đã chuyển khoản phí sàn, cần đối chiếu. */
     public function feeClaim(FeePaymentClaim $claim, Shop $shop, string $amount): void
     {
         $this->send('ADMIN_FEE_CLAIM', 'fee-claim:'.$claim->id, "Gian hàng \"{$shop->name}\" báo đã chuyển khoản {$amount} phí sàn, cần đối chiếu.", '/admin/finance?claims=1');
     }
 
+    /** Ghi một thông báo cho từng quản trị viên, không gửi trùng. */
     private function send(string $type, string $eventKey, string $message, string $target): void
     {
         $admins = User::where('role', UserRole::ADMIN)->where('status', UserStatus::ACTIVE)->orderBy('id')->get();

@@ -1,3 +1,4 @@
+<!-- Người bán quản lý video sản phẩm. -->
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import * as api from '../api/productVideo.api'

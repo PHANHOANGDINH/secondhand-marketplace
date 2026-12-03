@@ -1,3 +1,4 @@
+<!-- Nút chọn và lưu ảnh (ảnh đại diện, logo). -->
 <script setup>
 import { ref } from 'vue'
 import { shrinkPicture } from '../../api/profile.api'

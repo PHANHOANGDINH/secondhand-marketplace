@@ -4,7 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** A public listing (PRODUCT) or an upcoming/live auction (AUCTION) in the advisor's index. */
+/**
+ * Tin đang bán hoặc phiên đấu giá trong chỉ mục của chatbot.
+ *
+ * A public listing (PRODUCT) or an upcoming/live auction (AUCTION) in the advisor's index.
+ */
 class AdvisorCatalogDocument extends Model
 {
     public const PRODUCT = 'PRODUCT';
@@ -17,7 +21,11 @@ class AdvisorCatalogDocument extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    /** @return list<float> */
+    /**
+     * Giải nén vector đã lưu.
+     *
+     * @return list<float>
+     */
     public function vector(): array
     {
         return array_values(unpack('g*', (string) $this->embedding) ?: []);

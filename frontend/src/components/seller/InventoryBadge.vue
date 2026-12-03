@@ -1,3 +1,4 @@
+<!-- Nhãn tình trạng tồn kho. -->
 <script setup>
 import { computed } from 'vue'
 const props = defineProps({ product: { type: Object, required: true } })

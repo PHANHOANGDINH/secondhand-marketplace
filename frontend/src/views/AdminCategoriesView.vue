@@ -1,3 +1,4 @@
+<!-- Quản trị: danh mục. -->
 <script setup>
 import IconButton from '../components/ui/IconButton.vue'
 import { getStatusLabel } from '../utils/labels'

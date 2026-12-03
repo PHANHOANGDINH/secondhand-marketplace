@@ -10,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
+ * Xử lý ảnh vuông cho ảnh đại diện và logo.
+ *
  * A public picture of a person or a shop. The upload is decoded and redrawn as a small square JPEG, so
  * metadata such as the GPS position of a phone photo and anything hidden in the file never reach the public disk.
  */
@@ -22,7 +24,11 @@ class SquarePicture
     /** Folders this class writes to: only files in them may be deleted. */
     private const FOLDERS = ['avatars/', 'shop-logos/'];
 
-    /** Returns the path of the stored picture under the given folder ("avatars/12"). */
+    /**
+     * Cắt vuông, vẽ lại rồi lưu ảnh.
+     *
+     * Returns the path of the stored picture under the given folder ("avatars/12").
+     */
     public function store(UploadedFile $file, string $folder): string
     {
         $path = $folder.'/'.Str::uuid().'.jpg';
@@ -33,7 +39,11 @@ class SquarePicture
         return $path;
     }
 
-    /** Called after the commit: a failed delete leaves a stray file, never a broken picture. */
+    /**
+     * Xóa ảnh cũ.
+     *
+     * Called after the commit: a failed delete leaves a stray file, never a broken picture.
+     */
     public function discard(?string $path): void
     {
         if (! $path || ! Str::startsWith($path, self::FOLDERS)) {
@@ -46,6 +56,7 @@ class SquarePicture
         }
     }
 
+    /** Vẽ lại ảnh để bỏ dữ liệu ẩn như vị trí GPS. */
     private function redraw(UploadedFile $file): string
     {
         $size = @getimagesize($file->getRealPath());
@@ -82,7 +93,11 @@ class SquarePicture
         return $clean;
     }
 
-    /** Phones store photos sideways plus a rotation flag; redrawing drops the flag, so apply it first. */
+    /**
+     * Xoay ảnh về đúng chiều.
+     *
+     * Phones store photos sideways plus a rotation flag; redrawing drops the flag, so apply it first.
+     */
     private function upright(\GdImage $image, UploadedFile $file): \GdImage
     {
         if ($file->getMimeType() !== 'image/jpeg' || ! function_exists('exif_read_data')) {

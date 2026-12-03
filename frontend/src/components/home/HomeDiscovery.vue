@@ -1,3 +1,4 @@
+<!-- Khu khám phá video và đấu giá. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

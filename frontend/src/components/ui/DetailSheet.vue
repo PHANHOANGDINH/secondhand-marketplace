@@ -1,3 +1,4 @@
+<!-- Khung chi tiết trượt ra cạnh danh sách. -->
 <script setup>
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 // A record's details in a panel over the list: from the right on wide screens, full screen on phones.

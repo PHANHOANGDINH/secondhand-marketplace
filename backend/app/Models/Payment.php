@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Một lượt thanh toán của đơn hàng. */
 class Payment extends Model
 {
     use HasFactory;
@@ -39,7 +40,11 @@ class Payment extends Model
         return $this->belongsTo(User::class, 'reconciliation_resolved_by')->withTrashed();
     }
 
-    /** Flagged money blocks the order only until an Admin records how it was settled. */
+    /**
+     * Khoản tiền còn chờ quản trị viên đối soát hay không.
+     *
+     * Flagged money blocks the order only until an Admin records how it was settled.
+     */
     public function awaitsReconciliation(): bool
     {
         return (bool) $this->reconciliation_required && $this->reconciliation_resolved_at === null;

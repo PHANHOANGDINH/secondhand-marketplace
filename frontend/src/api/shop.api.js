@@ -1,3 +1,4 @@
+// Gọi API gian hàng và đánh giá gian hàng.
 import { read, mutate } from './domain.api'
 export const listShops = (params) => read('shops', params)
 export const getShop = async (slug) => (await read(`shops/${encodeURIComponent(slug)}`)).data
@@ -17,6 +18,7 @@ export const getMyShopReview = async (slug) =>
 export const createShopReview = (slug, data) =>
   mutate('post', `shops/${encodeURIComponent(slug)}/reviews`, data)
 export const updateShopReview = (id, data) => mutate('patch', `shop-reviews/${id}`, data)
+/** Đổi logo gian hàng. */
 export async function uploadShopLogo(picture) {
   const data = new FormData()
   data.append('avatar', picture, 'logo.jpg')

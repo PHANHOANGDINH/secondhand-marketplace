@@ -1,3 +1,4 @@
+<!-- Nút chuyển trang của danh sách. -->
 <script setup>
 defineProps({ meta: { type: Object, default: null }, busy: Boolean })
 defineEmits(['page'])

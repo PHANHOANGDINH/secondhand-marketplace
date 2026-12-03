@@ -1,3 +1,4 @@
+<!-- Đấu giá đang diễn ra trên trang chủ. -->
 <script setup>
 import { onMounted, ref } from 'vue'
 import { listAuctions } from '../../api/auction.api'

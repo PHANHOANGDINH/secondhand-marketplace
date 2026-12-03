@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu báo chuyển khoản phí sàn. */
 class FeePaymentClaimResource extends JsonResource
 {
     public function toArray(Request $request): array

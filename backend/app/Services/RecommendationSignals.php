@@ -7,9 +7,14 @@ use App\Models\SearchLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
-/** Writes the behaviour signals used by recommendations. Signed-in users only; never an IP address. */
+/**
+ * Ghi lại hành vi để phục vụ gợi ý (chỉ với người đã đăng nhập).
+ *
+ * Writes the behaviour signals used by recommendations. Signed-in users only; never an IP address.
+ */
 class RecommendationSignals
 {
+    /** Ghi lượt xem sản phẩm, không ghi trùng trong thời gian ngắn. */
     public function recordView(?User $user, Product $product): void
     {
         if (! $user || (int) $product->shop?->owner_id === (int) $user->id) {
@@ -23,6 +28,7 @@ class RecommendationSignals
         );
     }
 
+    /** Ghi từ khóa đã tìm. */
     public function recordSearch(?User $user, ?string $query): void
     {
         $query = mb_substr(trim((string) $query), 0, 100);

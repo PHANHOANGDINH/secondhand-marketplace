@@ -23,6 +23,8 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
+ * Trả hàng và hoàn tiền sau khi đã nhận hàng.
+ *
  * Returns after delivery (policy B): the buyer asks within the window, the seller approves or rejects,
  * a rejected or unanswered request can go to an administrator, then the item travels back and is refunded.
  * The buyer pays the fee only when the return is their choice; a seller-fault return is free.
@@ -55,7 +57,11 @@ class ReturnService
 
     public function __construct(private OrderLocks $locks, private AuditService $audit) {}
 
-    /** The line's share of what was paid (shop and platform discounts spread by value), for `$quantity` units. */
+    /**
+     * Số tiền thực trả của một món, sau khi chia đều giảm giá.
+     *
+     * The line's share of what was paid (shop and platform discounts spread by value), for `$quantity` units.
+     */
     public static function paidAmount(ShopOrder $part, OrderItem $item, int $quantity): string
     {
         $line = bcadd((string) $item->subtotal, '0', 2);
@@ -69,7 +75,11 @@ class ReturnService
         return $quantity === $item->quantity ? $paid : bcdiv(bcmul($paid, (string) $quantity, 6), (string) $item->quantity, 2);
     }
 
-    /** The buyer's fee: rate of the paid amount in whole VND, clamped to [min, max], never above the amount. */
+    /**
+     * Phí trả hàng người mua phải chịu khi đổi ý.
+     *
+     * The buyer's fee: rate of the paid amount in whole VND, clamped to [min, max], never above the amount.
+     */
     public static function fee(string $paid): string
     {
         $fee = bcadd(bcmul($paid, (string) config('returns.fee_rate'), 0), '0', 2);
@@ -82,7 +92,11 @@ class ReturnService
         return bccomp($fee, $paid, 2) > 0 ? $paid : $fee;
     }
 
-    /** What the buyer sees on a delivered line before asking. */
+    /**
+     * Thông tin trước khi yêu cầu trả: hạn cuối, số tiền, phí.
+     *
+     * What the buyer sees on a delivered line before asking.
+     */
     public static function quote(ShopOrder $part, OrderItem $item, ?ReturnRequest $existing): array
     {
         $deadline = $part->completed_at?->copy()->addDays((int) config('returns.window_days'));
@@ -93,7 +107,11 @@ class ReturnService
             'buyer_fee' => self::fee($paid), 'seller_fault_only' => $item->auction_id !== null];
     }
 
-    /** The actions `$role` can take now (for the screens; the service checks again under locks). */
+    /**
+     * Các thao tác mà một bên được làm lúc này.
+     *
+     * The actions `$role` can take now (for the screens; the service checks again under locks).
+     */
     public static function actionsFor(ReturnRequest $return, string $role, ?Order $order = null): array
     {
         $actions = [];
@@ -113,14 +131,22 @@ class ReturnService
         return $actions;
     }
 
-    /** A rejection the administrator has not ruled on yet, or a request the seller left unanswered too long. */
+    /**
+     * Có thể khiếu nại lên quản trị viên hay không.
+     *
+     * A rejection the administrator has not ruled on yet, or a request the seller left unanswered too long.
+     */
     private static function disputable(ReturnRequest $return): bool
     {
         return $return->admin_decided_at === null
             && ($return->status === Status::REJECTED || ($return->status === Status::REQUESTED && $return->respond_by->isPast()));
     }
 
-    /** @param  UploadedFile[]  $images */
+    /**
+     * Người mua gửi yêu cầu trả hàng kèm ảnh bằng chứng.
+     *
+     * @param  UploadedFile[]  $images
+     */
     public function request(User $buyer, OrderItem $item, array $data, array $images): ReturnRequest
     {
         $item->loadMissing('shopOrder.order', 'shopOrder.shop');
@@ -181,7 +207,11 @@ class ReturnService
         return $created;
     }
 
-    /** One step of the return by the buyer, the shop owner or an administrator. `$data['expected_status']` guards against stale screens. */
+    /**
+     * Thực hiện một bước: duyệt, từ chối, gửi hàng, nhận hàng, hoàn tiền, khiếu nại, hủy.
+     *
+     * One step of the return by the buyer, the shop owner or an administrator. `$data['expected_status']` guards against stale screens.
+     */
     public function act(User $actor, ReturnRequest $return, string $role, string $action, array $data): ReturnRequest
     {
         [$from, $target] = self::ACTIONS[$role][$action] ?? abort(422, 'Unknown action.');
@@ -238,14 +268,22 @@ class ReturnService
         });
     }
 
-    /** An administrator decides who was at fault: the fee follows. */
+    /**
+     * Quản trị viên quyết định bên chịu phí.
+     *
+     * An administrator decides who was at fault: the fee follows.
+     */
     private function setFeePayer(ReturnRequest $return, string $payer): void
     {
         $fee = $payer === 'BUYER' ? self::fee((string) $return->item_amount) : '0.00';
         $return->forceFill(['fee_payer' => $payer, 'fee_amount' => $fee, 'refund_amount' => bcsub((string) $return->item_amount, $fee, 2)]);
     }
 
-    /** The item is back with the seller: it returns to stock, hidden until the seller checks and lists it again. */
+    /**
+     * Cộng lại tồn kho khi người bán nhận lại hàng.
+     *
+     * The item is back with the seller: it returns to stock, hidden until the seller checks and lists it again.
+     */
     private function restock(ReturnRequest $return, OrderItem $item): void
     {
         $product = Product::withTrashed()->whereKey($item->product_id)->lockForUpdate()->firstOrFail();
@@ -258,6 +296,7 @@ class ReturnService
         $return->received_at = now();
     }
 
+    /** Kiểm tra đúng người mua, người bán hoặc quản trị viên. */
     private function authorize(User $actor, ReturnRequest $return, ShopOrder $part, string $role): void
     {
         $allowed = match ($role) {
@@ -269,13 +308,21 @@ class ReturnService
         abort_unless($allowed, 404);
     }
 
-    /** May this user see the request (and its evidence)? */
+    /**
+     * Người dùng có được xem yêu cầu này không.
+     *
+     * May this user see the request (and its evidence)?
+     */
     public static function visibleTo(User $user, ReturnRequest $return): bool
     {
         return $user->role === UserRole::ADMIN || $return->buyer_id === $user->id || $return->shop->owner_id === $user->id;
     }
 
-    /** @param  UploadedFile[]  $images */
+    /**
+     * Lưu ảnh bằng chứng ở nơi riêng tư.
+     *
+     * @param  UploadedFile[]  $images
+     */
     private function storeImages(array $images): array
     {
         $paths = [];
@@ -295,6 +342,7 @@ class ReturnService
         return $paths;
     }
 
+    /** Xóa ảnh khi gửi yêu cầu thất bại. */
     private function deleteImages(array $paths): void
     {
         if ($paths !== []) {
@@ -302,6 +350,7 @@ class ReturnService
         }
     }
 
+    /** Làm tròn lên đến hai chữ số thập phân. */
     private static function ceilCents(string $value): string
     {
         $cents = bcadd($value, '0', 2);

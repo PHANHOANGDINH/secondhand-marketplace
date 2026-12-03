@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+/** Trạng thái trả hàng: đã yêu cầu, chấp nhận, từ chối, khiếu nại, đang gửi về, đã nhận, đã hoàn tiền, đã hủy. */
 enum ReturnStatus: string
 {
     case REQUESTED = 'REQUESTED';
@@ -13,7 +14,11 @@ enum ReturnStatus: string
     case REFUNDED = 'REFUNDED';
     case CANCELLED = 'CANCELLED';
 
-    /** Not finished yet: someone still has to act. */
+    /**
+     * Yêu cầu còn cần xử lý hay không.
+     *
+     * Not finished yet: someone still has to act.
+     */
     public function open(): bool
     {
         return ! in_array($this, [self::REJECTED, self::REFUNDED, self::CANCELLED], true);

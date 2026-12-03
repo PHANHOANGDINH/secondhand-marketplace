@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\Product;
 use App\Models\User;
 
+/** Quyền với tin đăng: chủ gian hàng quản lý, quản trị viên duyệt. */
 class ProductPolicy
 {
     private function active(User $user): bool

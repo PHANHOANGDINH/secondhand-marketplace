@@ -1,3 +1,4 @@
+<!-- Số sao trong trang quản trị. -->
 <script setup>
 defineProps({ rating: { type: Number, required: true } })
 </script>

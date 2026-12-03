@@ -12,6 +12,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
+ * Nguồn dữ liệu chatbot có thể gợi ý: tin đang bán và phiên đấu giá sắp hoặc đang diễn ra.
+ *
  * What the advisor can recommend now: public listings that can be bought at their price, and auctions that
  * are upcoming or running. `embedText` holds only what rarely changes (it is what gets embedded);
  * `contextText` and `source` are built fresh from the database when answering, with current prices.
@@ -22,18 +24,25 @@ class AdvisorCatalog
 
     public function __construct(private ProductQuery $products, private AuctionService $auctionQuery) {}
 
-    /** Listings buyable at their price (a listing held by an auction is offered through the auction). */
+    /**
+     * Các tin mua được ngay theo giá niêm yết.
+     *
+     * Listings buyable at their price (a listing held by an auction is offered through the auction).
+     */
     public function listings(): Builder
     {
         return $this->products->publicVisible()->whereDoesntHave('auctionClaim');
     }
 
+    /** Các phiên đấu giá sắp hoặc đang diễn ra. */
     public function auctions(): Builder
     {
         return $this->auctionQuery->publicQuery()->whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->where('ends_at', '>', now());
     }
 
     /**
+     * Toàn bộ tài liệu cần đưa vào chỉ mục tìm kiếm.
+     *
      * Everything to index, keyed "PRODUCT:id" / "AUCTION:id".
      *
      * @return array<string, array{type: string, id: int, title: string, text: string}>
@@ -59,6 +68,8 @@ class AdvisorCatalog
     }
 
     /**
+     * Đọc lại giá và tình trạng mới nhất của các tài liệu tìm được; bỏ món không còn bán.
+     *
      * Fresh context and source for the given documents; ones that stopped qualifying are left out.
      *
      * @param  list<array{type: string, id: int}>  $refs
@@ -100,7 +111,11 @@ class AdvisorCatalog
         return $out;
     }
 
-    /** The soonest upcoming or running auctions, to introduce even when the question is about something else. */
+    /**
+     * Các phiên đấu giá sắp kết thúc sớm nhất để giới thiệu thêm.
+     *
+     * The soonest upcoming or running auctions, to introduce even when the question is about something else.
+     */
     public function promoted(int $limit, array $exceptIds = []): array
     {
         if ($limit < 1) {
@@ -115,13 +130,18 @@ class AdvisorCatalog
 
     private array $shops = [];
 
+    /** Nạp sẵn danh mục và gian hàng để tránh truy vấn lặp. */
     private function preload(Collection $products): void
     {
         $this->categories = Category::whereIn('id', $products->pluck('category_id'))->with('parent:id,name')->get(['id', 'name', 'parent_id'])->keyBy('id')->all() + $this->categories;
         $this->shops = Shop::withTrashed()->whereIn('id', $products->pluck('shop_id'))->get(['id', 'name', 'province_code'])->keyBy('id')->all() + $this->shops;
     }
 
-    /** Name, category, condition, shop and the start of the description: what rarely changes. */
+    /**
+     * Phần mô tả ít thay đổi của sản phẩm, dùng để tạo vector.
+     *
+     * Name, category, condition, shop and the start of the description: what rarely changes.
+     */
     private function stable(Product $product): string
     {
         $category = $this->categories[$product->category_id] ?? null;
@@ -139,11 +159,13 @@ class AdvisorCatalog
         return implode("\n", array_filter($lines));
     }
 
+    /** Định dạng số tiền kiểu Việt Nam. */
     private function money($value): string
     {
         return number_format((float) $value, 0, ',', '.').' ₫';
     }
 
+    /** Định dạng ngày giờ theo giờ Việt Nam. */
     private function time($value): string
     {
         return $value->setTimezone(SellerReportRange::TIMEZONE)->format('H:i d/m/Y');

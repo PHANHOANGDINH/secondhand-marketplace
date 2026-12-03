@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReviewStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra quyết định ẩn hoặc hiện đánh giá. */
 class ModerateReviewRequest extends DomainRequest
 {
     public function authorize(): bool

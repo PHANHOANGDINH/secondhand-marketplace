@@ -1,3 +1,4 @@
+<!-- Ô nhập liệu kèm nhãn và lỗi. -->
 <script setup>
 import { computed } from 'vue'
 import MoneyInput from './ui/MoneyInput.vue'

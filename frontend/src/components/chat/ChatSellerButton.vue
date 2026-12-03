@@ -1,3 +1,4 @@
+<!-- Nút nhắn tin cho người bán. -->
 <script setup>
 import AppIcon from '../ui/AppIcon.vue'
 import { localizeValidationMessage } from '../../utils/validationLabels'

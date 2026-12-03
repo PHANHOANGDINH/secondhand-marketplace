@@ -1,3 +1,4 @@
+// Gọi API voucher, kho voucher và nhiệm vụ.
 import { read, mutate } from './domain.api'
 // Price preview for the cart (or the selected cart lines) with voucher codes. Writes nothing.
 export const previewCheckout = async (body) => (await mutate('post', 'checkout/preview', body)).data

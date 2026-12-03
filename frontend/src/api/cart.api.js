@@ -1,3 +1,4 @@
+// Gọi API giỏ hàng.
 import { read, mutate } from './domain.api'
 export const getCart = async () => (await read('cart')).data
 export const addCartItem = async (productId, quantity) =>

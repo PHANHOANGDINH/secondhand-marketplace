@@ -1,3 +1,4 @@
+// Toàn bộ trạng thái khung tin nhắn.
 import { localizeValidationMessage } from '../utils/validationLabels'
 import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -6,10 +7,12 @@ import * as api from '../api/messaging.api'
 import { domainError } from '../api/domain.api'
 
 export const messagingKey = Symbol('marketplace-messaging')
+/** Lấy trạng thái tin nhắn dùng chung. */
 export const useMessaging = () => inject(messagingKey, null)
 const merge = (old, rows) => [...new Map([...old, ...rows].map((row) => [row.id, row])).values()]
 const messageError = (error) => error.response?.data?.errors?.body?.[0] ? localizeValidationMessage(error.response.data.errors.body[0], 'body') : domainError(error)
 
+/** Tạo và chia sẻ trạng thái tin nhắn cho cả trang. */
 export function provideMessaging() {
   const auth = useAuthStore(),
     route = useRoute()
@@ -46,6 +49,7 @@ export function provideMessaging() {
     g === generation && (s === undefined || s === selection) && auth.isAuthenticated
   const unreadLabel = computed(() => (unreadTotal.value > 99 ? '99+' : String(unreadTotal.value)))
 
+  /** Tải danh sách hội thoại. */
   async function refreshList(more = false) {
     if (!auth.isAuthenticated) return
     const g = generation,
@@ -78,6 +82,7 @@ export function provideMessaging() {
     }
   }
 
+  /** Đánh dấu đã đọc các tin đang hiện. */
   async function markVisible(g, s) {
     if (!available() || !opened.value || !current(g, s) || !messages.value.length) return
     const id = messages.value.at(-1).id
@@ -90,6 +95,7 @@ export function provideMessaging() {
     unreadTotal.value = Math.max(0, unreadTotal.value - previous + result.unread_count)
   }
 
+  /** Tải tin nhắn mới hoặc cũ hơn. */
   async function refreshMessages(mode = 'poll') {
     if (!active.value) return
     if (updating) {
@@ -132,6 +138,7 @@ export function provideMessaging() {
     return historyRequest
   }
 
+  /** Mở một hội thoại. */
   async function selectConversation(conversation) {
     selection++
     active.value = conversation
@@ -147,6 +154,7 @@ export function provideMessaging() {
     await refreshMessages('initial')
   }
 
+  /** Gửi tin nhắn. */
   async function send() {
     const body = draft.value.trim()
     if (
@@ -178,6 +186,7 @@ export function provideMessaging() {
     }
   }
 
+  /** Bắt đầu nhắn với người bán về một sản phẩm. */
   async function start(productId) {
     const g = generation
     const conversation = await api.startConversation(productId)
@@ -187,25 +196,30 @@ export function provideMessaging() {
     await refreshList()
   }
 
+  /** Dừng hẹn giờ tải lại. */
   function stop() {
     clearTimeout(timer)
     timer = undefined
   }
+  // Hẹn giờ tải lại khi không có realtime.
   // Polling is only the fallback while the private realtime channel is not subscribed.
   function schedule() {
     stop()
     if (available() && !live) timer = setTimeout(tick, 4000)
   }
+  /** Một lượt tải lại định kỳ. */
   async function tick() {
     if (!available()) return
     await refreshList()
     if (opened.value && active.value && available()) await refreshMessages()
     schedule()
   }
+  /** Tạm dừng khi tab bị ẩn, tải lại khi quay về. */
   function visibility() {
     if (document.hidden) stop()
     else void tick()
   }
+  /** Quay về danh sách hội thoại. */
   function back() {
     selection++
     active.value = null
@@ -216,6 +230,7 @@ export function provideMessaging() {
     sending.value = false
     updating = again = false
   }
+  /** Đóng khung tin nhắn. */
   function close() {
     opened.value = false
     selection++
@@ -223,6 +238,7 @@ export function provideMessaging() {
     sending.value = false
     updating = again = false
   }
+  /** Xử lý tin nhắn mới nhận qua realtime. */
   function received(payload) {
     if (!mounted || !auth.isAuthenticated) return
     const id = String(payload?.conversation_id || ''),
@@ -232,6 +248,7 @@ export function provideMessaging() {
     void refreshList()
     if (opened.value && active.value?.id === id && available()) void refreshMessages()
   }
+  /** Nghe kênh riêng của người dùng. */
   async function subscribe(id, g) {
     release()
     stopLive()
@@ -264,6 +281,7 @@ export function provideMessaging() {
       schedule()
     })
   }
+  /** Mở khung tin nhắn. */
   async function open() {
     opened.value = true
     await refreshList()

@@ -10,36 +10,54 @@ use App\Models\ShopReview;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Shop star ratings: one per completed order at the shop, by its buyer; each rating stays editable. */
+/**
+ * Đánh giá sao cho gian hàng.
+ *
+ * Shop star ratings: one per completed order at the shop, by its buyer; each rating stays editable.
+ */
 class ShopReviewService
 {
     public function __construct(private OrderLocks $locks) {}
 
+    /** Điều kiện đánh giá được hiển thị. */
     public static function published(Builder $query): Builder
     {
         return $query->where('status', ReviewStatus::PUBLISHED);
     }
 
-    /** The buyer's completed orders at this shop, newest first. */
+    /**
+     * Các đơn hoàn tất của người mua tại gian hàng.
+     *
+     * The buyer's completed orders at this shop, newest first.
+     */
     private function completed(User $user, Shop $shop): Builder
     {
         return ShopOrder::where('shop_id', $shop->id)->where('status', ShopOrderStatus::COMPLETED)
             ->whereHas('order', fn (Builder $orders) => $orders->where('buyer_id', $user->id));
     }
 
-    /** Completed orders not rated yet, newest first. */
+    /**
+     * Các đơn hoàn tất chưa đánh giá.
+     *
+     * Completed orders not rated yet, newest first.
+     */
     public function unrated(User $user, Shop $shop): Builder
     {
         return $this->completed($user, $shop)->whereNotIn('id', ShopReview::whereNotNull('shop_order_id')->select('shop_order_id'))
             ->orderByDesc('completed_at')->orderByDesc('id');
     }
 
+    /** Người dùng còn đơn để đánh giá hay không. */
     public function eligible(User $user, Shop $shop): bool
     {
         return $user->id !== $shop->owner_id && $this->unrated($user, $shop)->exists();
     }
 
-    /** Rates the buyer's newest completed order here that has no rating yet. */
+    /**
+     * Đánh giá cho đơn hoàn tất gần nhất chưa đánh giá.
+     *
+     * Rates the buyer's newest completed order here that has no rating yet.
+     */
     public function create(User $user, Shop $shop, array $data): ShopReview
     {
         return $this->locks->transaction(function () use ($user, $shop, $data): ShopReview {
@@ -58,7 +76,11 @@ class ShopReviewService
         });
     }
 
-    /** Editing keeps a moderation decision: a hidden rating stays hidden. */
+    /**
+     * Sửa đánh giá của mình.
+     *
+     * Editing keeps a moderation decision: a hidden rating stays hidden.
+     */
     public function update(User $user, ShopReview $review, array $data): ShopReview
     {
         $shop = Shop::withTrashed()->findOrFail($review->shop_id);
@@ -75,6 +97,7 @@ class ShopReviewService
         });
     }
 
+    /** Chuẩn hóa số sao và nhận xét. */
     private function values(array $data): array
     {
         $comment = isset($data['comment']) ? trim((string) $data['comment']) : '';
@@ -82,7 +105,11 @@ class ShopReviewService
         return ['rating' => (int) $data['rating'], 'comment' => $comment === '' ? null : $comment];
     }
 
-    /** @return array{average: float|null, count: int, distribution: array<string, int>} */
+    /**
+     * Điểm trung bình, số lượt và phân bố số sao.
+     *
+     * @return array{average: float|null, count: int, distribution: array<string, int>}
+     */
     public static function summary(int $shopId): array
     {
         $rows = self::published(ShopReview::where('shop_id', $shopId))->selectRaw('rating, COUNT(*) AS total')->groupBy('rating')->pluck('total', 'rating');

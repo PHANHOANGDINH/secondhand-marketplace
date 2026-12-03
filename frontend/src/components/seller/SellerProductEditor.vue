@@ -1,3 +1,4 @@
+<!-- Biểu mẫu tạo và sửa tin đăng. -->
 <script setup>
 import { useSellerIdentity } from './useSellerIdentity'
 import PageHeader from '../ui/PageHeader.vue'

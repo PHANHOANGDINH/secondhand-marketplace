@@ -1,3 +1,4 @@
+<!-- Trình xem video lớn. -->
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import AccessibleDialog from '../ui/AccessibleDialog.vue'

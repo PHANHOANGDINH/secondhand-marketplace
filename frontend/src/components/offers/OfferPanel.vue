@@ -1,3 +1,4 @@
+<!-- Khung trả giá trên trang sản phẩm. -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'

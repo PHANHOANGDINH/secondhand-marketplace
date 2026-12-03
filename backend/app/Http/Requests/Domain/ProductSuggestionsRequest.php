@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domain;
 
+/** Kiểm tra từ khóa gợi ý tìm kiếm. */
 class ProductSuggestionsRequest extends DomainRequest
 {
     protected function prepareForValidation(): void

@@ -1,3 +1,4 @@
+<!-- Logo Passdi. -->
 <script setup>
 // Passdi logo: the round "pass it on" badge plus the hand-lettered wordmark "pass·di".
 // The badge is a picture on its own paper disc. The wordmark is two alpha masks painted with theme colours

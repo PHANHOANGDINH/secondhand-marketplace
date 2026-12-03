@@ -1,3 +1,4 @@
+<!-- Nút theo dõi và chia sẻ phiên. -->
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

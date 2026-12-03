@@ -7,6 +7,7 @@ use App\Services\ZaloPayService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** Dữ liệu đơn hàng. */
 class OrderResource extends JsonResource
 {
     public function toArray(Request $request): array

@@ -1,3 +1,4 @@
+// Giao diện sáng và tối.
 import { computed, ref, watch } from 'vue'
 
 // Light or dark across the site. The visitor picks "system" (default), "light" or "dark"; the choice is
@@ -9,9 +10,11 @@ const query =
     ? window.matchMedia('(prefers-color-scheme: dark)')
     : null
 
+/** Xác định giao diện cần dùng từ lựa chọn và cài đặt máy. */
 export const resolveTheme = (preference, systemDark) =>
   preference === 'dark' || (preference !== 'light' && systemDark) ? 'dark' : 'light'
 
+/** Đọc lựa chọn đã lưu. */
 function readPreference() {
   try {
     const value = window.localStorage.getItem(THEME_KEY)
@@ -21,7 +24,11 @@ function readPreference() {
   }
 }
 
-/** Puts the theme on <html>: our tokens follow data-theme, Bootstrap follows data-bs-theme. */
+/**
+ * Gắn giao diện vào trang.
+ *
+ * Puts the theme on <html>: our tokens follow data-theme, Bootstrap follows data-bs-theme.
+ */
 export function applyTheme(theme) {
   if (typeof document === 'undefined') return
   document.documentElement.setAttribute('data-theme', theme)
@@ -36,6 +43,7 @@ query?.addEventListener?.('change', (event) => {
 const theme = computed(() => resolveTheme(preference.value, systemDark.value))
 watch(theme, applyTheme, { immediate: true })
 
+/** Lưu lựa chọn mới. */
 export function setThemePreference(value) {
   if (!THEME_CHOICES.includes(value)) return
   preference.value = value
@@ -47,6 +55,7 @@ export function setThemePreference(value) {
   }
 }
 
+/** Đọc và đổi giao diện. */
 export function useTheme() {
   return {
     preference,
@@ -58,7 +67,11 @@ export function useTheme() {
   }
 }
 
-/** Reads a token from the document, e.g. cssVar('--primary'); used by canvas charts. */
+/**
+ * Đọc giá trị một biến CSS.
+ *
+ * Reads a token from the document, e.g. cssVar('--primary'); used by canvas charts.
+ */
 export function cssVar(name, fallback = '') {
   if (typeof document === 'undefined') return fallback
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback

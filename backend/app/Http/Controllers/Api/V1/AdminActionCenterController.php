@@ -9,8 +9,10 @@ use App\Services\AdminActionCenterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
+/** API đếm việc cần quản trị viên xử lý. */
 class AdminActionCenterController extends Controller
 {
+    /** Trả về số lượng từng loại việc. */
     public function __invoke(DomainRequest $request, AdminActionCenterService $service): JsonResponse
     {
         Gate::authorize('viewAny', User::class);

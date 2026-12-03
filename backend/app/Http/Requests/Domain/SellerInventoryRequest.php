@@ -4,6 +4,7 @@ namespace App\Http\Requests\Domain;
 
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra bộ lọc tồn kho. */
 class SellerInventoryRequest extends DomainRequest
 {
     public function rules(): array

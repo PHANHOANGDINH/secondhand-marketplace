@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\Shop;
 use App\Models\User;
 
+/** Quyền với gian hàng: chủ gian hàng quản lý, quản trị viên duyệt. */
 class ShopPolicy
 {
     public function create(User $user): bool

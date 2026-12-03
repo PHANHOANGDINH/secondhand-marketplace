@@ -1,3 +1,4 @@
+<!-- Khung tin nhắn trượt ra. -->
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useMessaging } from '../../composables/useMessaging'

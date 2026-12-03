@@ -1,3 +1,4 @@
+<!-- Tiến trình của đơn hàng. -->
 <script setup>
 import { computed } from 'vue'
 import { orderStatuses } from '../composables/orderPresentation'

@@ -2,7 +2,11 @@
 
 namespace App\Http\Requests\Domain;
 
-/** A buyer's first offer on a product. Price rules are checked by PriceOfferService. */
+/**
+ * Kiểm tra đề nghị giá đầu tiên của người mua.
+ *
+ * A buyer's first offer on a product. Price rules are checked by PriceOfferService.
+ */
 class PriceOfferRequest extends DomainRequest
 {
     public function rules(): array

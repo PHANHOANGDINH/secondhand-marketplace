@@ -1,3 +1,4 @@
+<!-- Quản trị: kháng nghị gian hàng. -->
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
 import { decideShopAppeal, listShopAppeals } from '../api/shopAppeal.api'

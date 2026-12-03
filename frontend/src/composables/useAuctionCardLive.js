@@ -1,3 +1,4 @@
+// Cập nhật thẻ đấu giá theo thời gian thực.
 import { computed, onScopeDispose, ref, toValue, watch } from 'vue'
 import { getAuction } from '../api/auction.api'
 import { subscribeRealtime } from './auctionEcho'
@@ -10,6 +11,7 @@ const pick = ({ status, starts_at, ends_at, current_price, bid_count, updated_at
     ),
   )
 
+// Giữ giá, số lượt và trạng thái trên thẻ luôn mới.
 // Keeps a list card's price, bid count and status current through the public auction channel.
 // The list response stays the base: a newer list row wins over an older realtime patch.
 export function useAuctionCardLive(source) {
@@ -25,11 +27,13 @@ export function useAuctionCardLive(source) {
       return base
     return { ...base, ...patch.value }
   })
+  /** Tạo hiệu ứng khi giá vừa đổi. */
   function bump() {
     bumped.value = true
     clearTimeout(bumpTimer)
     bumpTimer = setTimeout(() => (bumped.value = false), 1200)
   }
+  /** Áp dụng dữ liệu mới, bỏ qua dữ liệu cũ hơn. */
   function apply(payload, bid = false) {
     const current = auction.value
     if (!current || String(payload?.auction_id || payload?.id) !== String(current.id)) return

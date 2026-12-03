@@ -5,6 +5,7 @@ namespace App\Http\Requests\Domain;
 use App\Enums\CategoryStatus;
 use Illuminate\Validation\Rule;
 
+/** Kiểm tra dữ liệu sửa danh mục. */
 class UpdateCategoryRequest extends DomainRequest
 {
     public function rules(): array

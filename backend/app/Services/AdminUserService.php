@@ -9,10 +9,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
+/** Quản trị viên tìm kiếm, khóa và mở khóa tài khoản. */
 class AdminUserService
 {
     public function __construct(private AuditService $audit, private OrderLocks $locks) {}
 
+    /** Danh sách người dùng có lọc theo vai trò, trạng thái, từ khóa, bị báo cáo nhiều. */
     public function query(array $filters): Builder
     {
         $query = User::withTrashed();
@@ -32,6 +34,7 @@ class AdminUserService
         return $query->orderByDesc('id');
     }
 
+    /** Đổi trạng thái tài khoản; không cho khóa quản trị viên hoạt động cuối cùng. */
     public function moderate(User $actor, User $target, array $data): User
     {
         return DB::transaction(function () use ($actor, $target, $data): User {

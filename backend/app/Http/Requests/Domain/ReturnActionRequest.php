@@ -5,7 +5,11 @@ namespace App\Http\Requests\Domain;
 use App\Enums\ReturnStatus;
 use Illuminate\Validation\Rule;
 
-/** One step of a return. Which actions a role may take is checked by ReturnService. */
+/**
+ * Kiểm tra một bước xử lý trả hàng.
+ *
+ * One step of a return. Which actions a role may take is checked by ReturnService.
+ */
 class ReturnActionRequest extends DomainRequest
 {
     public function rules(): array

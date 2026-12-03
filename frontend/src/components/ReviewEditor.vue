@@ -1,3 +1,4 @@
+<!-- Xem, viết hoặc sửa đánh giá của một món đã mua. -->
 <script setup>
 import { ref, watch } from 'vue'
 import ReviewForm from './ReviewForm.vue'

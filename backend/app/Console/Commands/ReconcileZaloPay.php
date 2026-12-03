@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Services\ZaloPayService;
 use Illuminate\Console\Command;
 
+/** Lệnh định kỳ: hỏi lại ZaloPay các giao dịch chưa rõ kết quả. */
 class ReconcileZaloPay extends Command
 {
     protected $signature = 'zalopay:reconcile {--limit=100 : Maximum attempts to query}';

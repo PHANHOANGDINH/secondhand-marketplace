@@ -9,6 +9,7 @@ use App\Models\ProductVideo;
 use App\Models\User;
 use App\Models\VideoComment;
 
+/** Quyền với bình luận: ai đăng nhập cũng viết được; tác giả, chủ gian hàng và quản trị viên được ẩn. */
 class VideoCommentPolicy
 {
     public function create(User $user, ProductVideo $video): bool

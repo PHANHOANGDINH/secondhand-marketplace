@@ -1,3 +1,4 @@
+<!-- Đầu mục chi tiết trong trang quản trị. -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import StatusBadge from '../ui/StatusBadge.vue'

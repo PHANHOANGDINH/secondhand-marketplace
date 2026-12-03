@@ -15,8 +15,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
+/** API thanh toán ZaloPay. */
 class ZaloPayController extends Controller
 {
+    /** Thanh toán lại. */
     public function retry(RetryZaloPayRequest $request, Order $order, ZaloPayService $service): OrderResource
     {
         $channels = $request->input('preferred_payment_method', []);
@@ -26,6 +28,7 @@ class ZaloPayController extends Controller
         return new OrderResource($order->load(OrderSummary::RELATIONS));
     }
 
+    /** Hỏi lại trạng thái thanh toán. */
     public function sync(DomainRequest $request, Order $order, ZaloPayService $service): OrderResource
     {
         Gate::authorize('view', $order);
@@ -36,6 +39,7 @@ class ZaloPayController extends Controller
         return new OrderResource($order->load(OrderSummary::RELATIONS));
     }
 
+    /** Nhận kết quả ZaloPay gửi về. */
     public function callback(ZaloPayCallbackRequest $request, ZaloPayService $service): JsonResponse
     {
         try {

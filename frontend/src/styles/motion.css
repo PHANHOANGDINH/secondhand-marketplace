@@ -1,0 +1,120 @@
+/*
+ * Motion: how pages and called-up components arrive.
+ * - Pages: View Transitions (router/viewTransition.js). The old page fades out quickly, the new one rises 8 px
+ *   and fades in; the header, the phone tab bar and the work-area sidebars are named, so they stay still.
+ * - Dialogs, side panels, drawers, menus: a short CSS entrance on insert. Only opacity and transform move.
+ * Everything here sits behind prefers-reduced-motion: no-preference; with "reduce" things just appear.
+ */
+
+/* Named parts stay put while the page content changes under them. */
+.marketplace-header {
+  view-transition-name: site-header;
+}
+.mobile-tabbar {
+  view-transition-name: mobile-tabbar;
+}
+.seller-sidebar,
+.admin-sidebar {
+  view-transition-name: work-sidebar;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: motion-page-out var(--duration-exit) var(--ease-in) both;
+  }
+  ::view-transition-new(root) {
+    animation: motion-page-in var(--duration-enter) var(--ease-out) 40ms both;
+  }
+  /* Header, tab bar, sidebar: a plain cross-fade, so an active tab changes softly instead of jumping. */
+  ::view-transition-group(site-header),
+  ::view-transition-group(mobile-tabbar),
+  ::view-transition-group(work-sidebar) {
+    animation-duration: var(--duration-enter);
+    animation-timing-function: var(--ease-out);
+  }
+
+  /* Centred dialogs (AccessibleDialog); the onboarding tour animates itself with GSAP. */
+  .ui-dialog-backdrop:not(.first-time-tour) {
+    animation: motion-fade-in var(--duration-enter) var(--ease-out) both;
+  }
+  .ui-dialog-backdrop:not(.first-time-tour, .ui-drawer, .ui-sheet) .ui-dialog {
+    animation: motion-pop-in var(--duration-enter) var(--ease-out) both;
+  }
+  /* Drawer docked to the left (NavDrawer). */
+  .ui-dialog-backdrop.ui-drawer .ui-dialog {
+    animation: motion-slide-from-left var(--duration-enter) var(--ease-out) both;
+  }
+  /* Bottom sheet: rises from the bottom on phones, pops like a dialog elsewhere. */
+  .ui-dialog-backdrop.ui-sheet .ui-dialog {
+    animation: motion-pop-in var(--duration-enter) var(--ease-out) both;
+  }
+  @media (max-width: 767px) {
+    .ui-dialog-backdrop.ui-sheet .ui-dialog {
+      animation-name: motion-rise;
+    }
+  }
+
+  /* Side panel (DetailSheet) and the chat drawer slide in from the right. */
+  .detail-sheet-backdrop,
+  .chat-overlay {
+    animation: motion-fade-in var(--duration-enter) var(--ease-out) both;
+  }
+  .detail-sheet,
+  .chat-drawer {
+    animation: motion-slide-from-right var(--duration-enter) var(--ease-out) both;
+  }
+
+  /* Small panels and menus opened from a button. */
+  .notification-panel,
+  .mode-switcher-panel {
+    animation: motion-drop var(--duration-enter) var(--ease-out) both;
+  }
+}
+
+@keyframes motion-page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes motion-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes motion-rise {
+  from {
+    opacity: 0.6;
+    transform: translateY(24px);
+  }
+}
+@keyframes motion-slide-from-left {
+  from {
+    opacity: 0.6;
+    transform: translateX(-24px);
+  }
+}
+@keyframes motion-slide-from-right {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+}
+@keyframes motion-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}

@@ -3,8 +3,15 @@ import { pageNames, pageTitle } from '../config/brand'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { createAuthGuard } from './authGuard'
+import { installViewTransitions } from './viewTransition'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // Sang trang khác thì lên đầu trang; Quay lại thì về đúng chỗ cũ; chỉ đổi bộ lọc (query) thì giữ nguyên.
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path !== from.path && !to.hash) return { left: 0, top: 0 }
+    return false
+  },
   routes: [
     {
       path: '/help',
@@ -390,4 +397,5 @@ router.beforeEach((to) => createAuthGuard(useAuthStore())(to))
 router.afterEach((to) => {
   document.title = pageTitle(pageNames[to.name])
 })
+installViewTransitions(router)
 export default router

@@ -5,42 +5,42 @@
  * to --surface; the page itself is painted with --bg.
  */
 :root {
-  /* Passdi palette "Đời thứ hai", light theme: forest ink and mint on a cool off-white; the logo is green too.
+  /* Passdi palette "Rượu vang & kem", light theme: burgundy ink and rosé on a warm cream; the logo is burgundy too.
      Contrast is checked by scripts/contrast.mjs. */
-  --bg: #f3f6f4;
-  --surface: #fff;
-  --surface-2: #e8efeb;
-  --border: #d5e0db;
-  --text: #12302a;
-  --muted: #4a615b;
-  /* The logo green: large areas and icons only. */
-  --brand: #3a8a5c;
-  --brand-soft: #d7efe6;
+  --bg: #faf4ea;
+  --surface: #fffcf7;
+  --surface-2: #f3e8d8;
+  --border: #e6d5c0;
+  --text: #2e1218;
+  --muted: #6b4c50;
+  /* The logo burgundy: large areas and icons only. */
+  --brand: #8c2232;
+  --brand-soft: #f5e1dd;
   /* "di" in the wordmark: a shade that keeps 3:1 on the page. */
-  --brand-text: #2f7f52;
+  --brand-text: #8c2232;
   /* Buttons and links. */
-  --primary: #1f6f5c;
-  --primary-rgb: 31, 111, 92;
-  --primary-hover: #175a4a;
-  --primary-ink: #155446;
-  --primary-soft: #d7efe6;
-  --on-primary: #fff;
-  --price: #12302a;
-  --accent: #d7efe6;
-  --accent-ink: #155446;
+  --primary: #7a1f2b;
+  --primary-rgb: 122, 31, 43;
+  --primary-hover: #62171f;
+  --primary-ink: #6a1b26;
+  --primary-soft: #f5e1dd;
+  --on-primary: #fff8f0;
+  --price: #2e1218;
+  --accent: #f5e1dd;
+  --accent-ink: #6a1b26;
   /* The marketplace band (header, home banner) is a plain surface now; text on it is --band-ink. */
   --band: var(--bg);
   --band-hover: var(--surface-2);
   --band-soft: var(--brand-soft);
-  --band-ink: #12302a;
-  --band-ink-muted: #4a615b;
+  --band-ink: #2e1218;
+  --band-ink-muted: #6b4c50;
   /* Chips on the band (hover, tiles). */
   --band-glass: var(--surface-2);
   --band-glass-strong: var(--surface-2);
   /* Dark pills ("Đăng tin", banner buttons) and the text on them. */
-  --inverse: #12302a;
-  --inverse-hover: #0b201c;
-  --on-inverse: #fff;
+  --inverse: #2e1218;
+  --inverse-hover: #1e0b0f;
+  --on-inverse: #fff8f0;
   --danger: #dc2626;
   --danger-rgb: 220, 38, 38;
   --danger-ink: #b91c1c;
@@ -55,19 +55,19 @@
   --warning-soft: #fef3c7;
   --warning-ink: #7a4306;
   --rating: #b45309;
-  /* Forest field: the one large block of colour (home hero, sign-in panel); text on it uses --on-field. */
-  --field: #12302a;
-  --on-field: #eaf5f0;
-  --on-field-muted: #b7d3c9;
+  /* Burgundy field: the one large block of colour (home hero, sign-in panel); text on it uses --on-field. */
+  --field: #5a1520;
+  --on-field: #fbefe3;
+  --on-field-muted: #e6c6bd;
   /* Edge of a control placed on the field (white on white in light, a light outline in dark). */
-  --field-edge: #fff;
+  --field-edge: #fff8f0;
   /* Shadows and scrims are tinted by this triplet. */
-  --shadow-rgb: 18 48 42;
-  --scrim: rgb(9 24 20 / 52%);
+  --shadow-rgb: 46 18 24;
+  --scrim: rgb(30 10 14 / 52%);
 
   /* Names kept from the previous token set so existing rules keep working. */
   --surface-muted: var(--surface-2);
-  --surface-skeleton: #e1eae5;
+  --surface-skeleton: #efe2d0;
   --text-muted: var(--muted);
   --auction-accent: #ff5a36;
   --auction-accent-soft: #fff0eb;
@@ -100,6 +100,11 @@
 
   /* Every transition in the redesigned parts uses this; nothing is animated with JavaScript. */
   --transition-fast: 0.15s ease;
+  /* Entrances (pages, dialogs, sheets, menus): see styles/motion.css. Exits are always shorter than entrances. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --duration-enter: 0.26s;
+  --duration-exit: 0.14s;
 
   /* Borders carry the structure; shadows are reserved for floating layers. */
   --shadow-card: none;
@@ -115,16 +120,16 @@
   --bs-body-font-family: var(--font-ui);
   --bs-font-monospace: var(--font-money);
   --bs-body-bg: var(--surface);
-  --bs-body-bg-rgb: 255, 255, 255;
+  --bs-body-bg-rgb: 255, 252, 247;
   --bs-body-color: var(--text);
-  --bs-body-color-rgb: 18, 48, 42;
+  --bs-body-color-rgb: 46, 18, 24;
   --bs-emphasis-color: var(--text);
-  --bs-emphasis-color-rgb: 18, 48, 42;
+  --bs-emphasis-color-rgb: 46, 18, 24;
   --bs-heading-color: var(--text);
   --bs-secondary-color: var(--muted);
-  --bs-secondary-color-rgb: 74, 97, 91;
+  --bs-secondary-color-rgb: 107, 76, 80;
   /* .text-secondary and its siblings read --bs-secondary-rgb, not the colour above. */
-  --bs-secondary-rgb: 74, 97, 91;
+  --bs-secondary-rgb: 107, 76, 80;
   --bs-secondary-bg: var(--surface-2);
   --bs-tertiary-bg: var(--surface-2);
   --bs-tertiary-color: var(--muted);
@@ -134,7 +139,7 @@
   --bs-primary-rgb: var(--primary-rgb);
   --bs-primary-text-emphasis: var(--primary-ink);
   --bs-primary-bg-subtle: var(--primary-soft);
-  --bs-primary-border-subtle: #a9d6c6;
+  --bs-primary-border-subtle: #e2b8b4;
   --bs-danger: var(--danger);
   --bs-danger-rgb: var(--danger-rgb);
   --bs-danger-text-emphasis: var(--danger-ink);
@@ -145,7 +150,7 @@
   --bs-link-color: var(--primary);
   --bs-link-color-rgb: var(--primary-rgb);
   --bs-link-hover-color: var(--primary-hover);
-  --bs-link-hover-color-rgb: 23, 90, 74;
+  --bs-link-hover-color-rgb: 98, 23, 31;
   --bs-success: var(--success);
   --bs-success-rgb: var(--success-rgb);
   --bs-success-text-emphasis: var(--success-ink);
@@ -167,67 +172,67 @@
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b1714;
-  --surface: #11211d;
-  --surface-2: #172c27;
-  --border: #234039;
-  --text: #e3f1ec;
-  --muted: #9cb9af;
-  --brand-soft: #17362e;
-  --brand-text: #6fbf8b;
-  --primary: #5cc4a5;
-  --primary-rgb: 92, 196, 165;
-  --primary-hover: #7dd3b9;
-  --primary-ink: #8ee0c5;
-  --primary-soft: #17362e;
-  --on-primary: #0b1714;
-  --price: #e3f1ec;
-  --accent: #17362e;
-  --accent-ink: #8ee0c5;
+  --bg: #170b0e;
+  --surface: #221318;
+  --surface-2: #2d1a20;
+  --border: #472a31;
+  --text: #f6e9de;
+  --muted: #c9aea7;
+  --brand-soft: #3b1b22;
+  --brand-text: #e78f9b;
+  --primary: #e8939e;
+  --primary-rgb: 232, 147, 158;
+  --primary-hover: #f0abb3;
+  --primary-ink: #f5bcc3;
+  --primary-soft: #3b1b22;
+  --on-primary: #1a0b0e;
+  --price: #f6e9de;
+  --accent: #3b1b22;
+  --accent-ink: #f5bcc3;
   --band: var(--bg);
-  --band-hover: #172c27;
-  --band-soft: #17362e;
-  --band-ink: #e3f1ec;
-  --band-ink-muted: #9cb9af;
-  --band-glass: #172c27;
-  --band-glass-strong: #172c27;
-  /* Dark pills take the brand orange, so no light box is left on a dark page. */
-  --inverse: #5cc4a5;
-  --inverse-hover: #7dd3b9;
-  --on-inverse: #0b1714;
+  --band-hover: #2d1a20;
+  --band-soft: #3b1b22;
+  --band-ink: #f6e9de;
+  --band-ink-muted: #c9aea7;
+  --band-glass: #2d1a20;
+  --band-glass-strong: #2d1a20;
+  /* Dark pills take the light rosé of the primary, so no light box is left on a dark page. */
+  --inverse: #e8939e;
+  --inverse-hover: #f0abb3;
+  --on-inverse: #1a0b0e;
   --danger: #f87171;
   --danger-rgb: 248, 113, 113;
   --danger-ink: #fca5a5;
-  --on-danger: #18181b;
+  --on-danger: #1a0b0e;
   --success: #4ade80;
   --success-rgb: 74, 222, 128;
   --success-ink: #86efac;
-  --on-success: #18181b;
+  --on-success: #1a0b0e;
   --success-soft: #16301f;
   --warning-soft: #3a2a0e;
   --warning-ink: #f5b544;
   --rating: #f5b544;
-  --field: #163a31;
-  --on-field: #e3f1ec;
-  --on-field-muted: #a9c9be;
-  --field-edge: #6f9a8d;
+  --field: #4a1520;
+  --on-field: #f6e9de;
+  --on-field-muted: #dcbab2;
+  --field-edge: #b9838c;
   --shadow-rgb: 0 0 0;
   --scrim: rgb(0 0 0 / 62%);
-  --surface-skeleton: #1b332d;
-  --auction-accent-soft: #17362e;
-  --auction-accent-ink: #8ee0c5;
+  --surface-skeleton: #331f25;
+  --auction-accent-soft: #3b1b22;
+  --auction-accent-ink: #f5bcc3;
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 55%);
-  --bs-body-bg-rgb: 17, 33, 29;
-  --bs-body-color-rgb: 227, 241, 236;
-  --bs-emphasis-color-rgb: 227, 241, 236;
-  --bs-secondary-color-rgb: 156, 185, 175;
-  --bs-secondary-rgb: 156, 185, 175;
-  --bs-primary-border-subtle: #2c5a4d;
+  --bs-body-bg-rgb: 34, 19, 24;
+  --bs-body-color-rgb: 246, 233, 222;
+  --bs-emphasis-color-rgb: 246, 233, 222;
+  --bs-secondary-color-rgb: 201, 174, 167;
+  --bs-secondary-rgb: 201, 174, 167;
+  --bs-primary-border-subtle: #6b2c37;
   --bs-danger-bg-subtle: #3b1d1d;
   --bs-danger-border-subtle: #7f2d2d;
   --bs-success-bg-subtle: #16301f;
   --bs-success-border-subtle: #276b3f;
-  --bs-link-hover-color-rgb: 125, 211, 185;
+  --bs-link-hover-color-rgb: 240, 171, 179;
   --bs-form-valid-color: var(--success-ink);
   --bs-form-invalid-color: var(--danger-ink);
 }

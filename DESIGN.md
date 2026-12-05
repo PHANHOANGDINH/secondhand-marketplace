@@ -1,6 +1,6 @@
 # Passdi — design system
 
-Passdi ("Không dùng nữa? Passdi!") is a Vietnamese second-hand marketplace for buyers, sellers and admins. Direction **"Đời thứ hai"** (second life, chosen 2026-10-20): calm and trustworthy, forest green and mint on a cool off-white, a soft serif for titles, and the idea that every listing is an object starting a new life with someone. The logo is green too: an open box in a round badge, with the hand-lettered "passdi"; everything you can do is forest green. Short pages, the main action always in reach. Every new screen follows this file; do not pull palettes or fonts from outside it.
+Passdi ("Không dùng nữa? Passdi!") is a Vietnamese second-hand marketplace for buyers, sellers and admins. Direction **"Rượu vang & kem"** (chosen 2026-12-05, replacing the forest-green "Đời thứ hai" of 2026-10-20): warm and trustworthy, burgundy ink and buttons on a warm cream, a soft serif for titles, and the idea that every listing is an object starting a new life with someone. The logo is burgundy too: an open box in a round badge, with the hand-lettered "passdi"; everything you can do is burgundy. Short pages, the main action always in reach. Every new screen follows this file; do not pull palettes or fonts from outside it.
 
 Source of truth for values: `frontend/src/styles/tokens.css` (token names never change; only values per theme). Contrast of every text/background pair is checked by `node frontend/scripts/contrast.mjs` (must stay all "ok"). The three directions compared before choosing are in `docs/design-directions/index.html`.
 
@@ -10,19 +10,19 @@ Use tokens, never hex in components. Light and dark are set on `<html data-theme
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | #F3F6F4 | #0B1714 | page, header band |
-| `--surface` / `--surface-2` | #FFF / #E8EFEB | #11211D / #172C27 | cards / quiet panels, inputs at rest |
-| `--border` | #D5E0DB | #234039 | 1 px structure where a tone step is not enough |
-| `--text` / `--muted` | #12302A / #4A615B | #E3F1EC / #9CB9AF | forest ink / secondary |
-| `--primary` (+ `--on-primary`) | #1F6F5C (white) | #5CC4A5 (#0B1714) | buttons, links, active nav, focus ring |
-| `--primary-soft` / `--accent` | #D7EFE6 | #17362E | mint: soft highlights, chips, tags, selection |
-| `--field` (+ `--on-field`, `--on-field-muted`, `--field-edge`) | #12302A | #163A31 | the one large block of colour: home hero, sign-in showcase |
-| `--brand` / `--brand-text` | #3A8A5C / #2F7F52 | #3A8A5C / #6FBF8B | logo green: decoration and the "di" of the wordmark |
-| `--price` | #12302A | #E3F1EC | amounts: forest ink, semibold, tabular figures |
-| `--danger` / `--success` (+ `--on-*`) | #DC2626 / #15803D | #F87171 / #4ADE80 | errors, discounts / paid, success |
-| `--inverse` (+ `--on-inverse`) | #12302A | #5CC4A5 | strong pills (banner CTA) |
+| `--bg` | #FAF4EA | #170B0E | page (warm cream), header band |
+| `--surface` / `--surface-2` | #FFFCF7 / #F3E8D8 | #221318 / #2D1A20 | cards / quiet panels, inputs at rest |
+| `--border` | #E6D5C0 | #472A31 | 1 px structure where a tone step is not enough |
+| `--text` / `--muted` | #2E1218 / #6B4C50 | #F6E9DE / #C9AEA7 | burgundy ink / secondary |
+| `--primary` (+ `--on-primary`) | #7A1F2B (#FFF8F0) | #E8939E (#1A0B0E) | buttons, links, active nav, focus ring |
+| `--primary-soft` / `--accent` | #F5E1DD | #3B1B22 | rosé: soft highlights, chips, tags, selection |
+| `--field` (+ `--on-field`, `--on-field-muted`, `--field-edge`) | #5A1520 | #4A1520 | the one large block of colour: home hero, sign-in showcase |
+| `--brand` / `--brand-text` | #8C2232 / #8C2232 | #8C2232 / #E78F9B | logo burgundy: decoration and the "di" of the wordmark |
+| `--price` | #2E1218 | #F6E9DE | amounts: burgundy ink, semibold, tabular figures |
+| `--danger` / `--success` (+ `--on-*`) | #DC2626 / #15803D | #F87171 / #4ADE80 | errors, discounts / paid, success (always with text: red sits near burgundy) |
+| `--inverse` (+ `--on-inverse`) | #2E1218 | #E8939E | strong pills (banner CTA) |
 | `--rating` | #B45309 | #F5B544 | stars |
-| `--scrim`, `--shadow-rgb` | — | — | dialog backdrops, shadows of floating layers only |
+| `--scrim`, `--shadow-rgb` | — | — | dialog backdrops, shadows of floating layers only (burgundy-tinted) |
 
 **Auction area** (`.theme-auction`) is always dark (navy #0E0B1F, neon #C6FF3D, live #FF3D7F) whatever the site theme; it pins every shared token itself.
 
@@ -37,14 +37,16 @@ Use tokens, never hex in components. Light and dark are set on `<html data-theme
 ## 3. Space, shape, motion
 
 - 4 px scale `--space-1…12`; cards pad `--space-5`/`--space-6`, phones `--space-4`.
-- Radius: 12 (inputs) · 14 · 20 (cards) · 28 (big panels, dialogs) · 32 (the forest field) · pill for **every button**, chips and the search.
+- Radius: 12 (inputs) · 14 · 20 (cards) · 28 (big panels, dialogs) · 32 (the burgundy field) · pill for **every button**, chips and the search.
 - Controls and tap targets **≥ 44 px** (`--control-height`).
-- Focus: `--focus-ring` (3 px green) on every interactive element, visible on keyboard focus. Selection, caret, scrollbars and link underlines are themed from the palette.
-- Motion: `--transition-fast` (150 ms) for hover/press; GSAP only for small entrances (home banner, auth, onboarding), always behind `prefers-reduced-motion: no-preference`.
+- Focus: `--focus-ring` (3 px burgundy) on every interactive element, visible on keyboard focus. Selection, caret, scrollbars and link underlines are themed from the palette.
+- Motion: `--transition-fast` (150 ms) for hover/press. Entrances use `--ease-out` and `--duration-enter` (260 ms), exits `--ease-in` and `--duration-exit` (140 ms); only opacity and transform move (`styles/motion.css`).
+- Page changes: View Transitions (`router/viewTransition.js`): the old page fades out, the new one rises 8 px; header, phone tab bar and work-area sidebars are named and stay still. Query-only changes (filters, paging) do not animate. New page starts at the top; "Quay lại" restores the scroll position.
+- Called-up components: dialogs pop in, `ui-sheet` rises on phones, `ui-drawer` slides from the left, `DetailSheet` and the chat drawer from the right, small panels (notifications, mode switcher) drop 4 px. GSAP only for small entrances (home banner, auth, onboarding). Everything sits behind `prefers-reduced-motion: no-preference`.
 
 ## 4. Layout
 
-- **Home hero**: one rounded forest field holding the Fraunces headline, one plain sentence, the search pill (area inside it) and the live count of listings waiting for a new owner (catalogue total, hidden when unknown). No decorative tiles.
+- **Home hero**: one rounded burgundy field holding the Fraunces headline, one plain sentence, the search pill (area inside it) and the live count of listings waiting for a new owner (catalogue total, hidden when unknown). No decorative tiles.
 
 - Breakpoints: **≤ 767** phone (bottom tab bar, one column), **≤ 991** tablet (search on its own row, side panels full-screen), **≥ 1200** shows wishlist and "Quản trị", **≥ 1500** shows "Quản lý tin" in the header. No horizontal scroll from 360 px.
 - **Header: one row** — menu, logo, search pill with the area button inside it, icons, "Đăng tin", account menu. Modes (Mua / Bán / Quản trị), personal links and theme live in the account menu; guests get the sun/moon button.

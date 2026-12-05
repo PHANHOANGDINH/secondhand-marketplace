@@ -1,6 +1,7 @@
 // Điểm khởi động của ứng dụng Vue.
 import 'bootstrap/dist/css/bootstrap.min.css'
 import './styles/tokens.css'
+import './styles/motion.css'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 

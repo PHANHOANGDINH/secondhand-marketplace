@@ -1,12 +1,11 @@
 <!-- Logo Passdi. -->
 <script setup>
-// Passdi logo: the round "pass it on" badge plus the hand-lettered wordmark "pass·di".
-// The badge is a picture on its own paper disc. The wordmark is two alpha masks painted with theme colours
-// ("pass" in the --text colour, "di" in --brand-text), so it stays readable in light, dark and auction themes.
-// variant="mark" shows the badge alone.
+// Passdi logo: the mark (a shopping cart drawn as the letter P) plus the hand-lettered wordmark "pass·di".
+// Mark and wordmark are alpha masks painted with theme colours (the mark and "di" in --brand-text, "pass" in
+// --text), so the logo stays readable in light, dark and auction themes. variant="mark" shows the mark alone.
 import { computed } from 'vue'
 import { brand } from '../../config/brand'
-import markUrl from '../../assets/brand/passdi-mark.webp'
+import markUrl from '../../assets/brand/passdi-mark.png'
 import inkUrl from '../../assets/brand/passdi-word-ink.png'
 import accentUrl from '../../assets/brand/passdi-word-accent.png'
 const props = defineProps({
@@ -21,6 +20,11 @@ const props = defineProps({
 })
 const markSize = computed(() => props.size || (props.compact ? 44 : 52))
 const masks = { '--brand-logo-ink': `url(${inkUrl})`, '--brand-logo-accent': `url(${accentUrl})` }
+const markStyle = computed(() => ({
+  '--mask': `url(${markUrl})`,
+  width: `${markSize.value}px`,
+  height: `${markSize.value}px`,
+}))
 </script>
 <template>
   <span
@@ -31,15 +35,7 @@ const masks = { '--brand-logo-ink': `url(${inkUrl})`, '--brand-logo-accent': `ur
     :aria-label="brand.name"
     data-brand-logo
   >
-    <img
-      class="brand-logo-mark"
-      :src="markUrl"
-      :width="markSize"
-      :height="markSize"
-      alt=""
-      aria-hidden="true"
-      decoding="async"
-    />
+    <span class="brand-logo-mark" :style="markStyle" aria-hidden="true" data-brand-mark></span>
     <span v-if="variant === 'full'" class="brand-logo-word" :style="masks" aria-hidden="true">
       <span class="brand-logo-ink"></span><span class="brand-logo-accent"></span>
     </span>
@@ -56,10 +52,12 @@ const masks = { '--brand-logo-ink': `url(${inkUrl})`, '--brand-logo-accent': `ur
 .brand-logo span {
   margin: 0;
 }
-/* Not clipped to a circle: the paper plane flies out of the ring. */
 .brand-logo-mark {
   flex: none;
   display: block;
+  background: var(--brand-text);
+  -webkit-mask: var(--mask) center / contain no-repeat;
+  mask: var(--mask) center / contain no-repeat;
 }
 /* Wordmark artwork is 1006 x 412. */
 .brand-logo-word {
@@ -85,6 +83,7 @@ const masks = { '--brand-logo-ink': `url(${inkUrl})`, '--brand-logo-accent': `ur
   background: var(--brand-text);
 }
 @media (forced-colors: active) {
+  .brand-logo-mark,
   .brand-logo-ink,
   .brand-logo-accent {
     background: CanvasText;

@@ -17,6 +17,11 @@
    (token vẫn tên `--neon`, thêm `--neon-hover`, `--on-neon`), **đỏ hồng #FF6B7D** cho live/gấp (`--live`).
    `--auction-accent*` được ghim trong khu này. Mã màu cứng trong `auction.css` đã thay bằng token.
 
+7. **Logo mới** (đợt 3): xe đẩy hàng vẽ thành chữ P, từ ảnh người dùng tạo bằng Gemini. Tách thành mặt nạ alpha
+   `assets/brand/passdi-mark.png` (512 px), tô `--brand-text` nên đổi màu theo theme (burgundy / hồng nhạt);
+   bỏ `passdi-mark.webp`. Favicon và apple-touch-icon: dấu kem trên ô burgundy. Test `Theme.spec.js` cập nhật theo.
+   Kiểm: vitest 650/650, oxlint, eslint, build sạch; chụp header sáng và tối.
+
 ## Bảng màu chính
 | Token | Sáng | Tối |
 |---|---|---|

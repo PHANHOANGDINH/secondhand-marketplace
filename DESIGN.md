@@ -1,6 +1,6 @@
 # Passdi — design system
 
-Passdi ("Không dùng nữa? Passdi!") is a Vietnamese second-hand marketplace for buyers, sellers and admins. Direction **"Rượu vang & kem"** (chosen 2026-12-05, replacing the forest-green "Đời thứ hai" of 2026-10-20): warm and trustworthy, burgundy ink and buttons on a warm cream, a soft serif for titles, and the idea that every listing is an object starting a new life with someone. The logo is burgundy too: an open box in a round badge, with the hand-lettered "passdi"; everything you can do is burgundy. Short pages, the main action always in reach. Every new screen follows this file; do not pull palettes or fonts from outside it.
+Passdi ("Không dùng nữa? Passdi!") is a Vietnamese second-hand marketplace for buyers, sellers and admins. Direction **"Rượu vang & kem"** (chosen 2026-12-05, replacing the forest-green "Đời thứ hai" of 2026-10-20): warm and trustworthy, burgundy ink and buttons on a warm cream, a soft serif for titles, and the idea that every listing is an object starting a new life with someone. The logo is burgundy too: a shopping cart drawn as the letter P (chosen 2026-12-05), with the hand-lettered "passdi"; everything you can do is burgundy. Short pages, the main action always in reach. Every new screen follows this file; do not pull palettes or fonts from outside it.
 
 Source of truth for values: `frontend/src/styles/tokens.css` (token names never change; only values per theme). Contrast of every text/background pair is checked by `node frontend/scripts/contrast.mjs` (must stay all "ok"). The three directions compared before choosing are in `docs/design-directions/index.html`.
 
@@ -31,6 +31,7 @@ Use tokens, never hex in components. Light and dark are set on `<html data-theme
 - UI and body: **Lexend** 400–700 (`--font-ui`), very legible with Vietnamese marks; body 0.9–1.05 rem, line-height 1.5–1.65.
 - Titles, the home headline and big figures: **Fraunces** 500–600 (`--font-display`), tracking about -0.012em, line-height 1.05–1.2. One serif voice, never mixed into body text.
 - Money and voucher codes: tabular figures; **JetBrains Mono** only for codes.
+- Mark: the cart-P in `BrandLogo`, an alpha mask painted `--brand-text` (burgundy on light, rosé on dark and auction); favicons are the cream mark on a burgundy tile.
 - Wordmark: the hand-lettered artwork in `BrandLogo`, "pass" in `--text` and "di" in `--brand-text`; never retyped. The ribbon "Tiếp nối hành trình" of the full logo is not used in small sizes, where it cannot be read.
 - No eyebrows above headings and no tracked capitals for labels: captions are sentence case at 0.8 rem.
 

@@ -142,16 +142,14 @@ it('the header toggle is a labelled 44px button that flips the theme; the menu o
   expect(choices.get('[data-theme-choice="system"]').attributes('aria-pressed')).toBe('true')
 })
 
-it('BrandLogo shows the round badge and the two-colour "pass·di" wordmark', () => {
+it('BrandLogo shows the cart-P mark and the two-colour "pass·di" wordmark', () => {
   const full = mount(BrandLogo)
   expect(full.attributes()).toMatchObject({ role: 'img', 'aria-label': 'Passdi' })
-  expect(full.get('.brand-logo-mark').attributes()).toMatchObject({
-    width: '52',
-    height: '52',
-    alt: '',
-    'aria-hidden': 'true',
-  })
-  expect(full.get('.brand-logo-mark').attributes('src')).toContain('passdi-mark')
+  // The mark is a mask painted with a theme colour, so it shows on light, dark and auction surfaces.
+  const markEl = full.get('.brand-logo-mark')
+  expect(markEl.attributes('aria-hidden')).toBe('true')
+  expect(markEl.attributes('style')).toContain('passdi-mark')
+  expect(markEl.attributes('style')).toContain('width: 52px')
   // "pass" and "di" are separate masks so each takes a theme colour.
   const word = full.get('.brand-logo-word')
   expect(word.attributes('aria-hidden')).toBe('true')
@@ -163,13 +161,13 @@ it('BrandLogo shows the round badge and the two-colour "pass·di" wordmark', () 
   const mark = mount(BrandLogo, { props: { variant: 'mark', size: 28 } })
   expect(mark.find('.brand-logo-word').exists()).toBe(false)
   expect(mark.attributes('aria-label')).toBe('Passdi')
-  expect(mark.get('.brand-logo-mark').attributes('width')).toBe('28')
+  expect(mark.get('.brand-logo-mark').attributes('style')).toContain('width: 28px')
 
   expect(
     mount(BrandLogo, { props: { compact: true } })
       .get('.brand-logo-mark')
-      .attributes('width'),
-  ).toBe('44')
+      .attributes('style'),
+  ).toContain('width: 44px')
 })
 
 it('favicon is the badge and the page links the Apple touch icon', () => {

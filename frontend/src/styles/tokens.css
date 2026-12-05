@@ -237,38 +237,39 @@
   --bs-form-invalid-color: var(--danger-ink);
 }
 
-/* Dark auction surface: a scope, so it can wrap one page or one card. */
+/* Dark auction surface (burgundy and gold): a scope, so it can wrap one page or one card. */
 .theme-auction {
-  /* Always dark, whatever the site theme: the shared tokens are pinned to their dark values here. */
+  /* Always dark, whatever the site theme: deep wine, cream text, champagne gold for prices and the bid action
+     (--neon keeps its name), rose red for live and urgent (--live). Every shared token is pinned here. */
   color-scheme: dark;
-  --primary: #f26b3a;
-  --primary-rgb: 242, 107, 58;
-  --primary-hover: #ff8a5c;
-  --primary-ink: #ff8a5c;
-  --primary-soft: #3a2418;
-  --on-primary: #17130f;
-  --price: #ff8a5c;
-  --brand-text: #6fbf8b;
-  --accent: #3a2418;
-  --accent-ink: #ffb38f;
-  --inverse: #f4efe7;
+  --primary: #ef8f9b;
+  --primary-rgb: 239, 143, 155;
+  --primary-hover: #f7aab3;
+  --primary-ink: #f7aab3;
+  --primary-soft: #4a1a24;
+  --on-primary: #1a070c;
+  --price: #f2c66d;
+  --brand-text: #e78f9b;
+  --accent: #4a1a24;
+  --accent-ink: #f7c1c8;
+  --inverse: #fff6ec;
   --inverse-hover: #fff;
-  --on-inverse: #17130f;
+  --on-inverse: #1a070c;
   --danger: #f87171;
   --danger-rgb: 248, 113, 113;
   --danger-ink: #fca5a5;
-  --on-danger: #17130f;
+  --on-danger: #1a070c;
   --success: #4ade80;
   --success-rgb: 74, 222, 128;
   --success-ink: #86efac;
-  --on-success: #17130f;
+  --on-success: #1a070c;
   --success-soft: #16301f;
   --warning-soft: #3a2a0e;
   --warning-ink: #f5b544;
   --rating: #f5b544;
   --shadow-rgb: 0 0 0;
-  --surface-skeleton: #332d5c;
-  --bs-secondary-rgb: 139, 134, 179;
+  --surface-skeleton: #3f1e26;
+  --bs-secondary-rgb: 207, 170, 163;
   /* --bs-* aliases set on :root resolve there, so the scope re-points them at its own tokens. */
   --bs-primary: var(--primary);
   --bs-primary-text-emphasis: var(--primary-ink);
@@ -281,22 +282,29 @@
   --bs-primary-rgb: var(--primary-rgb);
   --bs-danger-rgb: var(--danger-rgb);
   --bs-success-rgb: var(--success-rgb);
-  --bs-body-bg-rgb: 30, 26, 56;
+  --bs-body-bg-rgb: 42, 15, 22;
   --bs-body-color-rgb: 255, 255, 255;
   --bs-primary-bg-subtle: var(--primary-soft);
-  --bs-primary-border-subtle: #6b3a22;
+  --bs-primary-border-subtle: #7a3442;
   --bs-danger-bg-subtle: #3b1d1d;
   --bs-danger-border-subtle: #7f2d2d;
   --bs-success-bg-subtle: #16301f;
   --bs-success-border-subtle: #276b3f;
-  --bg: #0e0b1f;
-  --surface: #1e1a38;
-  --surface-2: #2a2550;
-  --border: #37315f;
-  --text: #fff;
-  --muted: #8b86b3;
-  --neon: #c6ff3d;
-  --live: #ff3d7f;
+  --bg: #1a070c;
+  --surface: #2a0f16;
+  --surface-2: #3a1820;
+  --border: #5a2a34;
+  --text: #fff6ec;
+  --muted: #cfaaa3;
+  --neon: #f2c66d;
+  --live: #ff6b7d;
+  /* Hover of the gold, and ink placed on gold or live. */
+  --neon-hover: #ffdc94;
+  --on-neon: #1a070c;
+  /* Auction badges and notices keep to the area's own palette instead of the site's. */
+  --auction-accent: #f2c66d;
+  --auction-accent-soft: #4a1a24;
+  --auction-accent-ink: #f7c1c8;
   --surface-muted: var(--surface-2);
   --text-muted: var(--muted);
   --bs-body-bg: var(--surface);
@@ -307,9 +315,9 @@
   --bs-tertiary-bg: var(--surface-2);
   --bs-border-color: var(--border);
   --bs-link-color: var(--neon);
-  --bs-link-color-rgb: 198, 255, 61;
-  --bs-link-hover-color: #fff;
-  --bs-link-hover-color-rgb: 255, 255, 255;
+  --bs-link-color-rgb: 242, 198, 109;
+  --bs-link-hover-color: #fff6ec;
+  --bs-link-hover-color-rgb: 255, 246, 236;
   --focus-ring: 3px solid var(--neon);
   background: var(--bg);
   color: var(--text);

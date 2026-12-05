@@ -314,7 +314,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--live, #ff3d7f);
+  background: var(--live, #ff6b7d);
 }
 .theme-auction .auction-card {
   border: 1px solid var(--border);
@@ -365,7 +365,7 @@
 .theme-auction .buyer-status-success {
   background: var(--live);
   border-color: var(--live);
-  color: #0e0b1f;
+  color: var(--on-neon);
 }
 .theme-auction :is(a, button):focus-visible {
   outline: 3px solid var(--neon);
@@ -417,14 +417,14 @@
 .theme-auction .auction-bid-button {
   border-color: var(--neon);
   background: var(--neon);
-  color: #0e0b1f;
+  color: var(--on-neon);
   font-weight: 800;
 }
 .theme-auction .auction-bid-button:hover,
 .theme-auction .auction-bid-button:focus-visible {
-  background: #d6ff6e;
-  color: #0e0b1f;
-  box-shadow: 0 0 0 3px rgb(198 255 61 / 30%);
+  background: var(--neon-hover);
+  color: var(--on-neon);
+  box-shadow: 0 0 0 3px rgb(242 198 109 / 30%);
 }
 .theme-auction .auction-bid-button:disabled {
   border-color: var(--border);
@@ -434,10 +434,10 @@
 .theme-auction .btn-outline-primary {
   --bs-btn-color: var(--neon);
   --bs-btn-border-color: var(--neon);
-  --bs-btn-hover-color: #0e0b1f;
+  --bs-btn-hover-color: var(--on-neon);
   --bs-btn-hover-bg: var(--neon);
   --bs-btn-hover-border-color: var(--neon);
-  --bs-btn-active-color: #0e0b1f;
+  --bs-btn-active-color: var(--on-neon);
   --bs-btn-active-bg: var(--neon);
   --bs-btn-active-border-color: var(--neon);
   --bs-btn-disabled-color: var(--muted);
@@ -452,11 +452,11 @@
   color: var(--text);
 }
 .theme-auction .form-select {
-  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%238b86b3' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23cfaaa3' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 .theme-auction :is(.form-control, .form-select):focus {
   border-color: var(--neon);
-  box-shadow: 0 0 0 3px rgb(198 255 61 / 22%);
+  box-shadow: 0 0 0 3px rgb(242 198 109 / 22%);
 }
 .theme-auction .form-control::placeholder {
   color: var(--muted);
@@ -509,7 +509,7 @@
 }
 @keyframes auction-price-change {
   0% {
-    background: rgb(198 255 61 / 22%);
+    background: rgb(242 198 109 / 22%);
   }
   100% {
     background: transparent;

@@ -24,7 +24,7 @@ Use tokens, never hex in components. Light and dark are set on `<html data-theme
 | `--rating` | #B45309 | #F5B544 | stars |
 | `--scrim`, `--shadow-rgb` | — | — | dialog backdrops, shadows of floating layers only (burgundy-tinted) |
 
-**Auction area** (`.theme-auction`) is always dark (navy #0E0B1F, neon #C6FF3D, live #FF3D7F) whatever the site theme; it pins every shared token itself.
+**Auction area** (`.theme-auction`) is always dark whatever the site theme, in the same burgundy family: wine #1A070C / #2A0F16 / #3A1820, cream text #FFF6EC, champagne gold #F2C66D for prices, timers and the bid button (token `--neon`, ink `--on-neon`), rose red #FF6B7D for live and urgent (`--live`). It pins every shared token itself; its pairs are in the contrast script too.
 
 ## 2. Type
 
@@ -71,4 +71,4 @@ Vietnamese, short, concrete: verbs on buttons ("Đăng tin", "Bán ngay", "Kiể
 
 ## 7. Before calling UI work done
 
-Contrast script all ok · keyboard path and visible focus · `alt` on images, `label` on inputs · 44 px targets · light **and** dark checked · 360 / 390 / 820 / 1440 px without overflow · `npx vitest run`, `npx oxlint .`, `npx eslint .` (never `npm run lint`), `npm run build` clean.
+Contrast script all ok (site light, dark and the auction area) · keyboard path and visible focus · `alt` on images, `label` on inputs · 44 px targets · light **and** dark checked · 360 / 390 / 820 / 1440 px without overflow · `npx vitest run`, `npx oxlint .`, `npx eslint .` (never `npm run lint`), `npm run build` clean.

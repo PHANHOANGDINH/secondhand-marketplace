@@ -12,7 +12,10 @@
 5. **Cuộn khi đổi trang**: sang trang khác thì lên đầu trang, "Quay lại" về đúng chỗ cũ, chỉ đổi bộ lọc/phân trang
    (query) thì giữ nguyên vị trí (`scrollBehavior` trong router).
 
-Khu đấu giá (`.theme-auction`, nền navy, neon) **giữ nguyên**, vì nó có bảng màu riêng và luôn tối.
+6. **Khu đấu giá** (`.theme-auction`, đợt 2): từ navy + neon sang cùng họ burgundy, vẫn luôn tối. Nền rượu vang
+   #1A070C / #2A0F16 / #3A1820, chữ kem #FFF6EC, **vàng champagne #F2C66D** cho giá, đồng hồ, nút đặt giá, viền focus
+   (token vẫn tên `--neon`, thêm `--neon-hover`, `--on-neon`), **đỏ hồng #FF6B7D** cho live/gấp (`--live`).
+   `--auction-accent*` được ghim trong khu này. Mã màu cứng trong `auction.css` đã thay bằng token.
 
 ## Bảng màu chính
 | Token | Sáng | Tối |
@@ -42,22 +45,26 @@ Màu lỗi/thành công/đánh giá giữ nguyên. Đỏ báo lỗi khá gần b
 - `frontend/src/styles/tokens.css`: giá trị màu sáng/tối, token chuyển động, chú thích.
 - `frontend/src/styles/motion.css` (mới), import trong `main.js`.
 - `frontend/src/router/viewTransition.js` (mới), `router/index.js` (`scrollBehavior`, cài view transition).
-- `frontend/scripts/contrast.mjs`: giá trị mới; `frontend/e2e/theme.mjs`: token primary mong đợi `#7a1f2b`.
+- `frontend/scripts/contrast.mjs`: giá trị mới và nhóm cặp khu đấu giá; `frontend/e2e/theme.mjs`: primary `#7a1f2b`, nền đấu giá `rgb(26, 7, 12)`.
+- `frontend/src/styles/auction.css`: thay mã màu navy/neon bằng token.
 - `frontend/index.html` (`theme-color`), logo và favicon, `DESIGN.md` (mục màu và chuyển động).
 - Test mới `frontend/src/__tests__/ViewTransition.spec.js` (5 test).
 
 ## Kết quả kiểm chứng
 | Lệnh | Kết quả |
 |---|---|
-| `node scripts/contrast.mjs` | 58/58 ok (thấp nhất 4.71 với ngưỡng 3; chữ thấp nhất 4.83 với ngưỡng 4.5) |
+| `node scripts/contrast.mjs` | 78/78 ok: 58 cặp sáng/tối và 20 cặp khu đấu giá mới thêm (thấp nhất 6.49 ≥ 4.5) |
 | `npx vitest run` | 69 file, **643/643 pass** (lần chạy đầu có 1 test lỗi chập chờn, chạy lại 2 lần đều pass hết) |
 | `npx oxlint .` | 0 cảnh báo, 0 lỗi |
 | `npx eslint .` (không `--fix`) | sạch |
 | `npm run build` | thành công |
-| Chụp màn hình Chrome headless | trang chủ 1440 px sáng và tối: hero burgundy, nền kem, nút burgundy, logo burgundy |
+| Chụp màn hình Chrome headless | trang chủ 1440 px sáng và tối; `/auctions` 1440 px: nền rượu vang, giá/đồng hồ vàng, nhãn live đỏ hồng |
+| Đợt 2 (khu đấu giá) | vitest 643/643, oxlint, eslint, build đều sạch |
 
 Backend không đổi nên không chạy test backend và pint.
 
 ## Chưa kiểm
+- Chưa xem bằng mắt trang phòng đấu giá đang chạy (`/auctions/:id`, cần đăng nhập) và toast bị vượt giá.
+- Nhãn đấu giá ngoài khu tối (thẻ sản phẩm, banner trang chủ) vẫn dùng cam `--auction-accent` của site.
 - Chưa xem bằng mắt từng trang người bán/quản trị và chưa chạy bộ e2e (`e2e/run.mjs`), vì cần stack e2e riêng ở cổng 5174.
 - Hiệu ứng View Transitions chỉ kiểm bằng unit test với trình duyệt giả lập; cần thử tay trên Chrome/Edge/Safari.

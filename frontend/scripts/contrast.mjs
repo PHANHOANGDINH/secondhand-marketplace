@@ -124,9 +124,52 @@ const pairs = (t) => [
   [t.rating, t.surface, 3, 'rating star (icon)'],
 ]
 
+// The auction area (.theme-auction): always dark, wine with champagne gold (--neon) and rose red (--live).
+export const auction = {
+  bg: '#1A070C',
+  surface: '#2A0F16',
+  surface2: '#3A1820',
+  text: '#FFF6EC',
+  muted: '#CFAAA3',
+  neon: '#F2C66D',
+  neonHover: '#FFDC94',
+  onNeon: '#1A070C',
+  live: '#FF6B7D',
+  primary: '#EF8F9B',
+  onPrimary: '#1A070C',
+  primarySoft: '#4A1A24',
+  primaryInk: '#F7AAB3',
+  accentInk: '#F7C1C8',
+  dangerInk: '#FCA5A5',
+  successInk: '#86EFAC',
+}
+const auctionPairs = (t) => [
+  [t.text, t.bg, 4.5, 'text on the auction page'],
+  [t.text, t.surface, 4.5, 'text on an auction card'],
+  [t.text, t.surface2, 4.5, 'text on an auction panel'],
+  [t.muted, t.bg, 4.5, 'muted on the auction page'],
+  [t.muted, t.surface, 4.5, 'muted on an auction card'],
+  [t.muted, t.surface2, 4.5, 'muted on an auction panel'],
+  [t.neon, t.bg, 4.5, 'gold price / timer on the auction page'],
+  [t.neon, t.surface, 4.5, 'gold price on an auction card'],
+  [t.neon, t.surface2, 4.5, 'gold icon on an auction panel'],
+  [t.onNeon, t.neon, 4.5, 'bid button text on gold'],
+  [t.onNeon, t.neonHover, 4.5, 'bid button text on hovered gold'],
+  [t.live, t.bg, 4.5, 'urgent timer on the auction page'],
+  [t.live, t.surface, 4.5, 'live / outbid text on an auction card'],
+  [t.onNeon, t.live, 4.5, 'text on the live badge'],
+  [t.primary, t.surface, 4.5, 'rosé link on an auction card'],
+  [t.onPrimary, t.primary, 4.5, 'button text on rosé'],
+  [t.primaryInk, t.primarySoft, 4.5, 'text on rosé-soft'],
+  [t.accentInk, t.primarySoft, 4.5, 'auction badge'],
+  [t.dangerInk, t.surface, 4.5, 'error text on an auction card'],
+  [t.successInk, t.surface, 4.5, 'success text on an auction card'],
+]
+
 let failed = 0
-for (const [name, tokens] of Object.entries(themes)) {
-  for (const [fg, bg, min, what] of pairs(tokens)) {
+const groups = [...Object.entries(themes).map(([name, tokens]) => [name, pairs(tokens)]), ['aucti', auctionPairs(auction)]]
+for (const [name, list] of groups) {
+  for (const [fg, bg, min, what] of list) {
     const ratio = contrast(fg, bg)
     const ok = ratio >= min
     if (!ok) failed++

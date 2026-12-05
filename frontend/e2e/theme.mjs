@@ -199,7 +199,7 @@ await journey('T4 admin, auction stays dark', async () => {
     await one.call('Page.reload')
     await sleep(2200)
     const bg = await one.evaluate("getComputedStyle(document.querySelector('.auction-discovery')).backgroundColor")
-    check(bg === 'rgb(14, 11, 31)', `auction area is dark in ${theme} (${bg})`)
+    check(bg === 'rgb(26, 7, 12)', `auction area is dark in ${theme} (${bg})`)
   }
   await one.shot('T-auctions-light-theme')
 })

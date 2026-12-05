@@ -1,11 +1,12 @@
 <!-- Sản phẩm gợi ý, tương tự hoặc mới nhất. -->
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { listRecommendations, listSimilarProducts } from '../api/recommendation.api'
 import { listProducts } from '../api/product.api'
 import ProductCard from './ProductCard.vue'
 import SkeletonState from './ui/SkeletonState.vue'
+import AppIcon from './ui/AppIcon.vue'
 // Without a slug: personal recommendations. With a slug: products similar to that one.
 // `latest` shows the newest public listings instead.
 const props = defineProps({
@@ -15,10 +16,15 @@ const props = defineProps({
   latest: Boolean,
   moreTo: { type: [String, Object], default: null },
   moreLabel: { type: String, default: 'Xem tất cả' },
+  // When the list does not fill a desktop row of four, the rest of the row becomes a link to browse further.
+  fillTo: { type: [String, Object], default: null },
+  fillLabel: { type: String, default: 'Xem thêm sản phẩm' },
 })
 const auth = useAuthStore(),
   rows = ref([]),
   busy = ref(false)
+// Columns (of 12) left empty in the last desktop row; 0 when the row is full.
+const spare = computed(() => (rows.value.length % 4 ? 12 - (rows.value.length % 4) * 3 : 0))
 const headingId = props.latest
   ? 'latest-products-title'
   : props.slug
@@ -65,10 +71,77 @@ watch(() => [props.slug, auth.user?.id], load, { immediate: true })
       <div v-for="product in rows" :key="product.id" class="col-6 col-md-4 col-lg-3">
         <ProductCard :product="product" />
       </div>
+      <div v-if="fillTo && spare" :class="`col-12 col-lg-${spare}`" data-suggestions-fill>
+        <RouterLink :to="fillTo" class="product-suggestions-fill">
+          <span class="product-suggestions-fill-icon" aria-hidden="true"
+            ><AppIcon name="grid" :size="24"
+          /></span>
+          <strong>{{ fillLabel }}</strong>
+          <span>Còn nhiều món đồ khác đang chờ chủ mới, lọc theo khu vực, tình trạng và giá.</span>
+          <span class="product-suggestions-fill-go"
+            >Khám phá <AppIcon name="arrowRight" :size="16"
+          /></span>
+        </RouterLink>
+      </div>
     </div>
   </section>
 </template>
 <style scoped>
+.product-suggestions-fill {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 12rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: var(--radius-xl);
+  background: var(--field);
+  color: var(--on-field);
+  text-decoration: none;
+  transition: transform var(--transition-fast);
+}
+.product-suggestions-fill:hover {
+  transform: translateY(-2px);
+}
+.product-suggestions-fill:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+.product-suggestions-fill-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 12%);
+}
+.product-suggestions-fill strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2.4vw, 1.9rem);
+  font-weight: 500;
+  line-height: 1.15;
+}
+.product-suggestions-fill > span:not([class]) {
+  max-width: 44ch;
+  color: var(--on-field-muted);
+}
+.product-suggestions-fill-go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: 0.55rem 1.1rem;
+  border-radius: var(--radius-pill);
+  background: var(--on-field);
+  color: var(--field);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-suggestions-fill {
+    transition: none;
+  }
+}
 .product-suggestions {
   margin-block: clamp(1.5rem, 4vw, 3rem);
 }

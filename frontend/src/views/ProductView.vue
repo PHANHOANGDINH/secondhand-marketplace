@@ -23,6 +23,7 @@ import FavoriteButton from '../components/FavoriteButton.vue'
 import ChatSellerButton from '../components/chat/ChatSellerButton.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import ProductSuggestions from '../components/ProductSuggestions.vue'
+import ShopMoreListings from '../components/ShopMoreListings.vue'
 const route = useRoute(),
   product = ref(null),
   busy = ref(false),
@@ -161,12 +162,25 @@ const joined = computed(() => {
             </ul>
           </div>
         </div>
+        <ShopMoreListings
+          v-if="product.shop?.id"
+          :shop-id="product.shop.id"
+          :shop-slug="product.shop.slug"
+          :exclude="product.slug"
+        />
         <ReportDialog target-type="PRODUCT" :target-id="product.id" label="Báo cáo sản phẩm" />
       </aside>
     </div>
     <ProductVideos v-if="product" :key="`videos-${product.id}`" :slug="product.slug" />
     <ProductReviews v-if="product" :key="product.id" :product="product" @changed="load" />
-    <ProductSuggestions v-if="product" title="Sản phẩm tương tự" :slug="product.slug" :limit="8" />
+    <ProductSuggestions
+      v-if="product"
+      title="Sản phẩm tương tự"
+      :slug="product.slug"
+      :limit="8"
+      :fill-to="product.category ? { path: '/products', query: { category: product.category.id } } : '/products'"
+      :fill-label="product.category ? `Xem thêm ${product.category.name}` : 'Xem thêm sản phẩm'"
+    />
   </section>
 </template>
 <style scoped>

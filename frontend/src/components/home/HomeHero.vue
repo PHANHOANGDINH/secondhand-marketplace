@@ -5,12 +5,15 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { listCategories } from '../../api/category.api'
 import { listProducts } from '../../api/product.api'
+import { formatPrice } from '../../composables/productPresentation'
 import { areaPickerOpen, useArea } from '../../composables/useArea'
 import ProductSearch from '../ProductSearch.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import ProductPhoto from '../ProductPhoto.vue'
 import HomePromoBanner from './HomePromoBanner.vue'
-// The forest field: the headline, what Passdi is, the search and how many listings wait for a new owner
-// right now (read from the catalogue, never invented). Then the category row, which hides if categories fail.
+// The burgundy field: the headline, what Passdi is, the search and how many listings wait for a new owner
+// right now (read from the catalogue, never invented), under a fan of the three newest listings with a photo.
+// Then the category row, which hides if categories fail.
 const router = useRouter()
 const auth = useAuthStore()
 // The same entrance as the quick-listing slide: signed-in users get the dialog, guests sign in first.
@@ -23,7 +26,8 @@ const { code, label } = useArea()
 const keyword = ref(''),
   categories = ref([]),
   track = ref(null),
-  waiting = ref(null)
+  waiting = ref(null),
+  showcase = ref([])
 const count = (value) => new Intl.NumberFormat('vi-VN').format(value)
 const iconFor = (name) => {
   const text = String(name || '').toLocaleLowerCase('vi-VN')
@@ -51,10 +55,12 @@ const search = () =>
   })
 const next = () => track.value?.scrollBy({ left: track.value.clientWidth * 0.8, behavior: 'smooth' })
 onMounted(async () => {
-  listProducts({ per_page: 1 })
+  listProducts({ sort: 'newest', per_page: 6 })
     .then((result) => {
       const total = Number(result?.meta?.total)
       waiting.value = Number.isFinite(total) && total > 0 ? total : null
+      const rows = Array.isArray(result?.data) ? result.data : []
+      showcase.value = rows.filter((product) => product?.slug && product.primary_image?.url).slice(0, 3)
     })
     .catch(() => {})
   try {
@@ -96,10 +102,30 @@ onMounted(async () => {
           <span class="home-cta-note">Miễn phí, hiện ngay, không chờ duyệt.</span>
         </div>
       </div>
-      <p v-if="waiting" class="home-banner-count" data-waiting>
-        <strong>{{ count(waiting) }}</strong>
-        <span>món đồ đang chờ chủ mới</span>
-      </p>
+      <div v-if="waiting || showcase.length" class="home-banner-side">
+        <ul
+          v-if="showcase.length"
+          class="home-showcase"
+          :class="`has-${showcase.length}`"
+          aria-label="Vừa lên sàn"
+          data-showcase
+        >
+          <li v-for="product in showcase" :key="product.slug" class="home-showcase-card">
+            <RouterLink :to="`/products/${product.slug}`" class="home-showcase-link"
+              ><span class="home-showcase-photo"
+                ><ProductPhoto :src="product.primary_image.url" :alt="product.name" fit="cover" eager /></span
+              ><span class="home-showcase-name">{{ product.name }}</span
+              ><span class="home-showcase-price">{{
+                formatPrice(product.auction?.current_price || product.price)
+              }}</span></RouterLink
+            >
+          </li>
+        </ul>
+        <p v-if="waiting" class="home-banner-count" data-waiting>
+          <strong>{{ count(waiting) }}</strong>
+          <span>món đồ đang chờ chủ mới</span>
+        </p>
+      </div>
     </div>
     <HomePromoBanner class="home-promo" />
     <div v-if="categories.length" class="home-categories">
@@ -127,7 +153,7 @@ onMounted(async () => {
   grid-template-columns: minmax(0, 1fr);
   margin-bottom: var(--space-6);
 }
-/* One field of forest green, the page's single large block of colour. */
+/* One burgundy field, the page's single large block of colour. */
 .home-banner {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -155,6 +181,96 @@ onMounted(async () => {
   color: var(--on-field-muted);
   font-size: 1.05rem;
   line-height: 1.6;
+}
+.home-banner-side {
+  display: grid;
+  gap: var(--space-6);
+  align-content: end;
+  min-width: 0;
+}
+/* Three newest listings, fanned like photos laid on a table; the middle one on top. */
+.home-showcase {
+  position: relative;
+  height: 14rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-showcase-card {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  /* Three across the side column with only a sliver of overlap, so no name or price is covered. */
+  width: min(9.75rem, 32%);
+  transform: translateX(-50%);
+  transition: transform 0.25s var(--ease-out);
+}
+.home-showcase.has-3 .home-showcase-card:nth-child(1) {
+  transform: translateX(-146%) translateY(1.2rem) rotate(-6deg);
+}
+.home-showcase.has-3 .home-showcase-card:nth-child(3) {
+  transform: translateX(46%) translateY(1.2rem) rotate(6deg);
+}
+.home-showcase.has-2 .home-showcase-card:nth-child(1) {
+  transform: translateX(-102%) translateY(0.6rem) rotate(-5deg);
+}
+.home-showcase.has-2 .home-showcase-card:nth-child(2) {
+  transform: translateX(2%) translateY(0.6rem) rotate(5deg);
+}
+.home-showcase.has-3 .home-showcase-card:nth-child(2) {
+  z-index: 1;
+}
+.home-showcase-card:hover,
+.home-showcase-card:focus-within {
+  z-index: 2;
+}
+.home-showcase-card:hover {
+  translate: 0 -6px;
+}
+.home-showcase-link {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0.45rem 0.6rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 28%);
+}
+.home-showcase-link:focus-visible {
+  outline: 3px solid var(--on-field);
+  outline-offset: 3px;
+}
+.home-showcase-photo {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  margin-bottom: 0.35rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.home-showcase-name {
+  overflow: hidden;
+  padding-inline: 0.2rem;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.home-showcase-price {
+  padding-inline: 0.2rem;
+  color: var(--price);
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-showcase-card {
+    transition: none;
+  }
+  .home-showcase-card:hover {
+    translate: none;
+  }
 }
 .home-banner-count {
   display: grid;
@@ -370,6 +486,10 @@ onMounted(async () => {
   .home-banner-lead {
     margin: var(--space-3) 0 var(--space-4);
     font-size: 1rem;
+  }
+  /* The listings follow right below on a phone; the fan would only push them down. */
+  .home-showcase {
+    display: none;
   }
   .home-banner-count {
     display: flex;

@@ -4,10 +4,29 @@ import { onMounted, ref } from 'vue'
 import api from '../api/axios'
 import HomeHero from '../components/home/HomeHero.vue'
 import HomeTabs from '../components/home/HomeTabs.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 import { useFirstTime } from '../composables/useFirstTime'
 import { areaPickerOpen } from '../composables/useArea'
 import { brandLine } from '../config/brand'
 
+// How buying and selling works here, in three steps (closing band, right side).
+const steps = [
+  {
+    icon: 'search',
+    title: 'Tìm hoặc đăng',
+    text: 'Tìm theo danh mục và khu vực, hoặc đăng tin miễn phí, hiện ngay.',
+  },
+  {
+    icon: 'gavel',
+    title: 'Trả giá, đấu giá',
+    text: 'Thỏa thuận giá với người bán, hoặc ra giá trực tiếp ở sàn đấu giá.',
+  },
+  {
+    icon: 'shield',
+    title: 'Thanh toán qua giỏ',
+    text: 'ZaloPay hoặc COD, theo dõi đơn tới khi nhận hàng.',
+  },
+]
 const status = ref('checking')
 async function checkHealth() {
   status.value = 'checking'
@@ -42,26 +61,36 @@ onMounted(() => {
         <RouterLink to="/products" class="btn btn-primary">Xem sản phẩm</RouterLink>
         <RouterLink to="/shops" class="btn btn-outline-primary">Khám phá gian hàng</RouterLink>
       </div>
+      <div class="marketplace-entry-status">
+        <p role="status" aria-live="polite">
+          {{
+            status === 'checking'
+              ? 'Đang kiểm tra kết nối…'
+              : status === 'ok'
+                ? 'Kết nối cửa hàng: hoạt động'
+                : 'Chưa kết nối được cửa hàng.'
+          }}
+        </p>
+        <button v-if="status === 'error'" class="btn btn-outline-primary" @click="checkHealth">
+          Thử lại
+        </button>
+      </div>
     </div>
-    <div class="marketplace-entry-status">
-      <p role="status" aria-live="polite">
-        {{
-          status === 'checking'
-            ? 'Đang kiểm tra kết nối…'
-            : status === 'ok'
-              ? 'Kết nối cửa hàng: hoạt động'
-              : 'Chưa kết nối được cửa hàng.'
-        }}
-      </p>
-      <button v-if="status === 'error'" class="btn btn-outline-primary" @click="checkHealth">
-        Thử lại
-      </button>
-    </div>
+    <ol class="marketplace-steps" aria-label="Mua bán trên sàn trong ba bước">
+      <li v-for="(step, index) in steps" :key="step.title" class="marketplace-step">
+        <span class="marketplace-step-icon" aria-hidden="true"
+          ><AppIcon :name="step.icon" :size="22"
+        /></span>
+        <span class="marketplace-step-number" aria-hidden="true">{{ index + 1 }}</span>
+        <strong>{{ step.title }}</strong>
+        <span>{{ step.text }}</span>
+      </li>
+    </ol>
   </section>
 </template>
 
 <style scoped>
-/* A slim closing band: where to go next, not a second hero. */
+/* Closing band: where to go next on the left, how the marketplace works on the right. */
 .marketplace-entry {
   display: grid;
   gap: var(--space-4);
@@ -98,6 +127,7 @@ onMounted(() => {
   font-weight: 600;
 }
 .marketplace-entry-status {
+  margin-top: var(--space-4);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -108,6 +138,54 @@ onMounted(() => {
 .marketplace-entry-status p {
   margin: 0;
 }
+/* Three steps on quiet tiles: icon, number, title, one line. */
+.marketplace-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.marketplace-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.marketplace-step-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.marketplace-step-number {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--primary);
+  opacity: 0.35;
+}
+.marketplace-step strong {
+  padding-right: var(--space-6);
+  font-weight: 600;
+}
+.marketplace-step span:last-child {
+  color: var(--muted);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+}
 @media (max-width: 575px) {
   .marketplace-entry-actions .btn {
     flex: 1 1 100%;
@@ -116,8 +194,9 @@ onMounted(() => {
 }
 @media (min-width: 768px) {
   .marketplace-entry {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: var(--space-8);
     padding: var(--space-8);
   }
   .marketplace-entry h2 {

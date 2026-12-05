@@ -1,0 +1,43 @@
+# Lấp các khoảng trống trên trang công khai — kiểm chứng
+
+Chụp toàn trang (Chrome headless qua CDP, máy dev :5173) các trang công khai ở 1440 px: trang chủ, danh sách và chi tiết
+sản phẩm, gian hàng, chi tiết gian hàng, đấu giá, chi tiết đấu giá, trợ giúp, đăng nhập, đăng ký, 404. Tìm chỗ trống,
+tự thiết kế phần lấp vào, rồi chụp lại ở 1440 / 1024 (tối) / 390 px.
+
+Không chụp được trang cần đăng nhập (người bán, quản trị, tài khoản): mật khẩu tài khoản demo được chép từ hash của
+user 1, không có bản rõ để đăng nhập.
+
+## Chỗ trống và cách lấp
+| Trang | Trước | Sau |
+|---|---|---|
+| Trang chủ, hero | Nửa phải chỉ có con số "82" | Ba tin mới nhất có ảnh xếp xòe như ảnh trên bàn (tên + giá, bấm vào mở tin), con số nằm dưới. Ẩn trên điện thoại. Lỗi API thì không hiện gì như trước |
+| Trang chủ, khối cuối | Bên phải trống, chỉ có dòng "Kết nối cửa hàng" | Ba bước mua bán trên sàn (Tìm hoặc đăng · Trả giá, đấu giá · Thanh toán qua giỏ); dòng trạng thái chuyển xuống dưới hai nút |
+| Chi tiết sản phẩm, cột phải | Thẻ kéo dài theo cột trái, khoảng trắng lớn dưới "Báo cáo" | Mục **Cùng gian hàng**: tối đa 3 tin khác của người bán (ảnh, tên, giá) + "Xem tất cả" (`ShopMoreListings.vue`, `GET products?shop=`) |
+| Chi tiết sản phẩm, ảnh chính | Dải trống trên/dưới ảnh không vuông | Nền là chính ảnh đó làm mờ; ảnh vẫn hiện đủ, không cắt |
+| Chi tiết sản phẩm, video | Một video chỉ chiếm nửa trái | Một video: trải hết hàng, tiêu đề và ghi chú bên phải (vẫn `preload="none"`) |
+| Chi tiết sản phẩm, tương tự | Một thẻ, 3/4 hàng trống | Phần còn lại của hàng là ô "Xem thêm <danh mục>" dẫn tới danh sách lọc theo danh mục; hàng đủ 4 thì không có |
+| Đấu giá, thẻ | Dải trống trên/dưới ảnh | Ảnh lấp kín khung vuông (`ProductPhoto` đặt `contain` inline, khu đấu giá ép `cover`) |
+| Trợ giúp, Giới thiệu | 5 thẻ, ô cuối hàng trống | Ô đó là bước tiếp theo (Trợ giúp → "Xem cách liên hệ", Giới thiệu → "Xem sản phẩm"); số thẻ chẵn thì không có |
+| 404 | Một dòng chữ, footer lơ lửng giữa màn hình | "4 [hộp] 4", ô tìm sản phẩm, Trang chủ / Xem sản phẩm, lối tắt Sàn đấu giá · Gian hàng · Trợ giúp; khối cao ít nhất 70 % màn hình |
+
+Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API công khai sẵn có.
+
+## Phạm vi code
+- Mới: `components/ShopMoreListings.vue`, `__tests__/FillGaps.spec.js` (7 test).
+- Sửa: `home/HomeHero.vue`, `views/HomeView.vue`, `ProductView.vue`, `ProductGallery.vue`, `ProductVideos.vue`,
+  `ProductSuggestions.vue` (prop `fillTo`, `fillLabel`), `StaticPageView.vue`, `NotFoundView.vue`, `styles/auction.css`.
+- `HomeHero`, `ProductView`, `StaticPageView` vốn chưa theo Prettier: chỉ thêm phần mới, không định dạng lại code cũ.
+- Backend không đổi.
+
+## Kết quả
+| Lệnh | Kết quả |
+|---|---|
+| `npx vitest run` | 70 file, **650/650 pass** |
+| `npx oxlint .` / `npx eslint .` | sạch |
+| `npm run build` | thành công |
+| `node scripts/contrast.mjs` | 78/78 ok (không đổi token) |
+| Tràn ngang (`scrollWidth - innerWidth`) | 0 ở 390 px: trang chủ, sản phẩm, trợ giúp, giới thiệu, 404; không tràn ở 1024 và 1440 |
+
+## Chưa kiểm
+- Các trang cần đăng nhập (người bán, quản trị, giỏ, đơn hàng, tài khoản).
+- Hero với đúng 2 tin có ảnh (đã có CSS riêng, chưa thấy trên dữ liệu thật).

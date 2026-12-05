@@ -85,6 +85,14 @@ const pages = {
   },
 }
 const content = computed(() => pages[props.page] || pages.help)
+// A card grid with an odd number of cards ends on a half-empty row: that slot becomes the next step instead.
+const closings = {
+  help: { heading: 'Chưa thấy điều bạn cần?', text: 'Xem nên hỏi ai và hỏi ở đâu: người bán qua Chat, quản trị viên qua nút "Báo cáo".', link: ['/contact', 'Xem cách liên hệ'] },
+  about: { heading: 'Bắt đầu thôi', text: 'Nhiều món đồ đang chờ chủ mới gần bạn, hoặc đăng món đồ bạn không dùng nữa.', link: ['/products', 'Xem sản phẩm'] },
+}
+const closing = computed(() =>
+  content.value.layout === 'cards' && content.value.sections.length % 2 ? closings[props.page] || null : null,
+)
 // On phones the menu is one scrolling row: the current page is brought into it, without moving the page.
 const menuRow = ref(null)
 async function revealCurrent() {
@@ -131,6 +139,13 @@ watch(() => props.page, revealCurrent)
             /></RouterLink>
           </div>
         </article>
+        <aside v-if="closing" class="static-closing" data-static-closing>
+          <h2>{{ closing.heading }}</h2>
+          <p>{{ closing.text }}</p>
+          <RouterLink :to="closing.link[0]" class="static-closing-link"
+            >{{ closing.link[1] }}<AppIcon name="arrowRight" :size="16"
+          /></RouterLink>
+        </aside>
       </div>
     </section>
   </div>
@@ -294,6 +309,47 @@ watch(() => props.page, revealCurrent)
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+}
+/* The next step, in the empty slot of the last row: the burgundy field in small. */
+.static-closing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--field);
+  color: var(--on-field);
+}
+.static-closing h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: var(--on-field);
+}
+.static-closing p {
+  margin: 0;
+  color: var(--on-field-muted);
+  line-height: 1.6;
+}
+.static-closing-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--on-field);
+  color: var(--field);
+  font-weight: 600;
+  text-decoration: none;
+}
+.static-closing-link:focus-visible {
+  outline: 3px solid var(--on-field);
+  outline-offset: 3px;
 }
 /* Checklist and document: one panel of rows, so the text reads top to bottom. */
 .is-checklist,

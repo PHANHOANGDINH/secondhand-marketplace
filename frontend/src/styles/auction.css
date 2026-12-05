@@ -326,7 +326,8 @@
   background: var(--surface-2);
 }
 .theme-auction .auction-card-image img {
-  object-fit: cover;
+  /* ProductPhoto sets "contain" inline; the dark cards fill their square instead of showing empty bands. */
+  object-fit: cover !important;
   aspect-ratio: 1 / 1;
   background: transparent !important;
   border-radius: 0 !important;

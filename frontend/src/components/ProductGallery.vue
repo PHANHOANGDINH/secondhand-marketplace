@@ -15,10 +15,15 @@ watch(
   { immediate: true },
 )
 const current = computed(() => props.images.find((row) => row.id === selected.value))
+// The same photo, blurred, fills the letterbox around a photo that is not square.
+const backdrop = computed(() =>
+  current.value?.url ? { backgroundImage: `url(${JSON.stringify(current.value.url)})` } : null,
+)
 </script>
 <template>
   <div class="marketplace-gallery">
     <div class="gallery-stage">
+      <span v-if="backdrop" class="gallery-backdrop" :style="backdrop" aria-hidden="true" />
       <ProductPhoto
         :src="current?.url"
         :alt="name"
@@ -60,13 +65,23 @@ const current = computed(() => props.images.find((row) => row.id === selected.va
 }
 /* The whole photo stays visible here; only listing cards crop to a square. */
 .gallery-stage :deep(img) {
+  position: relative;
   display: block;
   padding: var(--space-4);
   object-fit: contain !important;
-  background: var(--surface) !important;
+  background: transparent !important;
   border-radius: 0 !important;
 }
+.gallery-backdrop {
+  position: absolute;
+  inset: -10%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(32px) saturate(1.1);
+  opacity: 0.45;
+}
 .gallery-count {
+  z-index: 1;
   position: absolute;
   right: var(--space-3);
   bottom: var(--space-3);

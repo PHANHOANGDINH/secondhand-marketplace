@@ -325,3 +325,106 @@ it('a visitor who hid the hello is not greeted again on the next page', async ()
   vi.useRealTimers()
   sessionStorage.clear()
 })
+
+// Drag and drop: jsdom has no DataTransfer, so the events carry a small stand-in.
+const transfer = ({ links = '', files = [] } = {}) => ({
+  types: [...(links ? ['text/uri-list'] : []), ...(files.length ? ['Files'] : [])],
+  files,
+  getData: (type) => (type === 'text/uri-list' ? links : ''),
+  dropEffect: 'none',
+})
+const organ = {
+  slug: 'dan-organ-yamaha',
+  name: 'Đàn organ Yamaha PSR-E363',
+  price: '2100000.00',
+  compare_at_price: '2500000.00',
+  discount_percent: 16,
+  condition: 'GOOD',
+  primary_image: { url: '/img/organ.jpg' },
+  shop: { name: 'Góc Nhạc', province_name: 'Vĩnh Long' },
+  average_rating: 4.5,
+  review_count: 2,
+  stock_quantity: 1,
+  description: 'Đàn chạy tốt,   kèm giá.',
+}
+
+it('a listing dragged from the page onto the chat shows its details at once, and can be asked about', async () => {
+  api.get.mockResolvedValue({ data: { data: organ } })
+  const w = await open()
+  // A product card on the page; the drag starts on its photo.
+  const card = document.createElement('a')
+  card.setAttribute('href', '/products/dan-organ-yamaha')
+  card.innerHTML = '<img src="/img/organ.jpg" alt="">'
+  document.body.append(card)
+  card.querySelector('img').dispatchEvent(new Event('dragstart', { bubbles: true }))
+  const panel = w.get('[data-advisor-panel]')
+  await panel.trigger('dragover', { dataTransfer: transfer() })
+  expect(w.find('[data-advisor-drop]').exists()).toBe(true)
+  await panel.trigger('drop', { dataTransfer: transfer() })
+  await flushPromises()
+  card.remove()
+  expect(api.get).toHaveBeenCalledWith('/api/v1/products/dan-organ-yamaha', expect.anything())
+  expect(w.find('[data-advisor-drop]').exists()).toBe(false)
+  expect(w.get('[data-advisor-photo]').attributes('alt')).toBe('Ảnh tin Đàn organ Yamaha PSR-E363')
+  const listing = w.get('[data-advisor-listing]').text()
+  for (const part of [
+    'Đàn organ Yamaha PSR-E363',
+    '-16%',
+    'Tốt',
+    'Góc Nhạc · Vĩnh Long',
+    '4.5/5 (2 lượt)',
+    '1 sản phẩm',
+    'Đàn chạy tốt, kèm giá.',
+  ])
+    expect(listing).toContain(part)
+  expect(listing).toMatch(/2\.100\.000/)
+  expect(w.get('[data-advisor-listing] a').attributes('href')).toBe('/products/dan-organ-yamaha')
+  // Nothing is sent to the chatbot until the price question is asked, with the listing spelled out.
+  expect(api.request).not.toHaveBeenCalled()
+  api.request.mockResolvedValueOnce(reply({ sources: [] }))
+  await w.get('[data-advisor-listing-ask]').trigger('click')
+  await flushPromises()
+  const { message, history } = api.request.mock.calls.at(-1)[0].data
+  expect(message).toMatch(
+    /^Tin "Đàn organ Yamaha PSR-E363", tình trạng Tốt đang bán 2\.100\.000.*Giá này có hợp lý không\?$/,
+  )
+  expect(history).toEqual([
+    { role: 'user', text: 'Mình thả tin "Đàn organ Yamaha PSR-E363" vào để xem thông tin.' },
+    {
+      role: 'model',
+      text: expect.stringMatching(
+        /^Tin "Đàn organ Yamaha PSR-E363": giá 2\.100\.000.*, tình trạng Tốt, gian hàng Góc Nhạc, Vĩnh Long\.$/,
+      ),
+    },
+  ])
+})
+
+it('dropping a listing link on the closed robot opens the chat; other links and photo files are handled', async () => {
+  api.get.mockResolvedValue({ data: { data: organ } })
+  const w = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(w)
+  const robot = w.get('[data-advisor-toggle]')
+  await robot.trigger('drop', {
+    dataTransfer: transfer({ links: `${location.origin}/products/dan-organ-yamaha` }),
+  })
+  await flushPromises()
+  expect(w.find('[data-advisor-panel]').exists()).toBe(true)
+  expect(w.find('[data-advisor-listing]').exists()).toBe(true)
+
+  const panel = w.get('[data-advisor-panel]')
+  await panel.trigger('drop', {
+    dataTransfer: transfer({ links: 'https://example.com/products/x' }),
+  })
+  expect(w.get('[data-advisor-error]').text()).toContain('tin đăng của Passdi hoặc ảnh từ máy bạn')
+
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:dropped')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  const photo = new File(['x'], 'may.jpg', { type: 'image/jpeg' })
+  await panel.trigger('drop', { dataTransfer: transfer({ files: [photo] }) })
+  expect(w.find('[data-advisor-attached]').exists()).toBe(true)
+
+  api.get.mockRejectedValue({ response: { status: 404 } })
+  await panel.trigger('drop', { dataTransfer: transfer({ links: '/products/da-go' }) })
+  await flushPromises()
+  expect(w.get('[data-advisor-error]').text()).toBe('Tin này không còn trên sàn.')
+})

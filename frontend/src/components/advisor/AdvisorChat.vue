@@ -3,9 +3,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import AdvisorMascot from './AdvisorMascot.vue'
+import { useRoute } from 'vue-router'
 import { askAdvisor } from '../../api/advisor.api'
+import { getProduct } from '../../api/product.api'
 import { domainError } from '../../api/domain.api'
-import { formatPrice } from '../../composables/productPresentation'
+import { conditionLabel, formatPrice } from '../../composables/productPresentation'
+import { getStatusLabel } from '../../utils/labels'
 
 // "Tư vấn giá" with Passi, the robot: a chatbot that answers from items sold on the marketplace, listings on sale now and upcoming or
 // running auctions (Gemini, RAG on the server). A question may come with a photo of the item (not stored on the server).
@@ -92,8 +95,10 @@ function dropPhoto() {
 onUnmounted(() => {
   clearTimeout(nudgeTimer)
   clearTimeout(hideTimer)
+  document.removeEventListener('dragstart', rememberDrag)
+  document.removeEventListener('dragend', forgetDrag)
   dropPhoto()
-  turns.value.forEach((turn) => turn.image && URL.revokeObjectURL(turn.image))
+  turns.value.forEach((turn) => turn.image?.startsWith('blob:') && URL.revokeObjectURL(turn.image))
 })
 const canSend = computed(() => !busy.value && (draft.value.trim().length >= 2 || !!photo.value))
 const suggestions = [
@@ -116,6 +121,129 @@ function detail(source) {
       : `bắt đầu ${when(source.starts_at)}, giá khởi điểm ${price}`
   return `giá ${price}`
 }
+
+// Drag a listing onto Passi (its photo or card from any page, or a listing link from another tab), and its
+// details show in the chat at once, read from the public product page. A photo file from the computer is
+// attached like the photo button does. Dropping on the robot while the chat is closed opens it first.
+const route = useRoute()
+const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
+const dropping = ref(false)
+let draggedSlug = ''
+function slugFrom(href) {
+  try {
+    const url = new URL(href, window.location.origin)
+    if (url.origin !== window.location.origin) return ''
+    return decodeURIComponent(url.pathname.match(PRODUCT_PATH)?.[1] || '')
+  } catch {
+    return ''
+  }
+}
+// A drag that starts on a listing link, or on the photo of the listing page being viewed, carries its slug.
+function rememberDrag(event) {
+  const link = event.target?.closest?.('a[href]')
+  if (link) draggedSlug = slugFrom(link.getAttribute('href'))
+  else if (event.target?.tagName === 'IMG') draggedSlug = slugFrom(route?.path || '')
+  else draggedSlug = ''
+}
+function forgetDrag() {
+  draggedSlug = ''
+  dropping.value = false
+}
+onMounted(() => {
+  document.addEventListener('dragstart', rememberDrag)
+  document.addEventListener('dragend', forgetDrag)
+})
+function dragOver(event) {
+  const types = [...(event.dataTransfer?.types || [])]
+  if (!draggedSlug && !types.includes('Files') && !types.includes('text/uri-list')) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  dropping.value = true
+}
+function dragLeave(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) dropping.value = false
+}
+async function dropOn(event) {
+  event.preventDefault()
+  dropping.value = false
+  const data = event.dataTransfer
+  const link = (data?.getData('text/uri-list') || '')
+    .split(/\r?\n/)
+    .find((line) => line && !line.startsWith('#'))
+  const slug = draggedSlug || slugFrom(link || '')
+  draggedSlug = ''
+  const file = [...(data?.files || [])].find((item) => item.type.startsWith('image/'))
+  if (!open.value) await toggle()
+  if (slug) return showProduct(slug)
+  if (file) return attach(file)
+  error.value = 'Passi chỉ đọc được tin đăng của Passdi hoặc ảnh từ máy bạn.'
+}
+// The listing as a card in the chat; `context` is what Passi remembers of it for follow-up questions.
+function listingCard(product) {
+  const discount = Number(product.discount_percent)
+  const photo =
+    product.primary_image?.url ||
+    product.images?.find((image) => image.is_primary)?.url ||
+    product.images?.[0]?.url ||
+    ''
+  return {
+    slug: product.slug,
+    name: product.name,
+    photo,
+    price: formatPrice(product.auction?.current_price || product.price),
+    compare: product.compare_at_price && discount > 0 ? formatPrice(product.compare_at_price) : '',
+    discount: discount > 0 ? Math.round(discount) : 0,
+    condition: product.condition ? conditionLabel(product.condition) : '',
+    auction: product.auction ? getStatusLabel(product.auction.status, 'auction') : '',
+    shop: product.shop?.name || '',
+    place: product.shop?.province_name || '',
+    rating: Number(product.average_rating) > 0 ? Number(product.average_rating).toFixed(1) : '',
+    reviews: Number(product.review_count) || 0,
+    stock: Number.isFinite(Number(product.stock_quantity)) ? Number(product.stock_quantity) : null,
+    about: String(product.description || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160),
+  }
+}
+async function showProduct(slug) {
+  if (busy.value) return
+  error.value = ''
+  busy.value = true
+  scrollDown()
+  try {
+    const card = listingCard(await getProduct(slug))
+    const facts = [
+      `giá ${card.price}`,
+      card.condition && `tình trạng ${card.condition}`,
+      card.shop && `gian hàng ${card.shop}`,
+      card.place,
+    ].filter(Boolean)
+    turns.value.push({
+      role: 'user',
+      text: '',
+      image: card.photo,
+      imageAlt: `Ảnh tin ${card.name}`,
+      context: `Mình thả tin "${card.name}" vào để xem thông tin.`,
+    })
+    turns.value.push({
+      role: 'model',
+      text: 'Thông tin tin đăng bạn vừa thả vào:',
+      listing: card,
+      context: `Tin "${card.name}": ${facts.join(', ')}.`,
+    })
+  } catch (err) {
+    error.value = err.response?.status === 404 ? 'Tin này không còn trên sàn.' : domainError(err)
+  } finally {
+    busy.value = false
+    scrollDown()
+  }
+}
+// The follow-up asks with the listing spelled out, so the answer does not depend on the history alone.
+const askAbout = (card) =>
+  send(
+    `Tin "${card.name}"${card.condition ? `, tình trạng ${card.condition}` : ''} đang bán ${card.price}. Giá này có hợp lý không?`,
+  )
 
 async function scrollDown() {
   await nextTick()
@@ -202,8 +330,17 @@ function keydown(event) {
       role="dialog"
       aria-label="Passi, tư vấn giá đồ cũ"
       data-advisor-panel
+      :class="{ 'is-dropping': dropping }"
       @keydown.esc="open = false"
+      @dragover="dragOver"
+      @dragleave="dragLeave"
+      @drop="dropOn"
     >
+      <div v-if="dropping" class="advisor-drop" aria-hidden="true" data-advisor-drop>
+        <AppIcon name="image" :size="28" />
+        <strong>Thả vào đây</strong>
+        <span>Passi sẽ hiện thông tin món đồ ngay</span>
+      </div>
       <header class="advisor-head">
         <AdvisorMascot :size="40" :mood="busy ? 'thinking' : 'idle'" />
         <div class="advisor-title">
@@ -253,11 +390,67 @@ function keydown(event) {
             <img
               v-if="turn.image"
               :src="turn.image"
-              alt="Ảnh món đồ bạn gửi"
+              :alt="turn.imageAlt || 'Ảnh món đồ bạn gửi'"
               class="advisor-photo"
               data-advisor-photo
             />
             <p v-if="turn.text" class="advisor-text">{{ turn.text }}</p>
+            <!-- a listing dropped onto the chat: its details, a link and a price question -->
+            <div v-if="turn.listing" class="advisor-listing" data-advisor-listing>
+              <RouterLink :to="`/products/${turn.listing.slug}`" class="advisor-listing-head">
+                <img v-if="turn.listing.photo" :src="turn.listing.photo" alt="" />
+                <span>
+                  <strong>{{ turn.listing.name }}</strong>
+                  <span class="advisor-listing-price"
+                    >{{ turn.listing.price
+                    }}<s v-if="turn.listing.compare">{{ turn.listing.compare }}</s
+                    ><em v-if="turn.listing.discount">-{{ turn.listing.discount }}%</em></span
+                  >
+                </span>
+              </RouterLink>
+              <dl class="advisor-listing-facts">
+                <template v-if="turn.listing.condition">
+                  <dt>Tình trạng</dt>
+                  <dd>{{ turn.listing.condition }}</dd>
+                </template>
+                <template v-if="turn.listing.auction">
+                  <dt>Đấu giá</dt>
+                  <dd>{{ turn.listing.auction }}</dd>
+                </template>
+                <template v-if="turn.listing.shop">
+                  <dt>Gian hàng</dt>
+                  <dd>
+                    {{ turn.listing.shop
+                    }}<template v-if="turn.listing.place"> · {{ turn.listing.place }}</template>
+                  </dd>
+                </template>
+                <template v-if="turn.listing.rating">
+                  <dt>Đánh giá</dt>
+                  <dd>{{ turn.listing.rating }}/5 ({{ turn.listing.reviews }} lượt)</dd>
+                </template>
+                <template v-if="turn.listing.stock !== null">
+                  <dt>Còn</dt>
+                  <dd>{{ turn.listing.stock }} sản phẩm</dd>
+                </template>
+              </dl>
+              <p v-if="turn.listing.about" class="advisor-listing-about">
+                {{ turn.listing.about }}
+              </p>
+              <div class="advisor-listing-actions">
+                <RouterLink :to="`/products/${turn.listing.slug}`" class="btn btn-sm btn-primary"
+                  >Xem tin</RouterLink
+                >
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary"
+                  :disabled="busy"
+                  data-advisor-listing-ask
+                  @click="askAbout(turn.listing)"
+                >
+                  Giá này có hợp lý không?
+                </button>
+              </div>
+            </div>
             <!-- the items the answer mentions, without numbers: each with its link -->
             <ul v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
               <li
@@ -375,6 +568,9 @@ function keydown(event) {
       :title="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
       data-advisor-toggle
       @click="toggle"
+      @dragover="dragOver"
+      @dragleave="dragLeave"
+      @drop="dropOn"
     >
       <AdvisorMascot :size="72" :mood="launcherMood" />
     </button>
@@ -389,6 +585,104 @@ function keydown(event) {
   display: grid;
   justify-items: end;
   gap: 0.75rem;
+}
+.advisor-panel.is-dropping {
+  outline: 3px dashed var(--primary);
+  outline-offset: -6px;
+}
+/* Shown while something is dragged over the chat. */
+.advisor-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.35rem;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  color: var(--primary-ink);
+  text-align: center;
+  pointer-events: none;
+}
+.advisor-drop span {
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.advisor-listing {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+.advisor-listing-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--text);
+  text-decoration: none;
+}
+.advisor-listing-head img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+.advisor-listing-head strong {
+  display: block;
+  line-height: 1.3;
+}
+.advisor-listing-head:hover strong {
+  text-decoration: underline;
+}
+.advisor-listing-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  color: var(--price);
+  font-weight: 800;
+}
+.advisor-listing-price s {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+.advisor-listing-price em {
+  padding: 0 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.75em;
+  font-style: normal;
+}
+.advisor-listing-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.6rem;
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+.advisor-listing-facts dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+.advisor-listing-facts dd {
+  margin: 0;
+}
+.advisor-listing-about {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.advisor-listing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 .advisor-launcher {
   padding: 0;
@@ -454,6 +748,7 @@ function keydown(event) {
   }
 }
 .advisor-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: min(24rem, calc(100vw - 2rem));

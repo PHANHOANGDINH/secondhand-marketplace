@@ -1,30 +1,17 @@
-# Ô nhập tiền và menu mua — kiểm chứng
+# Money input and minimum price — verification
 
-## Thay đổi
-1. **Ô nhập tiền nhảy 1.000 ₫** (`components/ui/MoneyInput.vue`): thêm hai mũi tên lên/xuống trong ô và phím ↑/↓,
-   mỗi lần cộng/trừ `step` (mặc định 1.000 ₫), không xuống dưới 0, giữ phần lẻ người dùng đã gõ. Tính bằng BigInt
-   nên số lớn không sai. Ô bị khóa thì mũi tên không làm gì. Thuộc tính (`id`, `class`, `disabled`, `data-*`)
-   vẫn nằm trên `<input>` (`inheritAttrs: false`), nên label, test và CSS cũ không đổi. Mũi tên không nằm trong
-   thứ tự Tab (bàn phím đã có ↑/↓).
-2. **Ô giá khi trả giá** (`offers/OfferPanel.vue`, `offers/OfferCard.vue`) đổi từ `type="number"` sang `MoneyInput`:
-   hiện "1.500.000" khi gõ. Giá gửi API vẫn là `String(Math.round(Number(price)))` như cũ.
-3. **Voucher**: ô "Phần trăm giảm" dùng chung `MoneyInput`, nên bước là 1 khi loại voucher là phần trăm.
-4. **Menu tài khoản** (`layouts/DefaultLayout.vue`): bỏ "Gian hàng của tôi" khỏi danh sách của người mua. Gian hàng
-   vào qua phía "Bán" của bộ chuyển chế độ ngay trên danh sách, đúng chú thích sẵn có ("each page is offered once").
-5. `AppIcon`: thêm `chevronUp`.
+Date 2026-10-16. PHP 8.4.25 (Herd).
 
-Các ô tiền khác (đấu giá, tạo phiên đấu giá, voucher, `DomainField type="money"`) dùng sẵn `MoneyInput` nên cũng có
-mũi tên 1.000 ₫. Backend không đổi.
+## Behaviour
 
-## Kết quả
-| Lệnh | Kết quả |
-|---|---|
-| `npx vitest run` | 71 file, **656/656 pass** (thêm 1 test bước tiền; `FinalPolish.spec.js` đổi theo menu mới) |
-| `npx oxlint .` / `npx eslint .` | sạch |
-| `npm run build` | thành công |
-| Chrome headless, trang sản phẩm | gõ 1500000 → "1.500.000", bấm ▲ → "1.501.000"; mũi tên nằm gọn trong ô |
+- **Typing amounts**: every money field shows thousands grouped with dots while typing (`1.500.000`); a comma starts the fraction (`1.500.000,5`, at most two digits). The API still receives plain amounts (`1500000`, `1500000.5`). The caret stays after the same digit when the text is regrouped. A pasted `500000.00` keeps its decimal point (4+ digits before a single dot is never grouping); `1.25` (e.g. after deleting the last digit of `1.250`) stays the whole number 125.
+- Fields: product price and compare-at price (`DomainField type="money"`), voucher amount / max discount / minimum order, auction start price and increment, the bid box in the auction room, the price range filter on the product list. Component `components/ui/MoneyInput.vue`, helpers `utils/moneyInput.js`.
+- **Minimum price**: a product price (and its compare-at price) must be **at least 1 ₫**, on create and on edit (`DecimalPrice(minimum: '1')` in `StoreProductRequest`, inherited by `UpdateProductRequest`). Below that the API answers 422 with "Số tiền phải từ 1 ₫ trở lên."; the form shows it under the field and a hint "Tối thiểu 1 ₫" otherwise. Existing listings are not changed; an existing price below 1 ₫ must be raised the next time it is edited. Auction and voucher amounts keep their own rules.
 
-## Chưa kiểm
-- `AccountNav` (trang Tài khoản) và nút trên `AccountView` vẫn có "Gian hàng của tôi": đó là trang tài khoản chung,
-  chưa đổi khi chưa được hỏi.
-- Ô số lượng (`type="number"`) giữ mũi tên gốc của trình duyệt, bước 1.
+## Checks
+
+| Check | Result |
+| --- | --- |
+| Backend | `ProductManagementTest` +: 0.99 / 0.01 rejected on create and edit with the Vietnamese message, compare-at 0.50 rejected, 1 accepted as `1.00`; the decimal test now accepts 1.10 and rejects 0.10. Full suite **499/499** (6,548 assertions). pint passed |
+| Vitest | **522/522**. New `MoneyInput.spec.js` (formatting, parsing incl. paste and deletion cases, component, DomainField). Updated: quick-bid chip now shows `260.000`; the catalogue filter test types `100.000` / `500.000` |
+| oxlint / eslint (no `--fix`) / build | 0 / 0 / OK |

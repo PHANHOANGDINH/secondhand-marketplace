@@ -162,6 +162,8 @@ onMounted(async () => {
   align-items: end;
   gap: var(--space-8);
   margin-top: var(--space-2);
+  /* Keeps the rotating banner and the shortcut row from touching the field. */
+  margin-bottom: var(--space-4);
   padding: clamp(1.75rem, 4vw, 3.25rem);
   border-radius: 32px;
   background: var(--field);

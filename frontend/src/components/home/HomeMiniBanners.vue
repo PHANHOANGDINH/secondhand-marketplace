@@ -94,7 +94,8 @@ const banners = computed(() => [
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
   min-width: 0;
-  margin: calc(-1 * var(--space-3)) 0 var(--space-6);
+  /* Pulled up so the gap under the rotating banner equals the gap above it (--space-4). */
+  margin: calc(var(--space-4) - var(--space-6)) 0 var(--space-6);
 }
 .home-mini-banner {
   --tile-bg: var(--surface-2);
@@ -429,7 +430,7 @@ const banners = computed(() => [
   .home-mini-banners {
     display: flex;
     gap: var(--space-2);
-    margin: var(--space-2) calc(-1 * var(--space-3)) var(--space-4);
+    margin: 0 calc(-1 * var(--space-3)) var(--space-4);
     padding: 0 var(--space-3) var(--space-1);
     overflow-x: auto;
     scroll-padding-inline: var(--space-3);

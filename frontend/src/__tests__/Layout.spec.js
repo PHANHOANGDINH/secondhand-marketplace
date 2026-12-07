@@ -75,7 +75,16 @@ afterEach(() => {
 
 it('home header shows page links; other pages show the compact search with the area button', async () => {
   const home = await setup()
-  expect(home.wrapper.findAll('.marketplace-directory a').map((a) => a.text())).toEqual(['Trang chủ', 'Đấu giá', 'Video'])
+  const places = home.wrapper.findAll('.marketplace-directory a')
+  expect(places.map((a) => a.text())).toEqual(['Trang chủ', 'Sản phẩm', 'Đấu giá', 'Video', 'Gian hàng'])
+  expect(places.map((a) => a.attributes('href'))).toEqual([
+    '/',
+    '/products',
+    '/auctions',
+    '/?discovery=video#home-discovery',
+    '/shops',
+  ])
+  expect(places[0].attributes('aria-current')).toBe('page')
   expect(home.wrapper.find('.marketplace-compact').exists()).toBe(false)
   expect(home.wrapper.find('.mode-switcher').exists()).toBe(false)
   const list = await setup({ path: '/products' })

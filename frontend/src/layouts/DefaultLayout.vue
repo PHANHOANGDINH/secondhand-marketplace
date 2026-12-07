@@ -137,6 +137,15 @@ const authPage = computed(() =>
 )
 // The home page has its own large search box; every other page gets the compact one in the header.
 const homePage = computed(() => (route?.path || '/') === '/')
+// The home header has no search box (the hero carries it), so the middle holds the main places of the site.
+// "extra" ones step aside on a narrow desktop where the account icons need the room.
+const directoryLinks = [
+  { to: '/', label: 'Trang chủ', icon: 'home', current: true },
+  { to: '/products', label: 'Sản phẩm', icon: 'grid', extra: true },
+  { to: '/auctions', label: 'Đấu giá', icon: 'gavel' },
+  { to: '/?discovery=video#home-discovery', label: 'Video', icon: 'play' },
+  { to: '/shops', label: 'Gian hàng', icon: 'store', extra: true },
+]
 // Personal pages in the account menu: [path, label, icon]. Selling and admin shortcuts come from the
 // mode switcher above them, so each page is offered once.
 const accountLinks = [
@@ -162,7 +171,7 @@ function closeAccountMenu(event) {
   <header
     v-if="!sellerPage && !adminPage && !authPage"
     class="marketplace-header"
-    :class="{ 'is-scrolled': scrolled, 'is-home': homePage }"
+    :class="{ 'is-scrolled': scrolled, 'is-home': homePage, 'is-member': auth.isAuthenticated }"
     @keydown.esc="closeNavigation"
   >
     <!-- One row: menu, logo, search (area inside it), icons, "Đăng tin", account. Nothing wraps on a desktop. -->
@@ -182,9 +191,16 @@ function closeAccountMenu(event) {
         ><BrandLogo
       /></RouterLink>
       <div v-if="homePage" class="marketplace-directory">
-        <RouterLink to="/" class="is-current">Trang chủ</RouterLink>
-        <RouterLink to="/auctions">Đấu giá</RouterLink>
-        <RouterLink to="/?discovery=video#home-discovery">Video</RouterLink>
+        <span class="marketplace-directory-track"
+          ><RouterLink
+            v-for="link in directoryLinks"
+            :key="link.label"
+            :to="link.to"
+            :class="{ 'is-current': link.current, 'is-extra': link.extra }"
+            :aria-current="link.current ? 'page' : undefined"
+            ><AppIcon :name="link.icon" :size="16" />{{ link.label }}</RouterLink
+          ></span
+        >
       </div>
       <div v-else class="marketplace-compact">
         <form
@@ -361,11 +377,21 @@ function closeAccountMenu(event) {
   gap: 0.25rem;
   min-width: 0;
 }
+/* The links sit in one soft tray so the middle of the bar reads as a single piece. */
+.marketplace-directory-track {
+  display: inline-flex;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
 .marketplace-directory a {
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
   min-height: 40px;
-  padding: 0 0.9rem;
+  padding: 0 0.95rem;
   border-radius: var(--radius-pill);
   color: var(--band-ink-muted);
   font-size: 0.92rem;
@@ -381,8 +407,26 @@ function closeAccountMenu(event) {
   color: var(--band-ink);
 }
 .marketplace-directory a.is-current {
-  color: var(--band-ink);
-  background: var(--surface-2);
+  color: var(--on-primary);
+  background: var(--primary);
+}
+.marketplace-directory a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+/* Below 1400px the container is 1140px or less: text only and the two extra places go. A signed-in header
+   carries wishlist, bell, chat, cart and the account, so it never has room for them on a desktop. Below 992px
+   the tray has a row of its own and shows everything again. */
+@media (min-width: 992px) and (max-width: 1399px) {
+  .marketplace-directory a :deep(svg),
+  .marketplace-directory a.is-extra {
+    display: none;
+  }
+}
+@media (min-width: 992px) {
+  .is-member .marketplace-directory a.is-extra {
+    display: none;
+  }
 }
 /* The search takes every pixel left between the logo and the icons, and never less than it needs. */
 .marketplace-compact {

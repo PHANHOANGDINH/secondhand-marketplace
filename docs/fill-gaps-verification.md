@@ -34,6 +34,12 @@ vòng sóng; thẻ giá treo dây, đung đưa khi rê chuột; mái hiên sọc
 bật giảm chuyển động. 4 cột từ 1200 px, 2×2 dưới đó, điện thoại vẫn vuốt ngang. Test thêm nhãn, nút, `aria-hidden`.
 Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 sáng / 1024 tối / 390 px, không tràn ngang.
 
+**Đợt 4, thanh giữa header trang chủ** (`DefaultLayout.vue`): 3 chữ rời nằm giữa hai khoảng trống thành một khay bo
+tròn có icon, thêm Sản phẩm và Gian hàng (trang có thật), mục hiện tại tô burgundy với `aria-current="page"`.
+Container dưới 1400 px chỉ 1140 px nên ở 992–1399 px bỏ icon và hai mục thêm; người đã đăng nhập (nhiều icon tài
+khoản) không có hai mục thêm trên desktop; dưới 992 px khay xuống hàng riêng, hiện đủ, cuộn ngang được.
+Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 / 1200 / 1024 tối / 820 px (chỉ khách, không đăng nhập được).
+
 Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API công khai sẵn có.
 
 ## Phạm vi code

@@ -27,6 +27,13 @@ là cặp đã qua `contrast.mjs`. Desktop 4 cột trải theo hàng danh mục,
 ngang. Test `HomeMiniBanners.spec.js` (2). Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 / 820 tối /
 390 px, không tràn ngang.
 
+**Đợt 3, banner giới thiệu**: banner xoay (`HomePromoBanner`) bỏ giới hạn 60rem, rộng bằng hàng bên dưới. Bốn ô nhỏ
+thành banner giới thiệu: nhãn (Ưu đãi · Video thật · Thương lượng · Người bán), tiêu đề, một dòng mô tả, nút "→" ở
+đáy, và một hình vẽ CSS riêng (`aria-hidden`): phiếu giảm giá có khía hai bên và đường xé; dải phim + nút play có
+vòng sóng; thẻ giá treo dây, đung đưa khi rê chuột; mái hiên sọc vỏ sò + biển "Mở cửa". Hiệu ứng chỉ chạy khi không
+bật giảm chuyển động. 4 cột từ 1200 px, 2×2 dưới đó, điện thoại vẫn vuốt ngang. Test thêm nhãn, nút, `aria-hidden`.
+Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 sáng / 1024 tối / 390 px, không tràn ngang.
+
 Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API công khai sẵn có.
 
 ## Phạm vi code

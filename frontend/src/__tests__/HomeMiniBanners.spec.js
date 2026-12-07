@@ -36,6 +36,16 @@ it('shows four labelled shortcuts to real features', async () => {
     'Trả giá với người bán',
     'Gian hàng',
   ])
+  // Each is a small feature banner: label, title, one line, a call to action and a drawing kept from readers.
+  expect(wrapper.findAll('.mini-eyebrow').map((s) => s.text())).toEqual([
+    'Ưu đãi',
+    'Video thật',
+    'Thương lượng',
+    'Người bán',
+  ])
+  expect(wrapper.findAll('.mini-cta')).toHaveLength(4)
+  for (const art of wrapper.findAll('.mini-art')) expect(art.attributes('aria-hidden')).toBe('true')
+  expect(wrapper.findAll('.mini-art')).toHaveLength(4)
   expect(links(wrapper)).toMatchObject({
     videos: '/?discovery=video#home-discovery',
     offers: '/products?sort=newest',

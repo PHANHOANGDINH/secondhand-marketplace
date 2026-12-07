@@ -178,8 +178,8 @@ onUnmounted(() => {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
-  justify-self: center;
-  width: min(100%, 60rem);
+  /* As wide as the shortcut banners and categories below it. */
+  width: 100%;
   min-height: 104px;
   margin: 0 0 var(--space-6);
   padding: var(--space-4) var(--space-5) var(--space-5);

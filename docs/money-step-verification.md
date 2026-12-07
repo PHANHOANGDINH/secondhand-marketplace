@@ -24,7 +24,10 @@ mũi tên 1.000 ₫. Backend không đổi.
 | `npm run build` | thành công |
 | Chrome headless, trang sản phẩm | gõ 1500000 → "1.500.000", bấm ▲ → "1.501.000"; mũi tên nằm gọn trong ô |
 
+**Đợt 2, tách mua và bán** (theo yêu cầu: "Gian hàng của tôi" giữ ở phía bán): danh sách "Bán" của bộ chuyển chế
+độ có "Gian hàng của tôi" (`/seller/shop`) đứng đầu; thanh bên trang người bán vẫn có "Gian hàng". Phía mua bỏ mục này
+ở thanh điều hướng trang Tài khoản (`AccountNav`) và nút trên `AccountView`. Test `Layout.spec.js` cập nhật.
+Kiểm: vitest 656/656, oxlint, eslint, build sạch.
+
 ## Chưa kiểm
-- `AccountNav` (trang Tài khoản) và nút trên `AccountView` vẫn có "Gian hàng của tôi": đó là trang tài khoản chung,
-  chưa đổi khi chưa được hỏi.
 - Ô số lượng (`type="number"`) giữ mũi tên gốc của trình duyệt, bước 1.

@@ -43,6 +43,7 @@ const links = computed(
         hasShop.value === false
           ? [['/seller/shop', 'Tạo cửa hàng']]
           : [
+              ['/seller/shop', 'Gian hàng của tôi'],
               ['/my-ads', 'Quản lý tin'],
               ['/seller/orders', 'Đơn bán'],
               ['/seller/inventory', 'Kho hàng'],

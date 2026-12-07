@@ -126,10 +126,17 @@ it('mode switcher offers buyer and seller shortcuts, remembers the choice per us
   expect(wrapper.findAll('.marketplace-account-links a').map((a) => a.attributes('href'))).toEqual(
     expect.arrayContaining(['/orders', '/wishlist', '/reports', '/account/addresses']),
   )
+  // Buying and selling are kept apart: the shop is a seller page, not in the buyer's list.
+  expect(wrapper.findAll('.marketplace-account-links a').map((a) => a.attributes('href'))).not.toContain('/seller/shop')
   await wrapper.get('[data-mode-option="seller"]').trigger('click')
   await flushPromises()
   expect(wrapper.get('[data-mode-option][aria-pressed="true"]').attributes('aria-label')).toBe('Dành cho người bán')
+  expect(wrapper.findAll('.mode-switcher-links a').map((a) => [a.text(), a.attributes('href')])[0]).toEqual([
+    'Gian hàng của tôi',
+    '/seller/shop',
+  ])
   expect(wrapper.findAll('.mode-switcher-links a').map((a) => a.attributes('href'))).toEqual([
+    '/seller/shop',
     '/my-ads',
     '/seller/orders',
     '/seller/inventory',

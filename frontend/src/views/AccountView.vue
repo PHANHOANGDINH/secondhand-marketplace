@@ -27,7 +27,6 @@ const auth = useAuthStore()
       </dl>
       <div class="account-actions">
         <RouterLink to="/account/profile" class="btn btn-primary">Chỉnh sửa hồ sơ</RouterLink
-        ><RouterLink to="/seller/shop" class="btn btn-outline-primary">Gian hàng của tôi</RouterLink
         ><LogoutButton />
       </div>
     </div>

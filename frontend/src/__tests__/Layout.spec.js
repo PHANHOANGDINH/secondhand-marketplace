@@ -108,6 +108,24 @@ it('menu button opens a drawer with every category and the main pages, closed by
     ['Điện tử', '/products?category=3'],
     ['Điện thoại', '/products?category=4'],
   ])
+  // Subcategories start folded away; the chevron unfolds them without closing the drawer.
+  const children = drawer.querySelector('#nav-drawer-group-3')
+  const fold = drawer.querySelector('[data-fold="3"]')
+  expect(children.style.display).toBe('none')
+  expect(fold.getAttribute('aria-expanded')).toBe('false')
+  expect(fold.getAttribute('aria-label')).toBe('Mở Điện tử')
+  fold.click()
+  await flushPromises()
+  expect(children.style.display).toBe('')
+  expect(fold.getAttribute('aria-expanded')).toBe('true')
+  expect(fold.getAttribute('aria-label')).toBe('Thu gọn Điện tử')
+  expect(document.querySelector('#nav-drawer')).not.toBeNull()
+  const foldAll = drawer.querySelector('[data-fold-all]')
+  expect(foldAll.textContent.trim()).toBe('Thu gọn hết')
+  foldAll.click()
+  await flushPromises()
+  expect(children.style.display).toBe('none')
+  expect(foldAll.textContent.trim()).toBe('Mở hết')
   drawer.querySelector('a[href="/auctions"]').click()
   // The target view is a lazy route.
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/auctions'), { timeout: 4000 })

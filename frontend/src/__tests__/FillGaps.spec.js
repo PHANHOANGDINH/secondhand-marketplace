@@ -48,7 +48,7 @@ it('hero fans out the three newest listings that have a photo, linking to each',
     meta: { total: 42 },
   })
   const { wrapper } = await mountAt(HomeHero)
-  expect(productApi.listProducts).toHaveBeenCalledWith({ sort: 'newest', per_page: 6 })
+  expect(productApi.listProducts).toHaveBeenCalledWith({ sort: 'newest', per_page: 12 })
   const cards = wrapper.findAll('[data-showcase] a')
   expect(cards.map((card) => card.attributes('href'))).toEqual([
     '/products/mon-1',

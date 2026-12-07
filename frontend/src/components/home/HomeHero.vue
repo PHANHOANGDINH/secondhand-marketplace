@@ -28,7 +28,8 @@ const keyword = ref(''),
   categories = ref([]),
   track = ref(null),
   waiting = ref(null),
-  showcase = ref([])
+  showcase = ref([]),
+  featured = ref([])
 const count = (value) => new Intl.NumberFormat('vi-VN').format(value)
 const iconFor = (name) => {
   const text = String(name || '').toLocaleLowerCase('vi-VN')
@@ -56,12 +57,15 @@ const search = () =>
   })
 const next = () => track.value?.scrollBy({ left: track.value.clientWidth * 0.8, behavior: 'smooth' })
 onMounted(async () => {
-  listProducts({ sort: 'newest', per_page: 6 })
+  // Twelve newest: three with a photo fan out here, the next four with a photo are advertised in the banner.
+  listProducts({ sort: 'newest', per_page: 12 })
     .then((result) => {
       const total = Number(result?.meta?.total)
       waiting.value = Number.isFinite(total) && total > 0 ? total : null
       const rows = Array.isArray(result?.data) ? result.data : []
-      showcase.value = rows.filter((product) => product?.slug && product.primary_image?.url).slice(0, 3)
+      const withPhoto = rows.filter((product) => product?.slug && product.primary_image?.url)
+      showcase.value = withPhoto.slice(0, 3)
+      featured.value = withPhoto.slice(3, 7)
     })
     .catch(() => {})
   try {
@@ -128,7 +132,7 @@ onMounted(async () => {
         </p>
       </div>
     </div>
-    <HomePromoBanner class="home-promo" />
+    <HomePromoBanner class="home-promo" :products="featured" />
     <HomeMiniBanners />
     <div v-if="categories.length" class="home-categories">
       <nav ref="track" class="home-categories-track" aria-label="Danh mục nổi bật">

@@ -1,12 +1,18 @@
-<!-- Banner tin nổi bật. -->
+<!-- Banner tin nổi bật: thông điệp của sàn xen kẽ quảng cáo tin mới lên sàn. -->
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useAuthStore } from '../../stores/auth'
 import AppIcon from '../ui/AppIcon.vue'
+import ProductPhoto from '../ProductPhoto.vue'
+import { conditionLabel, formatPrice } from '../../composables/productPresentation'
 // A small rotating banner under the home search. GSAP animates it in, floats the icon and slides between
 // messages; with "reduce motion", or where matchMedia is missing, it is a plain banner with dots and no autoplay.
+// Real listings (newest with a photo, passed in by the hero so they never repeat its fan) are advertised between
+// the marketplace's own messages: message, two listings, message, two listings, message. The first message stays
+// first, so the banner does not jump when the listings arrive.
+const props = defineProps({ products: { type: Array, default: () => [] } })
 const auth = useAuthStore()
-const slides = computed(() => [
+const messages = computed(() => [
   {
     key: 'post',
     tone: 'band',
@@ -40,6 +46,35 @@ const slides = computed(() => [
     to: { path: '/products', query: { sort: 'newest' } },
   },
 ])
+const advert = (product) => {
+  const discount = Number(product.discount_percent)
+  return {
+    key: `product-${product.slug}`,
+    kind: 'product',
+    tone: 'product',
+    eyebrow: 'Vừa lên sàn',
+    label: product.name,
+    title: product.name,
+    condition: product.condition ? conditionLabel(product.condition) : '',
+    photo: product.primary_image.url,
+    price: formatPrice(product.auction?.current_price || product.price),
+    compare: product.compare_at_price && discount > 0 ? formatPrice(product.compare_at_price) : '',
+    discount: discount > 0 ? Math.round(discount) : 0,
+    place: [product.shop?.name, product.shop?.province_name].filter(Boolean).join(' · '),
+    cta: 'Xem ngay',
+    to: `/products/${product.slug}`,
+  }
+}
+const slides = computed(() => {
+  const ads = props.products.filter((product) => product?.slug && product.primary_image?.url).map(advert)
+  const [first, ...rest] = messages.value
+  const out = [first]
+  while (ads.length || rest.length) {
+    out.push(...ads.splice(0, 2))
+    if (rest.length) out.push(rest.shift())
+  }
+  return out
+})
 const index = ref(0),
   root = ref(null),
   content = ref(null),
@@ -139,7 +174,13 @@ onUnmounted(() => {
   >
     <span class="promo-blob is-one" aria-hidden="true"></span>
     <span class="promo-blob is-two" aria-hidden="true"></span>
-    <span ref="icon" class="promo-icon" aria-hidden="true"><AppIcon :name="current.icon" :size="28" /></span>
+    <span ref="icon" class="promo-icon" :class="{ 'is-photo': current.photo }" aria-hidden="true"
+      ><ProductPhoto v-if="current.photo" :src="current.photo" alt="" fit="cover" /><AppIcon
+        v-else
+        :name="current.icon"
+        :size="28"
+      /><span v-if="current.discount" class="promo-sticker">-{{ current.discount }}%</span></span
+    >
     <div
       ref="content"
       class="promo-content"
@@ -148,8 +189,22 @@ onUnmounted(() => {
       :aria-label="`${index + 1} / ${slides.length}`"
       :data-slide="current.key"
     >
-      <p class="promo-title">{{ current.title }}</p>
-      <p class="promo-text">{{ current.text }}</p>
+      <template v-if="current.kind === 'product'">
+        <p class="promo-eyebrow">
+          <span class="promo-chip">{{ current.eyebrow }}</span
+          ><span v-if="current.condition">{{ current.condition }}</span>
+        </p>
+        <p class="promo-title is-product">{{ current.title }}</p>
+        <p class="promo-deal">
+          <strong class="promo-price">{{ current.price }}</strong
+          ><s v-if="current.compare" class="promo-compare">{{ current.compare }}</s
+          ><span v-if="current.place" class="promo-place">{{ current.place }}</span>
+        </p>
+      </template>
+      <template v-else>
+        <p class="promo-title">{{ current.title }}</p>
+        <p class="promo-text">{{ current.text }}</p>
+      </template>
     </div>
     <RouterLink :to="current.to" class="promo-cta" data-promo-cta
       >{{ current.cta }}<AppIcon name="arrowRight" :size="16"
@@ -161,7 +216,7 @@ onUnmounted(() => {
         type="button"
         class="promo-dot"
         :class="{ 'is-active': position === index }"
-        :aria-label="`Tin nổi bật ${position + 1}: ${slide.eyebrow}`"
+        :aria-label="`Tin nổi bật ${position + 1}: ${slide.label || slide.eyebrow}`"
         :aria-current="position === index ? 'true' : undefined"
         @click="select(position)"
       ></button>
@@ -193,6 +248,11 @@ onUnmounted(() => {
   --promo-bg: var(--auction-accent-soft);
   --promo-ink: var(--auction-accent-ink);
   --promo-accent: var(--auction-accent);
+}
+.home-promo.is-product {
+  --promo-bg: var(--surface-2);
+  --promo-ink: var(--text);
+  --promo-accent: var(--primary);
 }
 .home-promo.is-primary {
   --promo-bg: var(--primary-soft);
@@ -233,15 +293,77 @@ onUnmounted(() => {
   position: relative;
   min-width: 0;
 }
-.promo-content p {
-  margin: 0;
+/* A listing: its photo takes the place of the icon tile, tilted like a card pinned to the banner. */
+.promo-icon.is-photo {
+  width: 84px;
+  height: 84px;
+  margin-block: -0.35rem;
+  border: 3px solid var(--surface);
+  border-radius: 16px;
+  rotate: -4deg;
 }
-.promo-eyebrow {
+.promo-icon.is-photo :deep(img) {
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  object-fit: cover;
+}
+.promo-sticker {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.7rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
   font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0;
-  text-transform: none;
-  opacity: 0.8;
+  rotate: 8deg;
+}
+.promo-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem !important;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.promo-chip {
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.promo-title.is-product {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.promo-deal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  margin-top: 0.15rem !important;
+}
+.promo-price {
+  color: var(--price);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+.promo-compare {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.promo-place {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.promo-content p {
+  margin: 0;
 }
 .promo-title {
   font-size: 1.05rem;

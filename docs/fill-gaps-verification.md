@@ -40,6 +40,15 @@ Container dưới 1400 px chỉ 1140 px nên ở 992–1399 px bỏ icon và hai
 khoản) không có hai mục thêm trên desktop; dưới 992 px khay xuống hàng riêng, hiện đủ, cuộn ngang được.
 Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 / 1200 / 1024 tối / 820 px (chỉ khách, không đăng nhập được).
 
+**Đợt 5, banner xoay quảng cáo sản phẩm** (theo lựa chọn của người dùng: tin mới nhất có ảnh, xen kẽ thông điệp):
+`HomeHero` đọc 12 tin mới nhất (một lần gọi API), 3 tin có ảnh đầu xòe ở hero, 4 tin có ảnh kế tiếp truyền xuống
+`HomePromoBanner` (prop `products`), nên không trùng. Thứ tự: Đăng tin → 2 tin → Sàn đấu giá → 2 tin → Mua bán an
+toàn; thông điệp đầu giữ chỗ nên banner không nhảy khi tin tải xong; không có tin thì như cũ (3 thông điệp). Slide
+tin: ảnh thật nghiêng như thẻ ghim, nhãn "Vừa lên sàn" + tình trạng, tên (1 dòng), giá, giá gốc gạch và nhãn -% khi
+tin có giảm giá, gian hàng · tỉnh, nút "Xem ngay" tới tin. Test mới trong `HomePromoBanner.spec.js`.
+Kiểm: vitest 653/653 (một lần chạy đầu, 1 test Layout quá thời gian khi máy tải nặng; chạy riêng và chạy lại đều
+pass), oxlint, eslint, build sạch; chụp slide tin ở 1440 sáng và 1024 tối.
+
 Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API công khai sẵn có.
 
 ## Phạm vi code

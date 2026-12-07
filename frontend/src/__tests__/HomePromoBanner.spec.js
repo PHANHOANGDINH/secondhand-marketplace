@@ -24,14 +24,14 @@ vi.mock('gsap', () => ({
 }))
 
 const wrappers = []
-async function setup({ user = null } = {}) {
+async function setup({ user = null, products = [] } = {}) {
   const pinia = createPinia(),
     auth = useAuthStore(pinia)
   auth.user = user
   auth.initialized = true
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)', component: { template: '<div />' } }] })
   await router.push('/')
-  const wrapper = mount(HomePromoBanner, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  const wrapper = mount(HomePromoBanner, { props: { products }, global: { plugins: [pinia, router] }, attachTo: document.body })
   wrappers.push(wrapper)
   await flushPromises()
   return wrapper
@@ -122,4 +122,50 @@ it('leaving the page while a message slides out does not throw', async () => {
   await flushPromises()
   expect(motion.fromTo).not.toHaveBeenCalled()
   motion.to.mockImplementation(() => Promise.resolve())
+})
+
+const listing = (id, extra = {}) => ({
+  id: String(id),
+  name: `Máy ảnh ${id}`,
+  slug: `may-anh-${id}`,
+  price: '2500000.00',
+  condition: 'LIKE_NEW',
+  primary_image: { url: `/img/${id}.jpg` },
+  shop: { name: 'Góc Cũ', province_name: 'Hà Nội' },
+  ...extra,
+})
+
+it('advertises the listings between the messages: message, two listings, message, two listings, message', async () => {
+  const products = [
+    listing(1, { compare_at_price: '3000000.00', discount_percent: 17 }),
+    listing(2),
+    listing(3, { primary_image: null }),
+    listing(4),
+    listing(5),
+  ]
+  const wrapper = await setup({ products })
+  const dots = wrapper.findAll('.promo-dot')
+  expect(dots.map((dot) => dot.attributes('aria-label'))).toEqual([
+    'Tin nổi bật 1: Đăng tin miễn phí',
+    'Tin nổi bật 2: Máy ảnh 1',
+    'Tin nổi bật 3: Máy ảnh 2',
+    'Tin nổi bật 4: Sàn đấu giá',
+    'Tin nổi bật 5: Máy ảnh 4',
+    'Tin nổi bật 6: Máy ảnh 5',
+    'Tin nổi bật 7: Mua bán an toàn',
+  ])
+  await dots[1].trigger('click')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('product-may-anh-1')
+  expect(wrapper.get('[data-promo-cta]').attributes('href')).toBe('/products/may-anh-1')
+  expect(wrapper.get('[data-promo-cta]').text()).toContain('Xem ngay')
+  const text = wrapper.get('[data-slide]').text()
+  for (const part of ['Vừa lên sàn', 'Máy ảnh 1', 'Góc Cũ · Hà Nội']) expect(text).toContain(part)
+  expect(wrapper.get('.promo-price').text()).toMatch(/2\.500\.000/)
+  expect(wrapper.get('.promo-compare').text()).toMatch(/3\.000\.000/)
+  expect(wrapper.get('.promo-sticker').text()).toBe('-17%')
+  expect(wrapper.get('.promo-icon img').attributes('src')).toBe('/img/1.jpg')
+  // Without a discount there is no struck-out price and no sticker.
+  await dots[2].trigger('click')
+  expect(wrapper.find('.promo-compare').exists()).toBe(false)
+  expect(wrapper.find('.promo-sticker').exists()).toBe(false)
 })

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import AppIcon from '../ui/AppIcon.vue'
 import StatusBadge from '../ui/StatusBadge.vue'
 import ProductPhoto from '../ProductPhoto.vue'
+import MoneyInput from '../ui/MoneyInput.vue'
 import { formatPrice } from '../../composables/productPresentation'
 import { useFeedback } from '../../composables/useFeedback'
 import { useCartStore } from '../../stores/cart'
@@ -170,12 +171,9 @@ async function buy() {
         <label class="form-label small" :for="`offer-price-${offer.id}`">
           {{ seller ? 'Giá bạn muốn bán (₫)' : 'Giá bạn muốn trả (₫)' }}
         </label>
-        <input
+        <MoneyInput
           :id="`offer-price-${offer.id}`"
           v-model="form.price"
-          type="number"
-          min="1"
-          step="1"
           required
           class="form-control form-control-sm"
           data-counter-price

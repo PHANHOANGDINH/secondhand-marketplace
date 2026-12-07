@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../ui/AppIcon.vue'
+import MoneyInput from '../ui/MoneyInput.vue'
 import OfferCard from './OfferCard.vue'
 import { formatPrice } from '../../composables/productPresentation'
 import { useFeedback } from '../../composables/useFeedback'
@@ -84,12 +85,9 @@ onMounted(load)
         <div class="offer-new-row">
           <div>
             <label class="form-label small" for="offer-new-price">Giá bạn muốn trả (₫)</label>
-            <input
+            <MoneyInput
               id="offer-new-price"
               v-model="form.price"
-              type="number"
-              min="1"
-              step="1"
               required
               class="form-control"
               data-offer-price

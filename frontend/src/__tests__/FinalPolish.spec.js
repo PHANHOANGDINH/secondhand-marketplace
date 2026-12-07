@@ -39,7 +39,9 @@ it.each([null, 'USER', 'ADMIN'])(
     expect(links).toContain('/shops')
     expect(wrapper.find('[data-mode-option="admin"]').exists()).toBe(role === 'ADMIN')
     expect(links.includes('/orders')).toBe(Boolean(role))
-    expect(links.includes('/seller/shop')).toBe(Boolean(role))
+    // The buying menu has no shop link; the shop is reached through the "Bán" side of the mode switcher.
+    expect(links.includes('/seller/shop')).toBe(false)
+    expect(wrapper.find('[data-mode-option="seller"]').exists()).toBe(Boolean(role))
     expect(links.includes('/login')).toBe(!role)
     for (const path of links) expect(router.resolve(path).name).not.toBe('not-found')
     const menuClosed = []

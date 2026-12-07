@@ -156,7 +156,6 @@ const accountLinks = [
   ['/account/profile', 'Hồ sơ', 'edit'],
   ['/account/addresses', 'Địa chỉ', 'pin'],
   ['/reports', 'Báo cáo của tôi', 'flag'],
-  ['/seller/shop', 'Gian hàng của tôi', 'store'],
   ['/account', 'Tài khoản', 'user'],
 ]
 function closeAccountMenu(event) {

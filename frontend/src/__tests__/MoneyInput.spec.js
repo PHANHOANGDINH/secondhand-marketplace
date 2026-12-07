@@ -66,3 +66,32 @@ it('DomainField type="money" keeps the label, ids and errors and uses the money 
   expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['2000000'])
   expect(wrapper.get('#price-errors').text()).toBe('Số tiền phải từ 1 ₫ trở lên.')
 })
+
+it('the arrows and the up/down keys move the amount by 1.000 ₫, never below zero', async () => {
+  const wrapper = mount(MoneyInput, {
+    props: { modelValue: '1000', id: 'gia', class: 'form-control' },
+  })
+  const input = wrapper.get('input')
+  // Attributes land on the input, not on the wrapper around it.
+  expect(input.attributes('id')).toBe('gia')
+  expect(input.classes()).toContain('form-control')
+  await wrapper.get('[data-money-up]').trigger('click')
+  expect(input.element.value).toBe('2.000')
+  expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['2000'])
+  await input.trigger('keydown', { key: 'ArrowUp' })
+  expect(input.element.value).toBe('3.000')
+  await input.setValue('1.234.567')
+  await input.trigger('keydown', { key: 'ArrowDown' })
+  expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['1233567'])
+  await input.setValue('500')
+  await wrapper.get('[data-money-down]').trigger('click')
+  expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['0'])
+  expect(wrapper.get('[data-money-up]').attributes('aria-label')).toBe('Tăng 1.000')
+  // Another step (a percentage) and a disabled field.
+  const percent = mount(MoneyInput, { props: { modelValue: '10', step: 1, disabled: true } })
+  await percent.get('[data-money-up]').trigger('click')
+  expect(percent.emitted('update:modelValue')).toBeUndefined()
+  await percent.setProps({ disabled: false })
+  await percent.get('input').trigger('keydown', { key: 'ArrowUp' })
+  expect(percent.emitted('update:modelValue').at(-1)).toEqual(['11'])
+})

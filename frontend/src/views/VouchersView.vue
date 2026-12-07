@@ -319,6 +319,7 @@ onMounted(() => load())
           <MoneyInput
             id="voucher-value"
             v-model="form.value"
+            :step="form.type === 'PERCENT' ? 1 : 1000"
             class="form-control"
             :disabled="locked"
             :aria-invalid="formErrors.value ? 'true' : undefined"

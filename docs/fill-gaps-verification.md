@@ -20,6 +20,13 @@ user 1, không có bản rõ để đăng nhập.
 | Trợ giúp, Giới thiệu | 5 thẻ, ô cuối hàng trống | Ô đó là bước tiếp theo (Trợ giúp → "Xem cách liên hệ", Giới thiệu → "Xem sản phẩm"); số thẻ chẵn thì không có |
 | 404 | Một dòng chữ, footer lơ lửng giữa màn hình | "4 [hộp] 4", ô tìm sản phẩm, Trang chủ / Xem sản phẩm, lối tắt Sàn đấu giá · Gian hàng · Trợ giúp; khối cao ít nhất 70 % màn hình |
 
+**Đợt 2, banner nhỏ dưới banner xoay** (`home/HomeMiniBanners.vue`): 4 ô lối tắt tới tính năng có thật: Kho voucher
+(khách được đưa tới đăng nhập rồi quay lại `/my-vouchers`), Xem video sản phẩm, Trả giá với người bán, Gian hàng.
+Bốn tông: vàng (`--warning-soft/ink`), burgundy (`--field`), hồng (`--primary-soft/ink`), kem (`--surface-2`), đều
+là cặp đã qua `contrast.mjs`. Desktop 4 cột trải theo hàng danh mục, máy tính bảng 2×2, điện thoại một hàng vuốt
+ngang. Test `HomeMiniBanners.spec.js` (2). Kiểm: vitest 652/652, oxlint, eslint, build sạch; chụp 1440 / 820 tối /
+390 px, không tràn ngang.
+
 Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API công khai sẵn có.
 
 ## Phạm vi code

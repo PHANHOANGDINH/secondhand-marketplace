@@ -11,6 +11,7 @@ import ProductSearch from '../ProductSearch.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import ProductPhoto from '../ProductPhoto.vue'
 import HomePromoBanner from './HomePromoBanner.vue'
+import HomeMiniBanners from './HomeMiniBanners.vue'
 // The burgundy field: the headline, what Passdi is, the search and how many listings wait for a new owner
 // right now (read from the catalogue, never invented), under a fan of the three newest listings with a photo.
 // Then the category row, which hides if categories fail.
@@ -128,6 +129,7 @@ onMounted(async () => {
       </div>
     </div>
     <HomePromoBanner class="home-promo" />
+    <HomeMiniBanners />
     <div v-if="categories.length" class="home-categories">
       <nav ref="track" class="home-categories-track" aria-label="Danh mục nổi bật">
         <RouterLink

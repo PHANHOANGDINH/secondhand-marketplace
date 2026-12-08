@@ -250,10 +250,197 @@ async function scrollDown() {
   if (list.value) list.value.scrollTop = list.value.scrollHeight
 }
 const launcherMood = computed(() => (busy.value ? 'thinking' : bubble.value ? 'wave' : 'hello'))
+// Passi can be dragged anywhere on the screen, by the robot or by the chat's header. The spot is kept as a share
+// of the free width and height, so it survives a resize and the next visit. The chat and the hello bubble open
+// on the side of the robot that has room; dragging the chat by its header moves it in one piece, kept on screen.
+const SPOT = 'passi-spot'
+const EDGE = 8
+const GAP = 12
+const launcher = ref(null)
+const panel = ref(null)
+const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high))
+function readSpot() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SPOT))
+    return Number.isFinite(saved?.rx) && Number.isFinite(saved?.ry)
+      ? { rx: clamp(saved.rx, 0, 1), ry: clamp(saved.ry, 0, 1) }
+      : null
+  } catch {
+    return null
+  }
+}
+const spot = ref(readSpot())
+const viewport = ref({ width: window.innerWidth, height: window.innerHeight })
+const dragging = ref(false)
+// Where the open chat sits, relative to the robot; set when it opens or the robot moves, not while the chat
+// itself is dragged.
+const panelPlace = ref(null)
+const size = () => launcher.value?.offsetWidth || 72
+// On a phone the tab bar takes the bottom of the screen: Passi and its chat stay above it.
+const floor = () => (props.aboveTabbar && viewport.value.width < 768 ? 88 : 0)
+const usable = () => viewport.value.height - floor()
+const where = computed(() => {
+  if (!spot.value) return null
+  const room = (length) => Math.max(0, length - size() - 2 * EDGE)
+  return {
+    x: EDGE + spot.value.rx * room(viewport.value.width),
+    y: EDGE + spot.value.ry * room(usable()),
+  }
+})
+function moveTo(x, y) {
+  const room = (length) => Math.max(1, length - size() - 2 * EDGE)
+  spot.value = {
+    rx: clamp((x - EDGE) / room(viewport.value.width), 0, 1),
+    ry: clamp((y - EDGE) / room(usable()), 0, 1),
+  }
+}
+// Left offset, from the robot, of a box `width` wide: under the robot's outer edge, kept on screen.
+function alongside(width) {
+  const { x } = where.value
+  const right = x + size() / 2 > viewport.value.width / 2
+  return clamp(right ? x + size() - width : x, EDGE, viewport.value.width - EDGE - width) - x
+}
+function placePanel() {
+  if (!where.value) return (panelPlace.value = null)
+  const { y } = where.value
+  const { width: vw } = viewport.value
+  const vh = usable()
+  const width = Math.min(384, vw - 32)
+  const tallest = Math.min(544, vh - 112)
+  const above = y - GAP - EDGE
+  const below = vh - y - size() - GAP - EDGE
+  const up = above >= tallest || above >= below
+  const height = Math.min(tallest, up ? above : below)
+  panelPlace.value = {
+    left: alongside(width),
+    top: up ? -(GAP + height) : size() + GAP,
+    width,
+    height,
+  }
+}
+const rootStyle = computed(() =>
+  where.value
+    ? { left: `${where.value.x}px`, top: `${where.value.y}px`, right: 'auto', bottom: 'auto' }
+    : null,
+)
+const panelStyle = computed(() => {
+  const place = panelPlace.value
+  return place && where.value
+    ? {
+        left: `${place.left}px`,
+        top: `${place.top}px`,
+        right: 'auto',
+        bottom: 'auto',
+        width: `${place.width}px`,
+        height: `${place.height}px`,
+      }
+    : null
+})
+// The hello bubble: above the robot unless it is near the top; its tail keeps pointing at the robot.
+const bubblePlace = computed(() => {
+  if (!where.value) return null
+  const width = Math.min(256, viewport.value.width - 32)
+  const left = alongside(width)
+  const below = where.value.y < 140
+  return {
+    below,
+    style: {
+      left: `${left}px`,
+      right: 'auto',
+      ...(below ? { top: `${size() + GAP}px`, bottom: 'auto' } : { bottom: `${size() + GAP}px` }),
+      '--tail': `${clamp(size() / 2 - left, 18, width - 18)}px`,
+    },
+  }
+})
+let press = null
+let swallowClick = false
+function pressStart(event, from) {
+  if (event.button !== 0 || !launcher.value) return
+  if (from === 'head' && event.target.closest('button, a, input, textarea')) return
+  const start = launcher.value.getBoundingClientRect()
+  // Dragging the open chat: the room it may move in is what keeps the chat and the robot both on screen.
+  let reach = null
+  if (from === 'head' && panel.value) {
+    const box = panel.value.getBoundingClientRect()
+    reach = {
+      left: Math.min(0, box.left - start.left),
+      top: Math.min(0, box.top - start.top),
+      right: Math.max(size(), box.right - start.left),
+      bottom: Math.max(size(), box.bottom - start.top),
+    }
+  }
+  press = {
+    id: event.pointerId,
+    sx: event.clientX,
+    sy: event.clientY,
+    x: start.left,
+    y: start.top,
+    reach,
+    moved: false,
+  }
+  window.addEventListener('pointermove', pressMove)
+  window.addEventListener('pointerup', pressEnd)
+  window.addEventListener('pointercancel', pressEnd)
+}
+function pressMove(event) {
+  if (!press || event.pointerId !== press.id) return
+  const dx = event.clientX - press.sx
+  const dy = event.clientY - press.sy
+  if (!press.moved && Math.hypot(dx, dy) < 6) return
+  press.moved = true
+  dragging.value = true
+  event.preventDefault?.()
+  let x = press.x + dx
+  let y = press.y + dy
+  const vw = viewport.value.width
+  const vh = usable()
+  if (press.reach) {
+    x = clamp(x, EDGE - press.reach.left, vw - EDGE - press.reach.right)
+    y = clamp(y, EDGE - press.reach.top, vh - EDGE - press.reach.bottom)
+  }
+  moveTo(x, y)
+  if (!press.reach && open.value) placePanel()
+}
+function pressEnd() {
+  window.removeEventListener('pointermove', pressMove)
+  window.removeEventListener('pointerup', pressEnd)
+  window.removeEventListener('pointercancel', pressEnd)
+  if (press?.moved) {
+    // The click that ends a drag of the robot does not open or close the chat.
+    swallowClick = true
+    setTimeout(() => (swallowClick = false))
+    localStorage.setItem(SPOT, JSON.stringify(spot.value))
+  }
+  press = null
+  dragging.value = false
+}
+function launcherClick() {
+  if (swallowClick) {
+    swallowClick = false
+    return
+  }
+  toggle()
+}
+// Back to the corner it started in: the keyboard way to undo a drag.
+function resetSpot() {
+  spot.value = null
+  panelPlace.value = null
+  localStorage.removeItem(SPOT)
+}
+function measure() {
+  viewport.value = { width: window.innerWidth, height: window.innerHeight }
+  if (open.value) placePanel()
+}
+onMounted(() => window.addEventListener('resize', measure))
+onUnmounted(() => {
+  window.removeEventListener('resize', measure)
+  pressEnd()
+})
 async function toggle() {
   open.value = !open.value
   bubble.value = false
   if (open.value) {
+    placePanel()
     await nextTick()
     input.value?.focus()
   }
@@ -322,11 +509,17 @@ function keydown(event) {
 }
 </script>
 <template>
-  <div class="advisor" :class="{ 'above-tabbar': aboveTabbar }">
+  <div
+    class="advisor"
+    :class="{ 'above-tabbar': aboveTabbar, 'is-moved': spot, 'is-dragging': dragging }"
+    :style="rootStyle"
+  >
     <section
       v-if="open"
       id="advisor-panel"
+      ref="panel"
       class="advisor-panel"
+      :style="panelStyle"
       role="dialog"
       aria-label="Passi, tư vấn giá đồ cũ"
       data-advisor-panel
@@ -341,7 +534,7 @@ function keydown(event) {
         <strong>Thả vào đây</strong>
         <span>Passi sẽ hiện thông tin món đồ ngay</span>
       </div>
-      <header class="advisor-head">
+      <header class="advisor-head" data-advisor-handle @pointerdown="pressStart($event, 'head')">
         <AdvisorMascot :size="40" :mood="busy ? 'thinking' : 'idle'" />
         <div class="advisor-title">
           <strong>Passi · Tư vấn giá đồ cũ</strong>
@@ -350,6 +543,17 @@ function keydown(event) {
             khảo.</small
           >
         </div>
+        <button
+          v-if="spot"
+          type="button"
+          class="btn btn-sm btn-link"
+          aria-label="Đưa Passi về góc màn hình"
+          title="Đưa Passi về góc màn hình"
+          data-advisor-reset
+          @click="resetSpot"
+        >
+          <AppIcon name="refresh" :size="16" />
+        </button>
         <button type="button" class="btn btn-sm btn-link" aria-label="Đóng" @click="open = false">
           <AppIcon name="close" :size="18" />
         </button>
@@ -542,7 +746,14 @@ function keydown(event) {
         </button>
       </form>
     </section>
-    <div v-if="bubble && !open" class="advisor-bubble" role="status" data-advisor-bubble>
+    <div
+      v-if="bubble && !open"
+      class="advisor-bubble"
+      :class="{ 'is-placed': bubblePlace, 'is-below': bubblePlace?.below }"
+      :style="bubblePlace?.style"
+      role="status"
+      data-advisor-bubble
+    >
       <button type="button" class="advisor-bubble-text" @click="toggle">
         Mình tên là <strong>Passi</strong>, mình có thể giúp gì cho bạn?
         <small class="d-block text-secondary mt-1"
@@ -560,14 +771,16 @@ function keydown(event) {
       </button>
     </div>
     <button
+      ref="launcher"
       type="button"
       class="advisor-launcher"
       :aria-expanded="open"
       aria-controls="advisor-panel"
       :aria-label="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
-      :title="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
+      :title="open ? 'Đóng khung tư vấn' : 'Hỏi Passi · kéo để đổi chỗ'"
       data-advisor-toggle
-      @click="toggle"
+      @pointerdown="pressStart($event, 'robot')"
+      @click="launcherClick"
       @dragover="dragOver"
       @dragleave="dragLeave"
       @drop="dropOn"
@@ -582,9 +795,18 @@ function keydown(event) {
   right: 1rem;
   bottom: 1rem;
   z-index: 1040;
-  display: grid;
-  justify-items: end;
-  gap: 0.75rem;
+}
+/* The chat and the bubble hang off the robot, so they move with it. */
+.advisor-panel,
+.advisor-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.75rem);
+}
+.advisor.is-dragging,
+.advisor.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 .advisor-panel.is-dropping {
   outline: 3px dashed var(--primary);
@@ -685,6 +907,8 @@ function keydown(event) {
   gap: 0.4rem;
 }
 .advisor-launcher {
+  cursor: grab;
+  touch-action: none;
   padding: 0;
   border: 0;
   background: none;
@@ -695,18 +919,21 @@ function keydown(event) {
 .advisor-launcher:hover {
   transform: scale(1.06);
 }
+.advisor.is-dragging .advisor-launcher {
+  transform: scale(1.1) rotate(-6deg);
+  filter: drop-shadow(0 14px 18px rgb(0 0 0 / 28%));
+}
 .advisor-launcher:focus-visible {
   outline: 3px solid var(--bs-primary);
   outline-offset: 4px;
   border-radius: 50%;
 }
 .advisor-bubble {
-  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 0.25rem;
-  max-width: min(16rem, calc(100vw - 2rem));
-  margin-right: 1.25rem;
+  width: min(16rem, calc(100vw - 2rem));
+  right: 1.25rem;
   padding: 0.55rem 0.5rem 0.55rem 0.8rem;
   border-radius: 1rem;
   background: var(--bs-body-bg);
@@ -724,6 +951,14 @@ function keydown(event) {
   height: 0.9rem;
   background: inherit;
   transform: rotate(45deg);
+}
+.advisor-bubble.is-placed::after {
+  right: auto;
+  left: calc(var(--tail) - 0.45rem);
+}
+.advisor-bubble.is-below::after {
+  top: -0.45rem;
+  bottom: auto;
 }
 .advisor-bubble-text {
   padding: 0;
@@ -748,7 +983,6 @@ function keydown(event) {
   }
 }
 .advisor-panel {
-  position: relative;
   display: flex;
   flex-direction: column;
   width: min(24rem, calc(100vw - 2rem));
@@ -760,6 +994,8 @@ function keydown(event) {
   box-shadow: 0 12px 32px rgb(0 0 0 / 20%);
 }
 .advisor-head {
+  cursor: grab;
+  touch-action: none;
   display: flex;
   align-items: center;
   gap: 0.6rem;

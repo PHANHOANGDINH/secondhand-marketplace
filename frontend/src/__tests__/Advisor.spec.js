@@ -428,3 +428,47 @@ it('dropping a listing link on the closed robot opens the chat; other links and 
   await flushPromises()
   expect(w.get('[data-advisor-error]').text()).toBe('Tin này không còn trên sàn.')
 })
+
+it('Passi can be dragged around the screen, keeps its spot, and goes back to the corner on request', async () => {
+  localStorage.clear()
+  const wrapper = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(wrapper)
+  const robot = wrapper.get('[data-advisor-toggle]')
+  const pointer = (type, x, y, target = window) =>
+    target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }))
+  // jsdom lays nothing out: the robot reads as a 72 px box at the top left of a 1024 × 768 window.
+  pointer('pointerdown', 10, 10, robot.element)
+  pointer('pointermove', 12, 12)
+  expect(wrapper.get('.advisor').classes()).not.toContain('is-dragging')
+  pointer('pointermove', 210, 110)
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('.advisor').classes()).toContain('is-dragging')
+  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 200px; top: 100px')
+  pointer('pointerup', 210, 110)
+  // The click that ends a drag does not open the chat.
+  await robot.trigger('click')
+  expect(wrapper.find('[data-advisor-panel]').exists()).toBe(false)
+  const saved = JSON.parse(localStorage.getItem('passi-spot'))
+  expect(saved.rx).toBeCloseTo(192 / (1024 - 88))
+  expect(saved.ry).toBeCloseTo(92 / (768 - 88))
+  // Near the top, the chat opens below the robot and stays on screen.
+  await new Promise((resolve) => setTimeout(resolve))
+  await robot.trigger('click')
+  const panel = wrapper.get('[data-advisor-panel]')
+  expect(panel.attributes('style')).toContain('top: 84px')
+  // Dragging pushes the robot no further than the screen edge.
+  pointer('pointerdown', 230, 130, robot.element)
+  pointer('pointermove', 5000, 5000)
+  pointer('pointerup', 5000, 5000)
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 944px; top: 688px')
+  // Another visit finds it where it was left.
+  const again = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(again)
+  expect(again.get('.advisor').attributes('style')).toContain('left: 944px; top: 688px')
+  // The keyboard way back: the button in the chat's header.
+  await wrapper.get('[data-advisor-reset]').trigger('click')
+  expect(wrapper.get('.advisor').attributes('style')).toBeUndefined()
+  expect(localStorage.getItem('passi-spot')).toBeNull()
+  expect(wrapper.find('[data-advisor-reset]').exists()).toBe(false)
+})

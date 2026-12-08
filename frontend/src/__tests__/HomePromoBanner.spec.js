@@ -50,6 +50,12 @@ it('without matchMedia it is a plain banner: three messages, dots to switch, no 
   const wrapper = await setup()
   expect(wrapper.get('[data-promo]').attributes('aria-roledescription')).toBe('carousel')
   expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('post')
+  expect(wrapper.findAll('[data-promo-point]').map((point) => point.text())).toEqual([
+    'Chụp ảnh món đồ',
+    'Đặt giá bạn muốn',
+    'Bấm Đăng bán là hiện ngay',
+  ])
+  expect(wrapper.find('[data-promo-more]').exists()).toBe(false)
   expect(wrapper.text()).toContain('Đăng là hiện ngay, không chờ duyệt')
   // A guest who wants to post signs in first and comes back to the quick listing.
   expect(wrapper.get('[data-promo-cta]').attributes('href')).toBe('/login?redirect=/?quick-listing=1')
@@ -164,6 +170,14 @@ it('advertises the listings between the messages: message, two listings, message
   expect(wrapper.get('.promo-compare').text()).toMatch(/3\.000\.000/)
   expect(wrapper.get('.promo-sticker').text()).toBe('-17%')
   expect(wrapper.get('.promo-icon img').attributes('src')).toBe('/img/1.jpg')
+  // The middle of a wide banner offers the next new listings, each a link to its page.
+  expect(wrapper.findAll('[data-promo-more]').map((link) => link.attributes('href'))).toEqual([
+    '/products/may-anh-2',
+    '/products/may-anh-4',
+    '/products/may-anh-5',
+  ])
+  expect(wrapper.get('[data-promo-more]').text()).toContain('Máy ảnh 2')
+  expect(wrapper.find('[data-promo-point]').exists()).toBe(false)
   // Without a discount there is no struck-out price and no sticker.
   await dots[2].trigger('click')
   expect(wrapper.find('.promo-compare').exists()).toBe(false)

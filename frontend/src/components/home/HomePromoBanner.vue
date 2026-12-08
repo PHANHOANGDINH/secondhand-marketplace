@@ -20,6 +20,11 @@ const messages = computed(() => [
     eyebrow: 'Đăng tin miễn phí',
     title: 'Đăng là hiện ngay, không chờ duyệt',
     text: 'Chụp ảnh, đặt giá, bấm Đăng bán: người mua gần bạn thấy liền.',
+    points: [
+      { icon: 'image', text: 'Chụp ảnh món đồ' },
+      { icon: 'tag', text: 'Đặt giá bạn muốn' },
+      { icon: 'bolt', text: 'Bấm Đăng bán là hiện ngay' },
+    ],
     cta: 'Đăng tin',
     to: auth.isAuthenticated
       ? { path: '/', query: { 'quick-listing': '1' } }
@@ -32,6 +37,11 @@ const messages = computed(() => [
     eyebrow: 'Sàn đấu giá',
     title: 'Phiên đấu giá đang chạy, trả giá trực tiếp',
     text: 'Giá cập nhật theo thời gian thực; thắng phiên là thanh toán ngay.',
+    points: [
+      { icon: 'clock', text: 'Giá cập nhật theo thời gian thực' },
+      { icon: 'gavel', text: 'Trả giá trực tiếp trong phiên' },
+      { icon: 'wallet', text: 'Thắng phiên là thanh toán ngay' },
+    ],
     cta: 'Vào sàn đấu giá',
     to: '/auctions',
   },
@@ -42,6 +52,11 @@ const messages = computed(() => [
     eyebrow: 'Mua bán an toàn',
     title: 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD',
     text: 'Không chuyển khoản riêng cho người bán; thấy tin đáng ngờ, báo cáo một chạm.',
+    points: [
+      { icon: 'cart', text: 'Thanh toán qua giỏ hàng' },
+      { icon: 'wallet', text: 'ZaloPay hoặc COD' },
+      { icon: 'flag', text: 'Báo cáo tin đáng ngờ một chạm' },
+    ],
     cta: 'Xem tin mới',
     to: { path: '/products', query: { sort: 'newest' } },
   },
@@ -78,8 +93,19 @@ const slides = computed(() => {
 const index = ref(0),
   root = ref(null),
   content = ref(null),
+  extra = ref(null),
   icon = ref(null)
 const current = computed(() => slides.value[index.value])
+// The middle of a wide banner: beside a listing, the next few new listings (each opens its own page); beside a
+// message, its three points. Narrower screens have no room for it and leave it out.
+const more = computed(() => {
+  if (current.value.kind !== 'product') return []
+  const ads = slides.value.filter((slide) => slide.kind === 'product')
+  const at = ads.findIndex((slide) => slide.key === current.value.key)
+  return [...ads.slice(at + 1), ...ads.slice(0, at)].slice(0, 3)
+})
+// What slides in and out: the words and the middle of the banner.
+const parts = () => [...(content.value?.children || []), ...(extra.value?.children || [])]
 let gsap = null,
   context = null,
   timer = null,
@@ -97,7 +123,7 @@ async function show(target) {
   if (!content.value) return
   switching = true
   const direction = target > index.value ? 1 : -1
-  await gsap.to(content.value.children, { x: -24 * direction, autoAlpha: 0, duration: 0.25, stagger: 0.04, ease: 'power2.in' })
+  await gsap.to(parts(), { x: -24 * direction, autoAlpha: 0, duration: 0.25, stagger: 0.04, ease: 'power2.in' })
   index.value = next
   await nextTick()
   // The page may have been left while the old message was sliding out.
@@ -106,7 +132,7 @@ async function show(target) {
     return
   }
   gsap.fromTo(
-    content.value.children,
+    parts(),
     { x: 24 * direction, autoAlpha: 0 },
     { x: 0, autoAlpha: 1, duration: 0.45, stagger: 0.06, ease: 'power3.out' },
   )
@@ -143,7 +169,7 @@ onMounted(async () => {
     gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
       animate = true
       gsap.from(root.value, { y: 18, autoAlpha: 0, duration: 0.6, ease: 'power3.out' })
-      gsap.from(content.value.children, { y: 12, autoAlpha: 0, duration: 0.5, stagger: 0.08, delay: 0.15, ease: 'power3.out' })
+      gsap.from(parts(), { y: 12, autoAlpha: 0, duration: 0.5, stagger: 0.08, delay: 0.15, ease: 'power3.out' })
       gsap.to(icon.value, { y: -5, duration: 1.6, repeat: -1, yoyo: true, ease: 'sine.inOut' })
       gsap.to('.promo-blob', { scale: 1.12, rotate: 25, duration: 6, repeat: -1, yoyo: true, ease: 'sine.inOut', stagger: 1.2 })
       startAutoplay()
@@ -204,6 +230,23 @@ onUnmounted(() => {
       <template v-else>
         <p class="promo-title">{{ current.title }}</p>
         <p class="promo-text">{{ current.text }}</p>
+      </template>
+    </div>
+    <div ref="extra" class="promo-extra" data-promo-extra>
+      <template v-if="more.length">
+        <p class="promo-extra-label">Cũng vừa lên sàn</p>
+        <RouterLink v-for="item in more" :key="item.key" :to="item.to" class="promo-more" data-promo-more
+          ><ProductPhoto :src="item.photo" alt="" fit="cover" /><span class="promo-more-body"
+            ><span class="promo-more-name">{{ item.title }}</span
+            ><strong class="promo-more-price">{{ item.price }}</strong></span
+          ></RouterLink
+        >
+      </template>
+      <template v-else-if="current.points">
+        <p v-for="point in current.points" :key="point.text" class="promo-point" data-promo-point>
+          <span class="promo-point-icon" aria-hidden="true"><AppIcon :name="point.icon" :size="18" /></span
+          >{{ point.text }}
+        </p>
       </template>
     </div>
     <RouterLink :to="current.to" class="promo-cta" data-promo-cta
@@ -432,6 +475,114 @@ onUnmounted(() => {
   width: 22px;
   opacity: 0.85;
 }
+/* The middle only shows where the banner is wide enough to leave a gap; items that do not fit on the one row
+   wrap out of sight. */
+.promo-extra {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .home-promo {
+    grid-template-columns: auto minmax(0, 30rem) minmax(0, 1fr) auto;
+  }
+  .promo-extra {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    align-self: center;
+    justify-content: center;
+    gap: 0 0.6rem;
+    /* One row tall: whatever wraps is out of sight. */
+    height: 58px;
+    overflow: hidden;
+  }
+}
+.promo-extra-label {
+  display: grid;
+  width: 4.6rem;
+  height: 58px;
+  align-content: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: right;
+}
+.promo-more {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
+  width: 12.5rem;
+  height: 58px;
+  padding: 6px 0.7rem 6px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.promo-more:hover {
+  border-color: var(--primary);
+  color: var(--text);
+  transform: translateY(-2px);
+}
+.promo-more:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.promo-more :deep(img) {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.promo-more-body {
+  display: grid;
+  min-width: 0;
+}
+.promo-more-name {
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.promo-more-price {
+  color: var(--price);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.promo-point {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 12.5rem;
+  height: 52px;
+  margin: 3px 0;
+  padding: 0 0.75rem 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--promo-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.promo-point-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--promo-accent);
+  color: var(--surface);
+}
 @media (max-width: 767px) {
   .home-promo {
     grid-template-columns: auto minmax(0, 1fr);
@@ -452,7 +603,8 @@ onUnmounted(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .home-promo,
-  .promo-dot {
+  .promo-dot,
+  .promo-more {
     transition: none;
   }
 }

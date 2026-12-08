@@ -30,6 +30,11 @@ Frontend:
 - `usePassi` giữ `note` của câu trả lời; `AdvisorConversation` hiện ghi chú dưới câu trả lời (khung nhỏ,
   viền trái màu thương hiệu, icon cờ), ở cả Passi nổi và trang `/passi`.
 
+## Đợt 2 (cùng ngày)
+- Món không có trên sàn: luôn đưa khoảng giá (một khoảng), mở đầu "Ước lượng:", nói rõ không phải giá trên sàn.
+- Bỏ dòng chữ nhỏ dưới tiêu đề khung chat Passi nổi ("Hỏi bằng chữ hoặc gửi ảnh món đồ. Giá dựa trên…").
+- Kiểm: AdvisorTest 10/10, pint pass; vitest 664/664, oxlint/eslint 0, build OK.
+
 ## Test
 - `AdvisorTest`: thay test câu từ chối cố định bằng test mới — dấu bị bỏ, `outside_data`/`note` đúng, câu
   trả lời từ dữ liệu không có ghi chú, quy tắc mới có trong `SYSTEM`.

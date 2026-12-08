@@ -423,10 +423,6 @@ async function toggle() {
         <AdvisorMascot :size="40" :mood="busy ? 'thinking' : 'idle'" />
         <div class="advisor-title">
           <strong>Passi · Tư vấn giá đồ cũ</strong>
-          <small class="d-block text-secondary"
-            >Hỏi bằng chữ hoặc gửi ảnh món đồ. Giá dựa trên dữ liệu của sàn, chỉ để tham
-            khảo.</small
-          >
         </div>
         <button
           v-if="spot"

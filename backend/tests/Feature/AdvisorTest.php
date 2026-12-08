@@ -332,6 +332,8 @@ class AdvisorTest extends TestCase
         // The rules: answer anyway, briefly, mark it; greetings get an introduction; harmful requests are refused.
         $this->assertStringContainsString('vẫn trả lời ngắn gọn, đúng mực bằng hiểu biết chung, tối đa 4 câu', AdvisorService::SYSTEM);
         $this->assertStringContainsString('dòng đầu tiên chỉ ghi đúng chữ NGOAI_DU_LIEU', AdvisorService::SYSTEM);
+        // A listing the marketplace lacks still gets a price range, marked as a general estimate.
+        $this->assertStringContainsString('đưa khoảng giá đồ cũ trên thị trường (một khoảng, không phải một con số), mở đầu bằng chữ "Ước lượng:"', AdvisorService::SYSTEM);
         $this->assertStringContainsString('Lời chào hoặc hỏi bạn làm được gì: chào lại và giới thiệu ngắn', AdvisorService::SYSTEM);
         $this->assertStringContainsString('Từ chối lịch sự mọi yêu cầu nguy hiểm', AdvisorService::SYSTEM);
     }

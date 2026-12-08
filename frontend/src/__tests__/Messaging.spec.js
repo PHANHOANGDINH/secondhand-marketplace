@@ -115,7 +115,8 @@ it('opens the drawer with unread counts, chronological plain-text bubbles and a 
   await chat.selectConversation(chat.conversations.value[0])
   await flushPromises()
   const drawer = document.querySelector('[role=dialog]')
-  expect(drawer.getAttribute('aria-modal')).toBe('true')
+  // A floating window: the page behind stays usable.
+  expect(drawer.getAttribute('aria-modal')).toBe('false')
   expect([...drawer.querySelectorAll('.chat-bubble p')].map((node) => node.textContent)).toEqual([
     '<img src=x onerror=alert(1)>',
     'My reply',
@@ -220,7 +221,7 @@ it('restores focus on Escape and exposes an accessible mobile back-to-conversati
   await chat.selectConversation(chat.conversations.value[0])
   await flushPromises()
   const back = document.querySelector('.chat-list-back')
-  expect(back.textContent).toContain('Hội thoại')
+  expect(back.getAttribute('aria-label')).toBe('Về danh sách hội thoại')
   back.click()
   await flushPromises()
   expect(chat.active.value).toBeNull()
@@ -390,4 +391,49 @@ it('sends photos without text and shows attachments in the thread', async () => 
   await chat.send()
   expect(api.sendMessage).toHaveBeenLastCalledWith('7', '', [file])
   expect(chat.files.value).toEqual([])
+})
+
+it('each opened conversation becomes a bubble that folds the window, opens it again, counts unread and goes with its ×', async () => {
+  sessionStorage.clear()
+  const { chat, router } = await setup()
+  await chat.selectConversation(chat.conversations.value[0])
+  await flushPromises()
+  const head = () => document.querySelector('[data-chat-head-open]')
+  expect(head().textContent.trim()).toBe('S')
+  expect(head().getAttribute('aria-pressed')).toBe('true')
+  expect(head().getAttribute('aria-label')).toBe('Thu nhỏ hội thoại với Seller về Máy ảnh')
+  // "–" folds the window away; the bubble stays.
+  document.querySelector('[data-chat-minimize]').click()
+  await flushPromises()
+  expect(document.querySelector('[role=dialog]')).toBeNull()
+  expect(head().getAttribute('aria-pressed')).toBe('false')
+  chat.conversations.value[0].unread_count = 3
+  await flushPromises()
+  expect(document.querySelector('[data-chat-head-unread]').textContent).toBe('3')
+  expect(head().getAttribute('aria-label')).toBe(
+    'Mở hội thoại với Seller về Máy ảnh, 3 tin chưa đọc',
+  )
+  // A tap opens it again; leaving the page folds it, and the bubble stays.
+  head().click()
+  await flushPromises()
+  expect(chat.opened.value).toBe(true)
+  expect(document.querySelector('[data-chat-head-unread]')).toBeNull()
+  await router.push('/products')
+  await flushPromises()
+  expect(chat.opened.value).toBe(false)
+  expect(head()).not.toBeNull()
+  // × on the bubble drops it.
+  document.querySelector('[data-chat-head-close]').click()
+  await flushPromises()
+  expect(document.querySelector('[data-chat-heads]')).toBeNull()
+  expect(chat.active.value).toBeNull()
+  expect(sessionStorage.getItem('chat-heads:1')).toBe('[]')
+  // × on the window drops the open conversation's bubble too.
+  await chat.selectConversation(chat.conversations.value[0])
+  await flushPromises()
+  expect(head()).not.toBeNull()
+  document.querySelector('[data-chat-close]').click()
+  await flushPromises()
+  expect(document.querySelector('[role=dialog]')).toBeNull()
+  expect(head()).toBeNull()
 })

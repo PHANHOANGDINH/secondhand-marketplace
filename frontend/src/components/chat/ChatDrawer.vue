@@ -1,10 +1,14 @@
-<!-- Khung tin nhắn trượt ra. -->
+<!-- Khung tin nhắn nổi và bong bóng hội thoại. -->
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useMessaging } from '../../composables/useMessaging'
 import EmptyState from '../ui/EmptyState.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import { formatPrice } from '../../composables/productPresentation'
+// Messages work like a messenger's chat heads (Zalo, Messenger on the web): a small window floats in the corner
+// over the page, which stays usable, with the conversation list, then one conversation. Each conversation
+// opened becomes a round bubble (the partner's initials, the unread count) in a row beside Passi: a tap opens
+// or folds it, its × drops it. Leaving the page folds the window away; the bubbles stay for the visit.
 const chat = useMessaging(),
   panel = ref(null),
   closeButton = ref(null),
@@ -40,11 +44,126 @@ const time = (value) =>
         minute: '2-digit',
       }).format(new Date(value))
     : ''
+const clock = (value) =>
+  new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+function stampOf(value) {
+  const day = new Date(value)
+  const today = day.toDateString() === new Date().toDateString()
+  return `${clock(value)} ${
+    today ? 'Hôm nay' : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(day)
+  }`
+}
+// "Vũ Quang Huy" → "QH": the last two words, as a messenger's avatar does.
+const initials = (name = '') =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((word) => word[0] || '')
+    .join('')
+    .toUpperCase() || '?'
+const partnerName = computed(() => chat?.active.value?.partner?.name || '')
+
+// The thread reads like a messenger: runs from one side are grouped, the time and the partner's initials sit on
+// the last message of a run, and a time chip opens the thread and any gap over ten minutes.
+const RUN_BREAK = 10 * 60_000
+const isMine = (message) => message.sender_id === String(chat?.auth.user?.id)
+const thread = computed(() => {
+  const list = chat?.messages.value || []
+  return list.map((message, index) => {
+    const before = list[index - 1]
+    const after = list[index + 1]
+    const at = Date.parse(message.created_at)
+    const opens = !before || at - Date.parse(before.created_at) > RUN_BREAK
+    const mine = isMine(message)
+    return {
+      message,
+      mine,
+      first: opens || isMine(before) !== mine,
+      last: !after || isMine(after) !== mine || Date.parse(after.created_at) - at > RUN_BREAK,
+      stamp: opens && Number.isFinite(at) ? stampOf(at) : '',
+    }
+  })
+})
+
+// The bubbles: the conversations opened in this visit, newest first, kept per account for the visit.
+const HEADS_MAX = 4
+const heads = ref([])
+const headsKey = () => `chat-heads:${chat?.auth.user?.id || ''}`
+function loadHeads() {
+  try {
+    heads.value = (chat?.auth.user && JSON.parse(sessionStorage.getItem(headsKey()))) || []
+  } catch {
+    heads.value = []
+  }
+}
+const saveHeads = () => sessionStorage.setItem(headsKey(), JSON.stringify(heads.value))
+// Enough of a conversation to open it again before the list has loaded.
+const snapshot = (conversation) => ({
+  id: conversation.id,
+  partner: { name: conversation.partner?.name || '' },
+  product: conversation.product
+    ? { name: conversation.product.name, slug: conversation.product.slug, price: conversation.product.price }
+    : null,
+  product_unavailable: Boolean(conversation.product_unavailable),
+})
+watch(() => chat?.auth.user?.id, loadHeads, { immediate: true })
+watch(
+  () => chat?.active.value?.id,
+  (id) => {
+    if (!id) return
+    heads.value = [snapshot(chat.active.value), ...heads.value.filter((head) => head.id !== id)].slice(
+      0,
+      HEADS_MAX,
+    )
+    saveHeads()
+  },
+)
+const showing = (head) => chat?.opened.value && chat.active.value?.id === head.id
+const unreadOf = (head) =>
+  showing(head) ? 0 : chat?.conversations.value.find((row) => row.id === head.id)?.unread_count || 0
+function headLabel(head) {
+  const unread = unreadOf(head)
+  const product = head.product?.name ? ` về ${head.product.name}` : ''
+  return `${showing(head) ? 'Thu nhỏ' : 'Mở'} hội thoại với ${head.partner.name}${product}${
+    unread ? `, ${unread} tin chưa đọc` : ''
+  }`
+}
+function openHead(head) {
+  if (showing(head)) {
+    chat.close()
+    return
+  }
+  if (chat.active.value?.id === head.id) {
+    void chat.open()
+    return
+  }
+  void chat.selectConversation(chat.conversations.value.find((row) => row.id === head.id) || head)
+}
+function dropHead(head) {
+  heads.value = heads.value.filter((row) => row.id !== head.id)
+  saveHeads()
+  if (chat.active.value?.id !== head.id) return
+  chat.close()
+  chat.back()
+}
+// × on the window: the conversation's bubble goes too. "–" folds the window and keeps the bubble.
+function closeWindow() {
+  const active = chat.active.value
+  if (active) dropHead(active)
+  else chat.close()
+}
+
+// The window is not modal: on a computer the page behind stays usable. A phone shows it full screen, with
+// the page behind held still.
+const phone = () => window.matchMedia?.('(max-width: 767px)').matches
 function release() {
-  if (!locked) return
-  document.body.style.overflow = previousOverflow
-  locked = false
+  if (locked) {
+    document.body.style.overflow = previousOverflow
+    locked = false
+  }
   if (previousFocus?.isConnected) previousFocus.focus()
+  previousFocus = null
 }
 watch(
   () => chat?.opened.value,
@@ -54,9 +173,11 @@ watch(
       return
     }
     previousFocus = document.activeElement
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    locked = true
+    if (phone()) {
+      previousOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+      locked = true
+    }
     await nextTick()
     closeButton.value?.focus()
   },
@@ -72,83 +193,137 @@ watch(
   },
 )
 function keyboard(event) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    chat.close()
-    return
-  }
-  if (event.key !== 'Tab') return
-  const buttons = [
-    ...panel.value.querySelectorAll('button:not(:disabled), a[href], textarea:not(:disabled)'),
-  ]
-  const first = buttons[0],
-    last = buttons.at(-1)
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  chat.close()
 }
 onUnmounted(release)
 </script>
 <template>
   <Teleport to="body">
-    <div v-if="chat?.opened.value" class="chat-overlay" @click.self="chat.close">
-      <section
-        id="marketplace-chat"
-        ref="panel"
-        class="chat-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="chat-title"
-        @keydown="keyboard"
+    <nav
+      v-if="chat?.auth.isAuthenticated && heads.length"
+      class="chat-heads"
+      :class="{ 'is-covered': chat.opened.value }"
+      aria-label="Bong bóng hội thoại"
+      data-chat-heads
+    >
+      <div
+        v-for="head in heads"
+        :key="head.id"
+        class="chat-head"
+        :class="{ 'is-open': showing(head) }"
+        data-chat-head
       >
-        <header class="chat-topbar">
-          <div>
-            <h2 id="chat-title" class="h5 mb-1">Tin nhắn</h2>
-            <small class="text-muted">Trao đổi trực tiếp với người mua và người bán</small>
+        <button
+          type="button"
+          class="chat-head-face"
+          :aria-label="headLabel(head)"
+          :aria-pressed="showing(head)"
+          :title="head.partner.name"
+          data-chat-head-open
+          @click="openHead(head)"
+        >
+          {{ initials(head.partner.name) }}
+        </button>
+        <span v-if="unreadOf(head)" class="chat-head-unread" aria-hidden="true" data-chat-head-unread>{{
+          unreadOf(head) > 9 ? '9+' : unreadOf(head)
+        }}</span>
+        <button
+          type="button"
+          class="chat-head-close"
+          :aria-label="`Đóng bong bóng hội thoại với ${head.partner.name}`"
+          data-chat-head-close
+          @click="dropHead(head)"
+        >
+          <AppIcon name="close" :size="12" />
+        </button>
+      </div>
+    </nav>
+    <section
+      v-if="chat?.opened.value"
+      id="marketplace-chat"
+      ref="panel"
+      class="chat-drawer"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="chat-title"
+      @keydown="keyboard"
+    >
+      <header class="chat-topbar">
+        <button
+          v-if="chat.active.value"
+          type="button"
+          class="chat-icon-button chat-list-back"
+          aria-label="Về danh sách hội thoại"
+          @click="chat.back"
+        >
+          <AppIcon name="arrowLeft" :size="18" />
+        </button>
+        <span v-if="chat.active.value" class="chat-avatar" aria-hidden="true">{{
+          initials(partnerName)
+        }}</span>
+        <div class="chat-topbar-text">
+          <h2 id="chat-title" class="chat-title">
+            {{ chat.active.value ? partnerName : 'Tin nhắn' }}
+          </h2>
+          <small>{{
+            chat.active.value ? 'Hội thoại trực tiếp' : 'Trao đổi trực tiếp với người mua và người bán'
+          }}</small>
+        </div>
+        <button
+          type="button"
+          class="chat-icon-button"
+          aria-label="Thu nhỏ tin nhắn"
+          title="Thu nhỏ"
+          data-chat-minimize
+          @click="chat.close"
+        >
+          <AppIcon name="minus" :size="18" />
+        </button>
+        <button
+          ref="closeButton"
+          type="button"
+          class="chat-icon-button"
+          aria-label="Đóng tin nhắn"
+          title="Đóng"
+          data-chat-close
+          @click="closeWindow"
+        >
+          <AppIcon name="close" :size="18" />
+        </button>
+      </header>
+      <div class="chat-workspace" :class="{ 'has-conversation': chat.active.value }">
+        <aside class="chat-conversations" aria-label="Danh sách hội thoại">
+          <p v-if="chat.listBusy.value && !chat.conversations.value.length" role="status">
+            Đang tải hội thoại…
+          </p>
+          <div v-else-if="chat.listError.value" class="alert alert-danger" role="alert">
+            {{ chat.listError.value }}
+            <button class="btn btn-sm btn-outline-danger" @click="chat.refreshList()">
+              Thử lại
+            </button>
           </div>
+          <EmptyState
+            v-else-if="!chat.conversations.value.length"
+            title="Chưa có hội thoại"
+            description="Mở một sản phẩm và chọn Nhắn người bán để bắt đầu."
+          />
           <button
-            ref="closeButton"
-            type="button"
-            class="btn btn-outline-secondary"
-            aria-label="Đóng tin nhắn"
-            @click="chat.close"
+            v-for="conversation in chat.conversations.value"
+            :key="conversation.id"
+            class="chat-conversation"
+            :class="{ selected: conversation.id === chat.active.value?.id, unread: conversation.unread_count }"
+            :aria-pressed="conversation.id === chat.active.value?.id"
+            @click="chat.selectConversation(conversation)"
           >
-            Đóng
-          </button>
-        </header>
-        <div class="chat-workspace" :class="{ 'has-conversation': chat.active.value }">
-          <aside class="chat-conversations" aria-label="Danh sách hội thoại">
-            <p v-if="chat.listBusy.value && !chat.conversations.value.length" role="status">
-              Đang tải hội thoại…
-            </p>
-            <div v-else-if="chat.listError.value" class="alert alert-danger" role="alert">
-              {{ chat.listError.value }}
-              <button class="btn btn-sm btn-outline-danger" @click="chat.refreshList()">
-                Thử lại
-              </button>
-            </div>
-            <EmptyState
-              v-else-if="!chat.conversations.value.length"
-              title="Chưa có hội thoại"
-              description="Mở một sản phẩm và chọn Nhắn người bán để bắt đầu."
-            />
-            <button
-              v-for="conversation in chat.conversations.value"
-              :key="conversation.id"
-              class="chat-conversation"
-              :class="{ selected: conversation.id === chat.active.value?.id }"
-              :aria-pressed="conversation.id === chat.active.value?.id"
-              @click="chat.selectConversation(conversation)"
-            >
-              <span class="d-flex justify-content-between gap-2"
+            <span class="chat-avatar" aria-hidden="true">{{ initials(conversation.partner.name) }}</span>
+            <span class="chat-conversation-text">
+              <span class="chat-conversation-top"
                 ><strong>{{ conversation.partner.name }}</strong
-                ><span v-if="conversation.unread_count" class="badge text-bg-primary">{{
-                  conversation.unread_count
-                }}</span></span
+                ><small v-if="conversation.last_message_at">{{
+                  time(conversation.last_message_at)
+                }}</small></span
               >
               <span class="chat-context-name">{{
                 conversation.product?.name ||
@@ -156,166 +331,442 @@ onUnmounted(release)
                   ? 'Sản phẩm không còn công khai'
                   : 'Hội thoại trực tiếp')
               }}</span>
-              <span class="chat-preview">{{
-                conversation.last_message?.body || 'Bắt đầu cuộc trò chuyện'
-              }}</span>
-              <small v-if="conversation.last_message_at" class="text-muted">{{
-                time(conversation.last_message_at)
-              }}</small>
-            </button>
-            <button
-              v-if="chat.hasMore.value"
-              class="btn btn-outline-secondary m-3"
-              :disabled="chat.listBusy.value"
-              @click="chat.refreshList(true)"
-            >
-              Thêm hội thoại
-            </button>
-          </aside>
-          <div class="chat-current">
-            <template v-if="chat.active.value">
-              <header class="chat-context">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-secondary chat-list-back"
-                  @click="chat.back"
-                >
-                  ← Hội thoại
-                </button>
-                <strong>{{ chat.active.value.partner.name }}</strong>
-                <RouterLink
-                  v-if="chat.active.value.product"
-                  :to="`/products/${chat.active.value.product.slug}`"
-                  >{{ chat.active.value.product.name }} ·
-                  {{ formatPrice(chat.active.value.product.price) }}</RouterLink
-                >
-                <small v-else-if="chat.active.value.product_unavailable" class="text-muted"
-                  >Sản phẩm không còn công khai. Bạn vẫn có thể trao đổi tại đây.</small
-                >
-              </header>
-              <div
-                ref="history"
-                class="chat-history"
-                role="log"
-                aria-label="Lịch sử tin nhắn"
-                aria-live="polite"
-                :aria-busy="chat.historyBusy.value"
+              <span class="chat-conversation-top"
+                ><span class="chat-preview">{{
+                  conversation.last_message?.body || 'Bắt đầu cuộc trò chuyện'
+                }}</span
+                ><span v-if="conversation.unread_count" class="badge text-bg-primary">{{
+                  conversation.unread_count
+                }}</span></span
               >
-                <button
-                  v-if="chat.hasOlder.value"
-                  class="btn btn-sm btn-outline-secondary align-self-center"
-                  :disabled="chat.historyBusy.value"
-                  @click="chat.refreshMessages('older')"
-                >
-                  Tin nhắn trước đó
-                </button>
-                <p v-if="chat.historyBusy.value && !chat.messages.value.length" role="status">
-                  Đang tải tin nhắn…
-                </p>
-                <p
-                  v-else-if="!chat.messages.value.length && !chat.error.value"
-                  class="text-muted text-center my-auto"
-                >
-                  Gửi lời chào để bắt đầu cuộc trò chuyện.
-                </p>
-                <article
-                  v-for="message in chat.messages.value"
-                  :key="message.id"
-                  class="chat-bubble"
-                  :class="{ mine: message.sender_id === String(chat.auth.user?.id) }"
-                >
-                  <p v-if="message.body">{{ message.body }}</p>
-                  <div v-if="message.attachments?.length" class="chat-files">
-                    <template v-for="file in message.attachments" :key="file.id">
-                      <video
-                        v-if="file.kind === 'VIDEO'"
-                        :src="file.url"
-                        controls
-                        preload="metadata"
-                        class="chat-file-video"
-                      />
-                      <a v-else :href="file.url" target="_blank" rel="noopener"
-                        ><img :src="file.url" alt="Ảnh trong tin nhắn" loading="lazy" class="chat-file-image"
-                      /></a>
-                    </template>
-                  </div>
-                  <time :datetime="message.created_at">{{ time(message.created_at) }}</time>
-                </article>
-              </div>
-              <div v-if="chat.error.value" class="alert alert-danger mx-3 mb-0" role="alert">
-                {{ chat.error.value }}
-                <button class="btn btn-sm btn-outline-danger" @click="chat.refreshMessages('poll')">
-                  Tải lại
-                </button>
-              </div>
-              <form class="chat-compose" @submit.prevent="chat.send">
-                <label for="chat-body" class="visually-hidden">Nội dung tin nhắn</label>
+            </span>
+          </button>
+          <button
+            v-if="chat.hasMore.value"
+            class="btn btn-outline-secondary m-3"
+            :disabled="chat.listBusy.value"
+            @click="chat.refreshList(true)"
+          >
+            Thêm hội thoại
+          </button>
+        </aside>
+        <div class="chat-current">
+          <template v-if="chat.active.value">
+            <header class="chat-context">
+              <RouterLink
+                v-if="chat.active.value.product"
+                :to="`/products/${chat.active.value.product.slug}`"
+                ><AppIcon name="tag" :size="14" />{{ chat.active.value.product.name }} ·
+                <strong>{{ formatPrice(chat.active.value.product.price) }}</strong></RouterLink
+              >
+              <small v-else-if="chat.active.value.product_unavailable" class="text-muted"
+                >Sản phẩm không còn công khai. Bạn vẫn có thể trao đổi tại đây.</small
+              >
+            </header>
+            <div
+              ref="history"
+              class="chat-history"
+              role="log"
+              aria-label="Lịch sử tin nhắn"
+              aria-live="polite"
+              :aria-busy="chat.historyBusy.value"
+            >
+              <button
+                v-if="chat.hasOlder.value"
+                class="btn btn-sm btn-outline-secondary align-self-center"
+                :disabled="chat.historyBusy.value"
+                @click="chat.refreshMessages('older')"
+              >
+                Tin nhắn trước đó
+              </button>
+              <p v-if="chat.historyBusy.value && !chat.messages.value.length" role="status">
+                Đang tải tin nhắn…
+              </p>
+              <p
+                v-else-if="!chat.messages.value.length && !chat.error.value"
+                class="text-muted text-center my-auto"
+              >
+                Gửi lời chào để bắt đầu cuộc trò chuyện.
+              </p>
+              <template v-for="{ message, mine, first, last, stamp } in thread" :key="message.id">
+                <p v-if="stamp" class="chat-stamp" data-chat-stamp>{{ stamp }}</p>
+                <div class="chat-row" :class="{ mine, 'is-first': first, 'is-last': last }">
+                  <span v-if="!mine" class="chat-row-avatar" aria-hidden="true">{{
+                    last ? initials(partnerName) : ''
+                  }}</span>
+                  <article class="chat-bubble" :class="{ mine }">
+                    <p v-if="message.body">{{ message.body }}</p>
+                    <div v-if="message.attachments?.length" class="chat-files">
+                      <template v-for="file in message.attachments" :key="file.id">
+                        <video
+                          v-if="file.kind === 'VIDEO'"
+                          :src="file.url"
+                          controls
+                          preload="metadata"
+                          class="chat-file-video"
+                        />
+                        <a v-else :href="file.url" target="_blank" rel="noopener"
+                          ><img :src="file.url" alt="Ảnh trong tin nhắn" loading="lazy" class="chat-file-image"
+                        /></a>
+                      </template>
+                    </div>
+                    <time v-if="last" :datetime="message.created_at">{{ clock(message.created_at) }}</time>
+                  </article>
+                </div>
+              </template>
+            </div>
+            <div v-if="chat.error.value" class="alert alert-danger mx-3 mb-0" role="alert">
+              {{ chat.error.value }}
+              <button class="btn btn-sm btn-outline-danger" @click="chat.refreshMessages('poll')">
+                Tải lại
+              </button>
+            </div>
+            <form class="chat-compose" @submit.prevent="chat.send">
+              <label for="chat-body" class="visually-hidden">Nội dung tin nhắn</label>
+              <ul v-if="chat.files.value.length" class="chat-picked" aria-label="Tệp sẽ gửi">
+                <li v-for="(file, index) in chat.files.value" :key="index">
+                  {{ file.name }}
+                  <button
+                    type="button"
+                    class="btn btn-link btn-sm p-0"
+                    :aria-label="`Bỏ ${file.name}`"
+                    @click="chat.files.value = chat.files.value.filter((_, i) => i !== index)"
+                  >
+                    ×
+                  </button>
+                </li>
+              </ul>
+              <p v-if="fileError" class="text-danger small mb-0" role="alert">{{ fileError }}</p>
+              <div class="chat-compose-row">
+                <label class="chat-icon-button chat-attach" title="Gửi ảnh hoặc video">
+                  <AppIcon name="image" :size="18" /><span class="visually-hidden">Đính kèm ảnh hoặc video</span>
+                  <input
+                    type="file"
+                    class="visually-hidden"
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                    multiple
+                    data-chat-files
+                    :disabled="chat.sending.value || chat.historyBusy.value"
+                    @change="pickFiles"
+                  />
+                </label>
                 <textarea
                   id="chat-body"
                   v-model="chat.draft.value"
                   class="form-control"
-                  rows="2"
+                  rows="1"
                   maxlength="1000"
                   placeholder="Viết tin nhắn…"
                   :disabled="chat.sending.value || chat.historyBusy.value"
                   :aria-describedby="'chat-body-help'"
                 />
-                <ul v-if="chat.files.value.length" class="chat-picked" aria-label="Tệp sẽ gửi">
-                  <li v-for="(file, index) in chat.files.value" :key="index">
-                    {{ file.name }}
-                    <button
-                      type="button"
-                      class="btn btn-link btn-sm p-0"
-                      :aria-label="`Bỏ ${file.name}`"
-                      @click="chat.files.value = chat.files.value.filter((_, i) => i !== index)"
-                    >
-                      ×
-                    </button>
-                  </li>
-                </ul>
-                <p v-if="fileError" class="text-danger small mb-0" role="alert">{{ fileError }}</p>
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                  <label class="btn btn-outline-secondary btn-sm chat-attach" title="Gửi ảnh hoặc video">
-                    <AppIcon name="image" :size="16" /><span class="visually-hidden">Đính kèm ảnh hoặc video</span>
-                    <input
-                      type="file"
-                      class="visually-hidden"
-                      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
-                      multiple
-                      data-chat-files
-                      :disabled="chat.sending.value || chat.historyBusy.value"
-                      @change="pickFiles"
-                    />
-                  </label>
-                  <small id="chat-body-help" class="text-muted me-auto"
-                    >{{ bodyLength }}/1000 · Tối đa 5 ảnh hoặc 1 video</small
-                  ><button
-                    class="btn btn-primary"
-                    type="submit"
-                    :disabled="
-                      chat.sending.value ||
-                      chat.historyBusy.value ||
-                      (!chat.draft.value.trim() && !chat.files.value.length) ||
-                      bodyLength > 1000
-                    "
-                  >
-                    {{ chat.sending.value ? 'Đang gửi…' : 'Gửi' }}
-                  </button>
-                </div>
-              </form>
-            </template>
-            <EmptyState
-              v-else
-              title="Chọn một hội thoại"
-              description="Tin nhắn của bạn chỉ hiển thị với người cùng hội thoại."
-            />
-          </div>
+                <button
+                  class="btn btn-primary chat-send"
+                  type="submit"
+                  :disabled="
+                    chat.sending.value ||
+                    chat.historyBusy.value ||
+                    (!chat.draft.value.trim() && !chat.files.value.length) ||
+                    bodyLength > 1000
+                  "
+                >
+                  {{ chat.sending.value ? 'Đang gửi…' : 'Gửi' }}
+                </button>
+              </div>
+              <small id="chat-body-help" class="text-muted">{{ bodyLength }}/1000 · Tối đa 5 ảnh hoặc 1 video</small>
+            </form>
+          </template>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   </Teleport>
 </template>
 <style scoped>
+/* The window: bottom right, above the row of bubbles and beside Passi, whose own chat opens above it. */
+.chat-drawer {
+  position: fixed;
+  right: calc(1rem + 64px + 1rem);
+  bottom: calc(1rem + 64px + 0.75rem);
+  z-index: 1060;
+  display: flex;
+  flex-direction: column;
+  width: min(23rem, calc(100vw - 2rem));
+  height: min(36rem, calc(100dvh - 6.75rem));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+  animation: chat-pop 0.2s ease-out;
+}
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+.chat-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.5rem 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.chat-topbar-text {
+  flex: 1;
+  min-width: 0;
+}
+.chat-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-topbar small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chat-icon-button:hover {
+  background: var(--surface-2);
+  color: var(--primary);
+}
+.chat-icon-button:focus-visible,
+.chat-head button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.chat-avatar,
+.chat-row-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-weight: 800;
+}
+.chat-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 0.8rem;
+}
+.chat-row-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.62rem;
+}
+.chat-row-avatar:empty {
+  background: transparent;
+}
+/* One column: the list, or the conversation with a way back. */
+.chat-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.chat-conversations {
+  width: 100%;
+  min-width: 0;
+  overflow-y: auto;
+}
+.chat-workspace.has-conversation .chat-conversations {
+  display: none;
+}
+.chat-conversations > [role='status'],
+.chat-conversations > .alert {
+  margin: 1rem;
+}
+.chat-conversation {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition: background-color var(--transition-fast);
+}
+.chat-conversation .chat-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 0.9rem;
+}
+.chat-conversation:hover {
+  background: var(--surface-2);
+}
+.chat-conversation.selected {
+  background: var(--primary-soft);
+}
+.chat-conversation-text {
+  display: grid;
+  flex: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.chat-conversation-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.chat-conversation-top strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-conversation-top small {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.chat-context-name,
+.chat-preview {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-conversation.unread .chat-preview {
+  color: var(--text);
+  font-weight: 700;
+}
+.chat-current {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-workspace.has-conversation .chat-current {
+  display: flex;
+}
+/* The listing the conversation is about, pinned under the title. */
+.chat-context {
+  padding: 0.45rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.chat-context:empty {
+  display: none;
+}
+.chat-context a {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.chat-context a strong {
+  color: var(--price);
+}
+.chat-context a:hover {
+  color: var(--primary);
+}
+.chat-context small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.chat-history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding: 0.5rem 0.75rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-2);
+}
+.chat-stamp {
+  align-self: center;
+  margin: 0.75rem 0 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.chat-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: 85%;
+}
+.chat-row.is-first {
+  margin-top: 0.6rem;
+}
+.chat-row.mine {
+  align-self: flex-end;
+}
+.chat-bubble {
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / 10%);
+}
+.chat-bubble.mine {
+  border-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+/* Inside a run the corners on the speaker's side tighten. */
+.chat-row:not(.mine):not(.is-first) .chat-bubble {
+  border-top-left-radius: 4px;
+}
+.chat-row:not(.mine):not(.is-last) .chat-bubble {
+  border-bottom-left-radius: 4px;
+}
+.chat-row.mine:not(.is-first) .chat-bubble {
+  border-top-right-radius: 4px;
+}
+.chat-row.mine:not(.is-last) .chat-bubble {
+  border-bottom-right-radius: 4px;
+}
+.chat-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-bubble time {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
 .chat-files {
   display: flex;
   flex-wrap: wrap;
@@ -333,6 +784,37 @@ onUnmounted(release)
   max-width: 100%;
   border-radius: var(--radius-sm);
 }
+.chat-compose {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.chat-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.chat-compose textarea {
+  min-height: 40px;
+  max-height: 7rem;
+  resize: none;
+  border-radius: 20px;
+  field-sizing: content;
+}
+.chat-send {
+  flex: none;
+  min-height: 40px;
+  border-radius: var(--radius-pill);
+}
+.chat-compose > small {
+  padding-left: 2.75rem;
+  font-size: 0.7rem;
+}
+.chat-attach {
+  width: 40px;
+  height: 40px;
+}
 .chat-picked {
   display: flex;
   flex-wrap: wrap;
@@ -349,152 +831,85 @@ onUnmounted(release)
   background: var(--surface-2);
   overflow-wrap: anywhere;
 }
-.chat-attach {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-.chat-overlay {
+/* The bubbles, in a row to the left of Passi at its height: Passi's hello and chat open above it, clear of them. */
+.chat-heads {
   position: fixed;
-  inset: 0;
-  z-index: 1060;
-  background: var(--scrim);
-}
-.chat-drawer {
-  position: absolute;
-  right: 1rem;
-  top: 1rem;
-  bottom: 1rem;
-  width: min(58rem, calc(100% - 2rem));
+  right: calc(1rem + 64px + 0.85rem);
+  bottom: calc(1rem + 6px);
+  z-index: 1039;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--bs-body-bg);
-  color: var(--bs-body-color);
-  border: 1px solid var(--bs-border-color);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-dialog);
+  flex-direction: row-reverse;
+  gap: 0.7rem;
 }
-.chat-topbar,
-.chat-context {
-  padding: 1rem;
-  border-bottom: 1px solid var(--bs-border-color);
+.chat-head {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  animation: chat-pop 0.2s ease-out;
 }
-.chat-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-.chat-workspace {
+.chat-head-face {
   display: grid;
-  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-  min-height: 0;
-  flex: 1;
-}
-.chat-conversations {
-  overflow-y: auto;
-  border-right: 1px solid var(--bs-border-color);
-  min-width: 0;
-}
-.chat-conversations > [role='status'],
-.chat-conversations > .alert {
-  margin: 1rem;
-}
-.chat-conversation {
-  display: block;
+  place-items: center;
   width: 100%;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--bs-border-color);
-  background: transparent;
-  color: inherit;
-  padding: 1rem;
+  height: 100%;
+  padding: 0;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1rem;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgb(var(--shadow-rgb) / 26%);
+  transition: transform 0.15s ease;
 }
-.chat-conversation {
-  transition: background-color var(--transition-fast);
+.chat-head-face:hover {
+  transform: scale(1.06);
 }
-.chat-conversation:hover {
-  background: var(--surface-2);
+.chat-head.is-open .chat-head-face {
+  outline: 3px solid var(--primary-soft);
 }
-.chat-conversation.selected {
-  background: var(--primary-soft);
-  box-shadow: inset 3px 0 var(--primary);
+.chat-head-unread {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
 }
-.chat-context-name,
-.chat-preview {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 0.85rem;
-  color: var(--bs-secondary-color);
-  margin-top: 0.3rem;
-}
-.chat-current {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.chat-current > .buyer-empty {
-  margin: auto;
-  padding: 1.5rem;
-}
-.chat-context strong,
-.chat-context a,
-.chat-context small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.chat-context a {
-  font-size: 0.85rem;
-  margin-top: 0.25rem;
-}
-.chat-history {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
-  overscroll-behavior: contain;
-}
-.chat-bubble {
-  align-self: flex-start;
-  max-width: 85%;
-  padding: 0.7rem 0.9rem;
-  background: var(--bs-tertiary-bg);
-  border-radius: 0.9rem 0.9rem 0.9rem 0.2rem;
-}
-.chat-bubble.mine {
-  align-self: flex-end;
-  background: var(--bs-primary-bg-subtle);
-  border-radius: 0.9rem 0.9rem 0.2rem 0.9rem;
-}
-.chat-bubble p {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.chat-bubble time {
-  display: block;
-  font-size: 0.7rem;
-  color: var(--bs-secondary-color);
-  margin-top: 0.3rem;
-}
-.chat-compose {
+/* × shows on hover or focus; a touch screen always shows it. */
+.chat-head-close {
+  position: absolute;
+  top: -6px;
+  left: -6px;
   display: grid;
-  gap: 0.5rem;
-  padding: 1rem;
-  border-top: 1px solid var(--bs-border-color);
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--inverse);
+  color: var(--on-inverse);
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
-.chat-compose textarea {
-  resize: none;
+.chat-head:hover .chat-head-close,
+.chat-head:focus-within .chat-head-close {
+  opacity: 1;
 }
-.chat-list-back {
-  display: none;
+@media (hover: none) {
+  .chat-head-close {
+    opacity: 1;
+  }
 }
 @media (max-width: 767px) {
   .chat-drawer {
@@ -504,32 +919,21 @@ onUnmounted(release)
     border: 0;
     border-radius: 0;
   }
-  .chat-workspace {
-    display: flex;
+  .chat-heads {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom) + 6px);
   }
-  .chat-conversations {
-    width: 100%;
-    border: 0;
-  }
-  .chat-current {
-    display: none;
-    width: 100%;
-  }
-  .chat-workspace.has-conversation .chat-conversations {
+  .chat-heads.is-covered {
     display: none;
   }
-  .chat-workspace.has-conversation .chat-current {
-    display: flex;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-drawer,
+  .chat-head {
+    animation: none;
   }
-  .chat-list-back {
-    display: block;
-    margin-bottom: 0.75rem;
-  }
-  .chat-topbar {
-    padding: 0.75rem;
-  }
-  .chat-topbar small {
-    font-size: 0.7rem;
+  .chat-head-face,
+  .chat-head-close {
+    transition: none;
   }
 }
 </style>

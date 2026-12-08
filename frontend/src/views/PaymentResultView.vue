@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getOrder } from '../api/order.api'
-import { queryPayment } from '../api/payment.api'
+import { closeGatewayTab, gatewayTabOpen, queryPayment } from '../api/payment.api'
 import { domainError } from '../api/domain.api'
 import PaymentAttempts from '../components/PaymentAttempts.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
@@ -12,6 +12,11 @@ import PageHeader from '../components/ui/PageHeader.vue'
 // the payment is still pending. The page re-asks every few seconds for about 30 s, then offers a manual check.
 const POLL_EVERY_MS = 3000
 const POLL_FOR_MS = 30000
+// While the ZaloPay tab this page opened is still open the buyer is paying there: keep asking, every few
+// seconds, for as long as ZaloPay keeps the order open. Once there is an outcome that tab is closed and the
+// buyer is back here, whether or not ZaloPay sent them back itself.
+const GATEWAY_EVERY_MS = 5000
+const GATEWAY_FOR_MS = 15 * 60_000
 const route = useRoute(),
   order = ref(null)
 const busy = ref(false),
@@ -41,11 +46,14 @@ async function poll(id, current) {
     order.value = verified
     if (settled(verified)) {
       phase.value = 'settled'
+      if (closeGatewayTab()) window.focus()
       return
     }
+    const paying = gatewayTabOpen()
+    const every = paying && Date.now() - started >= POLL_FOR_MS ? GATEWAY_EVERY_MS : POLL_EVERY_MS
     if (
-      Date.now() - started + POLL_EVERY_MS > POLL_FOR_MS ||
-      !(await pause(POLL_EVERY_MS, current))
+      Date.now() - started + every > (paying ? GATEWAY_FOR_MS : POLL_FOR_MS) ||
+      !(await pause(every, current))
     )
       break
   }
@@ -95,6 +103,8 @@ async function checkAgain() {
   }
 }
 const checking = computed(() => phase.value === 'checking' && order.value && !settled(order.value))
+// Read when the page opens: the ZaloPay tab it is waiting on.
+const payingInTab = ref(gatewayTabOpen())
 function updated(verified) {
   if (verified.id === order.value?.id) order.value = verified
 }
@@ -154,7 +164,12 @@ onBeforeUnmount(() => {
         <h2 v-else-if="order.payment_method === 'COD'">Đơn hàng đã được tạo</h2>
         <h2 v-else>Đang chờ kết quả thanh toán</h2>
         <p>Đơn {{ order.order_code }}</p>
-        <p v-if="checking" class="small mb-0">Đang hỏi ZaloPay, vui lòng đợi trong giây lát.</p>
+        <p v-if="checking && payingInTab" class="small mb-0" data-paying-in-tab>
+          Hoàn tất thanh toán ở thẻ ZaloPay. Có kết quả, thẻ đó sẽ tự đóng và bạn quay về đây.
+        </p>
+        <p v-else-if="checking" class="small mb-0">
+          Đang hỏi ZaloPay, vui lòng đợi trong giây lát.
+        </p>
         <template v-if="phase === 'waiting' && !settled(order)">
           <p class="small">
             ZaloPay chưa trả kết quả. Nếu bạn đang thanh toán ở thẻ ZaloPay, hoàn tất rồi quay lại

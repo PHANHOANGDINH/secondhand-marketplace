@@ -152,6 +152,48 @@ it('result keeps asking while pending and shows success as soon as the server co
     vi.useRealTimers()
   }
 })
+it('while the ZaloPay tab is open the result keeps asking past 30 s, then closes that tab and comes back', async () => {
+  vi.useFakeTimers()
+  const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+  try {
+    vi.spyOn(paymentApi, 'gatewayTabOpen').mockReturnValue(true)
+    vi.spyOn(paymentApi, 'closeGatewayTab').mockReturnValue(true)
+    let paid = false
+    paymentApi.queryPayment.mockImplementation(async () =>
+      paid
+        ? { ...order, payment_status: 'PAID', payments: [{ ...pending, status: 'PAID', order_url: null }] }
+        : structuredClone(order),
+    )
+    const { wrapper } = await setup(PaymentResultView)
+    expect(wrapper.find('[data-paying-in-tab]').exists()).toBe(true)
+    // Two minutes paying in the other tab: the page is still asking, every 5 s after the first 30 s.
+    await vi.advanceTimersByTimeAsync(120000)
+    expect(wrapper.find('[data-check-again]').exists()).toBe(false)
+    const calls = paymentApi.queryPayment.mock.calls.length
+    expect(calls).toBeGreaterThanOrEqual(26)
+    expect(calls).toBeLessThanOrEqual(30)
+    expect(paymentApi.closeGatewayTab).not.toHaveBeenCalled()
+    paid = true
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(wrapper.get('[data-verified-result] h2').text()).toBe('Đã thanh toán')
+    expect(paymentApi.closeGatewayTab).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('the ZaloPay tab opened for a payment can be closed by this page, once', () => {
+  paymentApi.redirectToGateway.mockRestore()
+  const tab = { closed: false, opener: {}, close: vi.fn(() => (tab.closed = true)) }
+  vi.spyOn(window, 'open').mockReturnValue(tab)
+  expect(paymentApi.redirectToGateway(pending.order_url)).toBe('tab')
+  expect(tab.opener).toBeNull()
+  expect(paymentApi.gatewayTabOpen()).toBe(true)
+  expect(paymentApi.closeGatewayTab()).toBe(true)
+  expect(tab.close).toHaveBeenCalledTimes(1)
+  expect(paymentApi.gatewayTabOpen()).toBe(false)
+  expect(paymentApi.closeGatewayTab()).toBe(false)
+})
 it('result shows failure, and "Kiểm tra lại" asks again after the waiting state', async () => {
   vi.useFakeTimers()
   try {

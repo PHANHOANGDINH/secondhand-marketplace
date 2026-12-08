@@ -146,6 +146,8 @@ export function createPassi() {
         text: reply.answer,
         sources: reply.sources,
         documents: reply.documents,
+        // Answered from general knowledge, not the marketplace's data: the note says so under the answer.
+        note: reply.note || '',
       })
     } catch (err) {
       error.value = failure(err)

@@ -611,3 +611,31 @@ it('the Passi page and the robot share one conversation; the page starts a new o
   expect(w.findAll('[data-advisor-turn]')).toHaveLength(0)
   expect(w.find('[data-advisor-hello]').exists()).toBe(true)
 })
+
+it('a question outside the data of Passi is still answered, with a note that says so', async () => {
+  const note =
+    'Câu hỏi này không nằm trong dữ liệu của Passi (đơn đã bán, tin đang bán và phiên đấu giá trên Passdi), nên câu trả lời trên dựa vào hiểu biết chung và chỉ để tham khảo.'
+  api.request
+    .mockResolvedValueOnce(
+      reply({
+        answer: 'Mình không có dữ liệu thời tiết hôm nay.',
+        sources: [],
+        outside_data: true,
+        note,
+      }),
+    )
+    .mockResolvedValueOnce(reply({ sources: [] }))
+  const w = await open()
+  await w.get('#advisor-input').setValue('Hôm nay trời mưa không?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[data-advisor-turn="model"] .advisor-text').text()).toBe(
+    'Mình không có dữ liệu thời tiết hôm nay.',
+  )
+  expect(w.get('[data-advisor-note]').text()).toBe(note)
+  // An answer from the marketplace's data has no note.
+  await w.get('#advisor-input').setValue('Máy ảnh giá bao nhiêu?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.findAll('[data-advisor-note]')).toHaveLength(1)
+})

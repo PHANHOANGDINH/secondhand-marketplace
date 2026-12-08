@@ -111,6 +111,9 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
               data-advisor-photo
             />
             <p v-if="turn.text" class="advisor-text">{{ turn.text }}</p>
+            <p v-if="turn.note" class="advisor-note" data-advisor-note>
+              <AppIcon name="flag" :size="14" /><span>{{ turn.note }}</span>
+            </p>
             <!-- a listing dropped onto the chat: its details, a link and a price question -->
             <div v-if="turn.listing" class="advisor-listing" data-advisor-listing>
               <RouterLink :to="`/products/${turn.listing.slug}`" class="advisor-listing-head">
@@ -446,6 +449,25 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* Under an answer from general knowledge: the question is outside Passi's data. */
+.advisor-note {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  margin: 0.45rem 0 0;
+  padding: 0.4rem 0.55rem;
+  border-left: 3px solid var(--primary);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.advisor-note svg {
+  flex: none;
+  margin-top: 0.1rem;
+  color: var(--primary);
 }
 .advisor-sources {
   margin: 0.4rem 0 0;

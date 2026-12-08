@@ -311,10 +311,29 @@ class AdvisorTest extends TestCase
         $this->post('/api/v1/advisor/chat', ['message' => ''])->assertUnprocessable()->assertJsonValidationErrors('message');
     }
 
-    public function test_questions_outside_the_marketplace_get_the_scope_reply(): void
+    public function test_questions_outside_the_data_are_still_answered_with_a_note_that_says_so(): void
     {
-        // The rule is Gemini's to apply; the reply names what Passi does: prices from text or photos.
-        $this->assertStringContainsString('hỏi bạn làm được gì: chỉ trả lời đúng câu sau, không thêm gì và không giới thiệu đấu giá: "Mình chỉ hỗ trợ tư vấn và dự đoán giá đồ cũ trên sàn dựa trên văn bản hoặc hình ảnh món đồ.', AdvisorService::SYSTEM);
+        $this->fakeGemini("**NGOAI_DU_LIEU**\nMình không có dữ liệu thời tiết hôm nay. Bạn xem ứng dụng thời tiết nhé!\nCòn nếu bạn cần định giá món đồ cũ, cứ hỏi mình.");
+        $this->sold('Máy ảnh Canon AE-1', '3500000.00');
+        $this->artisan('advisor:index')->assertSuccessful();
+        $this->login($this->buyer);
+
+        // Gemini marks the answer; the mark is dropped and the screen gets the note.
+        $this->postJson('/api/v1/advisor/chat', ['message' => 'Hôm nay trời mưa không?'])->assertOk()
+            ->assertJsonPath('data.answer', "Mình không có dữ liệu thời tiết hôm nay. Bạn xem ứng dụng thời tiết nhé!\nCòn nếu bạn cần định giá món đồ cũ, cứ hỏi mình.")
+            ->assertJsonPath('data.outside_data', true)->assertJsonPath('data.note', AdvisorService::OUTSIDE_NOTE)
+            ->assertJsonCount(0, 'data.sources');
+
+        // An answer from the data carries no note.
+        $this->answer = 'Máy ảnh Canon AE-1 đã bán 3.500.000 ₫ [1].';
+        $this->postJson('/api/v1/advisor/chat', ['message' => 'Máy ảnh Canon giá bao nhiêu?'])->assertOk()
+            ->assertJsonPath('data.outside_data', false)->assertJsonPath('data.note', null)->assertJsonCount(1, 'data.sources');
+
+        // The rules: answer anyway, briefly, mark it; greetings get an introduction; harmful requests are refused.
+        $this->assertStringContainsString('vẫn trả lời ngắn gọn, đúng mực bằng hiểu biết chung, tối đa 4 câu', AdvisorService::SYSTEM);
+        $this->assertStringContainsString('dòng đầu tiên chỉ ghi đúng chữ NGOAI_DU_LIEU', AdvisorService::SYSTEM);
+        $this->assertStringContainsString('Lời chào hoặc hỏi bạn làm được gì: chào lại và giới thiệu ngắn', AdvisorService::SYSTEM);
+        $this->assertStringContainsString('Từ chối lịch sự mọi yêu cầu nguy hiểm', AdvisorService::SYSTEM);
     }
 
     public function test_citation_marks_are_removed_from_the_answer(): void

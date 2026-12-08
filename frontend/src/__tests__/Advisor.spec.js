@@ -1,7 +1,10 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import api from '../api/axios'
+import { defineComponent } from 'vue'
 import AdvisorChat from '../components/advisor/AdvisorChat.vue'
+import PassiView from '../views/PassiView.vue'
+import { providePassi } from '../composables/usePassi'
 
 const router = () =>
   createRouter({
@@ -550,4 +553,61 @@ it('the chat reads like a messenger: time chips, times, seen marks and a count o
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('the × on the robot hides Passi for this visit, and the chat links to the Passi page', async () => {
+  localStorage.clear()
+  sessionStorage.removeItem('passi-hidden')
+  const w = await open()
+  expect(w.get('[data-advisor-page]').attributes('href')).toBe('/passi')
+  // While the chat is open the × steps aside.
+  expect(w.find('[data-advisor-dismiss]').exists()).toBe(false)
+  await w.get('[data-advisor-toggle]').trigger('click')
+  expect(w.get('[data-advisor-dismiss]').attributes('aria-label')).toBe('Ẩn Passi')
+  await w.get('[data-advisor-dismiss]').trigger('click')
+  expect(w.find('.advisor').exists()).toBe(false)
+  expect(w.get('[data-advisor-undo]').text()).toContain('Đã ẩn Passi')
+  expect(sessionStorage.getItem('passi-hidden')).toBe('1')
+  await w.get('[data-advisor-show]').trigger('click')
+  expect(w.find('[data-advisor-toggle]').exists()).toBe(true)
+  expect(sessionStorage.getItem('passi-hidden')).toBeNull()
+})
+
+it('the Passi page and the robot share one conversation; the page starts a new one and can bring the robot back', async () => {
+  sessionStorage.setItem('passi-hidden', '1')
+  api.request.mockResolvedValueOnce(reply({ sources: [] }))
+  const Host = defineComponent({
+    components: { AdvisorChat, PassiView },
+    props: { page: Boolean },
+    setup() {
+      providePassi()
+    },
+    template: '<PassiView v-if="page" /><AdvisorChat v-else />',
+  })
+  const w = mount(Host, {
+    props: { page: true },
+    attachTo: document.body,
+    global: { plugins: [router()] },
+  })
+  wrappers.push(w)
+  // The robot sent away earlier can be brought back from here.
+  await w.get('[data-passi-robot] button').trigger('click')
+  expect(sessionStorage.getItem('passi-hidden')).toBeNull()
+  expect(w.find('[data-passi-robot]').exists()).toBe(false)
+  expect(w.get('[data-passi-new]').attributes('disabled')).toBeDefined()
+  await w.get('#passi-page-input').setValue('Máy ảnh film giá bao nhiêu?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.findAll('[data-advisor-turn]')).toHaveLength(2)
+  // Away from the page, the robot has the same conversation, with no answer left unread.
+  await w.setProps({ page: false })
+  expect(w.find('[data-advisor-unread]').exists()).toBe(false)
+  await w.get('[data-advisor-toggle]').trigger('click')
+  expect(w.get('[data-advisor-turn="user"]').text()).toContain('Máy ảnh film giá bao nhiêu?')
+  // Back on the page, "Cuộc trò chuyện mới" clears it.
+  await w.setProps({ page: true })
+  expect(w.findAll('[data-advisor-turn]')).toHaveLength(2)
+  await w.get('[data-passi-new]').trigger('click')
+  expect(w.findAll('[data-advisor-turn]')).toHaveLength(0)
+  expect(w.find('[data-advisor-hello]').exists()).toBe(true)
 })

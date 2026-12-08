@@ -1,6 +1,6 @@
 <!-- Khung tin nhắn nổi và bong bóng hội thoại. -->
 <script setup>
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMessaging } from '../../composables/useMessaging'
 import EmptyState from '../ui/EmptyState.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -154,6 +154,107 @@ function closeWindow() {
   else chat.close()
 }
 
+// The bubbles can be dragged anywhere, like Passi: let go and they line up one above the other on the nearer
+// side of the screen, at that height, kept for the next visit. Until then they sit in their row beside Passi.
+// The window opens on the side they are on.
+const HEADS_SPOT = 'chat-heads-spot'
+const EDGE = 8
+const FACE = 52
+const STEP = FACE + 12
+const viewport = ref({ width: window.innerWidth, height: window.innerHeight })
+function readHeadsSpot() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HEADS_SPOT))
+    if (saved && ['left', 'right'].includes(saved.side) && saved.ry >= 0 && saved.ry <= 1) return saved
+  } catch {
+    /* no remembered spot */
+  }
+  return null
+}
+const headsSpot = ref(readHeadsSpot())
+const headsDrag = ref(null)
+const headsSnapping = ref(false)
+const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high))
+// The tab bar of a phone stays clear.
+const usableHeight = () => viewport.value.height - (viewport.value.width < 768 ? 88 : 0)
+const stackHeight = () => heads.value.length * STEP - 12
+const headsStyle = computed(() => {
+  if (headsDrag.value) return { left: `${headsDrag.value.x}px`, top: `${headsDrag.value.y}px` }
+  if (!headsSpot.value) return null
+  const room = Math.max(0, usableHeight() - stackHeight() - 2 * EDGE)
+  const left = headsSpot.value.side === 'left' ? EDGE : viewport.value.width - FACE - EDGE
+  return { left: `${left}px`, top: `${Math.round(EDGE + headsSpot.value.ry * room)}px` }
+})
+let headPress = null
+let swallowHeadClick = false
+function headPressStart(event, index) {
+  if (event.button !== 0) return
+  const box = event.currentTarget.getBoundingClientRect()
+  headPress = {
+    id: event.pointerId,
+    sx: event.clientX,
+    sy: event.clientY,
+    // Where the bubble was taken, so the stack hangs from the pointer at that bubble.
+    dx: event.clientX - box.left,
+    dy: event.clientY - box.top + index * STEP,
+    moved: false,
+  }
+  window.addEventListener('pointermove', headPressMove)
+  window.addEventListener('pointerup', headPressEnd)
+  window.addEventListener('pointercancel', headPressEnd)
+}
+function headPressMove(event) {
+  if (!headPress || event.pointerId !== headPress.id) return
+  if (!headPress.moved && Math.hypot(event.clientX - headPress.sx, event.clientY - headPress.sy) < 6)
+    return
+  headPress.moved = true
+  event.preventDefault?.()
+  headsDrag.value = {
+    x: Math.round(clamp(event.clientX - headPress.dx, EDGE, viewport.value.width - FACE - EDGE)),
+    y: Math.round(clamp(event.clientY - headPress.dy, EDGE, usableHeight() - stackHeight() - EDGE)),
+  }
+}
+function headPressEnd() {
+  window.removeEventListener('pointermove', headPressMove)
+  window.removeEventListener('pointerup', headPressEnd)
+  window.removeEventListener('pointercancel', headPressEnd)
+  const drag = headsDrag.value
+  if (headPress?.moved && drag) {
+    // The click that ends a drag does not open the conversation.
+    swallowHeadClick = true
+    setTimeout(() => (swallowHeadClick = false))
+    const room = Math.max(1, usableHeight() - stackHeight() - 2 * EDGE)
+    headsSpot.value = {
+      side: drag.x + FACE / 2 < viewport.value.width / 2 ? 'left' : 'right',
+      ry: clamp((drag.y - EDGE) / room, 0, 1),
+    }
+    localStorage.setItem(HEADS_SPOT, JSON.stringify(headsSpot.value))
+    headsSnapping.value = true
+    setTimeout(() => (headsSnapping.value = false), 350)
+  }
+  headPress = null
+  headsDrag.value = null
+}
+function headClick(head) {
+  if (swallowHeadClick) {
+    swallowHeadClick = false
+    return
+  }
+  openHead(head)
+}
+// Back to the row beside Passi.
+function resetHeads() {
+  headsSpot.value = null
+  localStorage.removeItem(HEADS_SPOT)
+}
+const measure = () =>
+  (viewport.value = { width: window.innerWidth, height: window.innerHeight })
+onMounted(() => window.addEventListener('resize', measure))
+onUnmounted(() => {
+  window.removeEventListener('resize', measure)
+  headPressEnd()
+})
+
 // The window is not modal: on a computer the page behind stays usable. A phone shows it full screen, with
 // the page behind held still.
 const phone = () => window.matchMedia?.('(max-width: 767px)').matches
@@ -204,12 +305,18 @@ onUnmounted(release)
     <nav
       v-if="chat?.auth.isAuthenticated && heads.length"
       class="chat-heads"
-      :class="{ 'is-covered': chat.opened.value }"
+      :class="{
+        'is-covered': chat.opened.value,
+        'is-docked': headsSpot || headsDrag,
+        'is-dragging': headsDrag,
+        'is-snapping': headsSnapping,
+      }"
+      :style="headsStyle"
       aria-label="Bong bóng hội thoại"
       data-chat-heads
     >
       <div
-        v-for="head in heads"
+        v-for="(head, index) in heads"
         :key="head.id"
         class="chat-head"
         :class="{ 'is-open': showing(head) }"
@@ -220,9 +327,11 @@ onUnmounted(release)
           class="chat-head-face"
           :aria-label="headLabel(head)"
           :aria-pressed="showing(head)"
-          :title="head.partner.name"
+          :title="`${head.partner.name} · kéo để đổi chỗ`"
           data-chat-head-open
-          @click="openHead(head)"
+          @pointerdown="headPressStart($event, index)"
+          @click="headClick(head)"
+          @keydown.home.prevent="resetHeads"
         >
           {{ initials(head.partner.name) }}
         </button>
@@ -245,6 +354,7 @@ onUnmounted(release)
       id="marketplace-chat"
       ref="panel"
       class="chat-drawer"
+      :class="{ 'is-left': headsSpot?.side === 'left' }"
       role="dialog"
       aria-modal="false"
       aria-labelledby="chat-title"
@@ -841,6 +951,29 @@ onUnmounted(release)
   flex-direction: row-reverse;
   gap: 0.7rem;
 }
+/* Dragged, then docked on a side: one above the other. */
+.chat-heads.is-docked {
+  right: auto;
+  bottom: auto;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-heads.is-dragging,
+.chat-heads.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.chat-heads.is-snapping {
+  transition:
+    left 0.32s cubic-bezier(0.3, 1.35, 0.5, 1),
+    top 0.32s ease;
+}
+.chat-heads.is-dragging .chat-head-face {
+  transform: scale(1.08);
+}
+.chat-heads.is-dragging .chat-head-close {
+  opacity: 0;
+}
 .chat-head {
   position: relative;
   width: 52px;
@@ -848,6 +981,8 @@ onUnmounted(release)
   animation: chat-pop 0.2s ease-out;
 }
 .chat-head-face {
+  cursor: grab;
+  touch-action: none;
   display: grid;
   place-items: center;
   width: 100%;
@@ -911,15 +1046,21 @@ onUnmounted(release)
     opacity: 1;
   }
 }
+/* Bubbles docked on the left: the window opens beside them. */
+.chat-drawer.is-left {
+  right: auto;
+  left: calc(8px + 52px + 1rem);
+}
 @media (max-width: 767px) {
-  .chat-drawer {
+  .chat-drawer,
+  .chat-drawer.is-left {
     inset: 0;
     width: 100%;
     height: 100dvh;
     border: 0;
     border-radius: 0;
   }
-  .chat-heads {
+  .chat-heads:not(.is-docked) {
     bottom: calc(5.5rem + env(safe-area-inset-bottom) + 6px);
   }
   .chat-heads.is-covered {
@@ -930,6 +1071,9 @@ onUnmounted(release)
   .chat-drawer,
   .chat-head {
     animation: none;
+  }
+  .chat-heads.is-snapping {
+    transition: none;
   }
   .chat-head-face,
   .chat-head-close {

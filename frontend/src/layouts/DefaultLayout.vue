@@ -7,6 +7,7 @@ import { provideMessaging } from '../composables/useMessaging'
 import ChatDrawer from '../components/chat/ChatDrawer.vue'
 import ChatLauncher from '../components/chat/ChatLauncher.vue'
 import AdvisorChat from '../components/advisor/AdvisorChat.vue'
+import { providePassi } from '../composables/usePassi'
 import { useRoute, useRouter } from 'vue-router'
 import '../styles/ui.css'
 import '../styles/buyer.css'
@@ -35,6 +36,9 @@ import { areaPickerOpen, useArea } from '../composables/useArea'
 const auth = useAuthStore()
 provideMessaging()
 provideNotifications()
+// One conversation with Passi for the floating robot and the Passi page; another account starts its own.
+const passi = providePassi()
+watch(() => auth.user?.id, passi.dispose)
 const route = useRoute(),
   router = useRouter()
 const { code: areaCode, label: areaLabel, setArea, loadProvinces } = useArea()
@@ -130,6 +134,8 @@ onUnmounted(() => {
 const buyerPage = computed(() => !/^\/(seller|admin)(\/|$)/.test(route?.path || ''))
 const sellerPage = computed(() => /^\/seller(\/|$)/.test(route?.path || ''))
 const adminPage = computed(() => /^\/admin(\/|$)/.test(route?.path || ''))
+// The Passi page is the chat itself: the floating robot steps aside there.
+const passiPage = computed(() => route?.path === '/passi')
 const accountPage = computed(() => /^\/account(\/|$)/.test(route?.path || ''))
 // Sign-in, sign-up and the password pages stand on their own: no pinned menu, a way home inside the page.
 const authPage = computed(() =>
@@ -144,6 +150,7 @@ const directoryLinks = [
   { to: '/products', label: 'Sản phẩm', icon: 'grid', extra: true },
   { to: '/auctions', label: 'Đấu giá', icon: 'gavel' },
   { to: '/?discovery=video#home-discovery', label: 'Video', icon: 'play' },
+  { to: '/passi', label: 'Hỏi Passi', icon: 'bot', passi: true },
   { to: '/shops', label: 'Gian hàng', icon: 'store', extra: true },
 ]
 // Personal pages in the account menu: [path, label, icon]. Selling and admin shortcuts come from the
@@ -195,7 +202,7 @@ function closeAccountMenu(event) {
             v-for="link in directoryLinks"
             :key="link.label"
             :to="link.to"
-            :class="{ 'is-current': link.current, 'is-extra': link.extra }"
+            :class="{ 'is-current': link.current, 'is-extra': link.extra, 'is-passi': link.passi }"
             :aria-current="link.current ? 'page' : undefined"
             ><AppIcon :name="link.icon" :size="16" />{{ link.label }}</RouterLink
           ></span
@@ -313,7 +320,10 @@ function closeAccountMenu(event) {
     :steps="welcomeSteps"
   />
   <OutbidToasts v-if="auth.isAuthenticated" /><ChatDrawer v-if="auth.isAuthenticated" />
-  <AdvisorChat v-if="auth.isAuthenticated && !adminPage && !authPage" :above-tabbar="!sellerPage" />
+  <AdvisorChat
+    v-if="auth.isAuthenticated && !adminPage && !authPage && !passiPage"
+    :above-tabbar="!sellerPage"
+  />
   <AdminShell v-if="adminPage"><slot /></AdminShell>
   <SellerShell v-else-if="sellerPage"><slot /></SellerShell>
   <main
@@ -409,6 +419,14 @@ function closeAccountMenu(event) {
   color: var(--on-primary);
   background: var(--primary);
 }
+/* Passi, the chatbot, has a page of its own: its link carries the brand colour. */
+.marketplace-directory a.is-passi {
+  color: var(--primary);
+}
+.marketplace-directory a.is-passi:hover {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
 .marketplace-directory a:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
@@ -432,6 +450,9 @@ function closeAccountMenu(event) {
 @media (min-width: 992px) and (max-width: 1199px) {
   .is-member .marketplace-area span {
     display: none;
+  }
+  .is-member .marketplace-directory a {
+    padding: 0 0.7rem;
   }
 }
 /* The search takes every pixel left between the logo and the icons, and never less than it needs. */

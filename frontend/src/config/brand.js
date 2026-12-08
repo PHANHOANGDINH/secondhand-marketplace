@@ -37,6 +37,7 @@ export const pageNames = {
   wishlist: 'Sản phẩm yêu thích',
   'my-vouchers': 'Kho voucher',
   'my-offers': 'Trả giá của tôi',
+  passi: 'Hỏi Passi',
   notifications: 'Thông báo',
   reports: 'Báo cáo của tôi',
   login: 'Đăng nhập',

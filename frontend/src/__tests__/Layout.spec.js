@@ -76,12 +76,20 @@ afterEach(() => {
 it('home header shows page links; other pages show the compact search with the area button', async () => {
   const home = await setup()
   const places = home.wrapper.findAll('.marketplace-directory a')
-  expect(places.map((a) => a.text())).toEqual(['Trang chủ', 'Sản phẩm', 'Đấu giá', 'Video', 'Gian hàng'])
+  expect(places.map((a) => a.text())).toEqual([
+    'Trang chủ',
+    'Sản phẩm',
+    'Đấu giá',
+    'Video',
+    'Hỏi Passi',
+    'Gian hàng',
+  ])
   expect(places.map((a) => a.attributes('href'))).toEqual([
     '/',
     '/products',
     '/auctions',
     '/?discovery=video#home-discovery',
+    '/passi',
     '/shops',
   ])
   expect(places[0].attributes('aria-current')).toBe('page')

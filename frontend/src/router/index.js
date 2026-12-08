@@ -118,6 +118,13 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     { path: '/auctions', name: 'auctions', component: () => import('../views/AuctionsView.vue') },
+    // Passi, the price advisor, on a page of its own (the floating robot opens the same conversation).
+    {
+      path: '/passi',
+      name: 'passi',
+      component: () => import('../views/PassiView.vue'),
+      meta: { requiresAuth: true },
+    },
     {
       path: '/auctions/:id',
       name: 'auction',

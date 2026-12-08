@@ -76,6 +76,7 @@ onMounted(load)
       <RouterLink to="/?discovery=video#home-discovery"
         ><AppIcon name="play" :size="18" />Video đánh giá</RouterLink
       >
+      <RouterLink to="/passi"><AppIcon name="bot" :size="18" />Hỏi Passi</RouterLink>
     </nav>
     <div class="nav-drawer-heading">
       <h3 class="nav-drawer-title">Tất cả danh mục</h3>

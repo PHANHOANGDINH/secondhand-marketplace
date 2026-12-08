@@ -251,7 +251,8 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
         class="form-control"
         rows="2"
         maxlength="500"
-        placeholder="Nhập câu hỏi hoặc gửi ảnh, Enter để gửi"
+        placeholder="Hỏi giá món đồ…"
+        title="Enter để gửi, Shift + Enter để xuống dòng"
         :disabled="busy"
         @keydown="keydown"
         @paste="paste"
@@ -544,6 +545,12 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
 }
 .advisor-form textarea {
   resize: none;
+}
+/* The hint stays on one line however narrow the box. */
+.advisor-form textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .advisor-form > .btn {
   align-self: stretch;

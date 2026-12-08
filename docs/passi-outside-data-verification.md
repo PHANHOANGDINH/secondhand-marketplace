@@ -41,6 +41,11 @@ Frontend:
   (container query). Chụp 1440px và 390px: một dòng, không cắt chữ.
 - vitest 664/664, oxlint/eslint 0, build OK.
 
+## Đợt 4 — gợi ý ô nhập rớt dòng
+- "Nhập câu hỏi hoặc gửi ảnh, Enter để gửi" → "Hỏi giá món đồ…"; cách gửi chuyển vào title của ô
+  ("Enter để gửi, Shift + Enter để xuống dòng"); placeholder nowrap + ellipsis dự phòng.
+- Chụp khung nổi 1440px, 390px: một dòng. vitest 664/664, oxlint/eslint 0, build OK.
+
 ## Test
 - `AdvisorTest`: thay test câu từ chối cố định bằng test mới — dấu bị bỏ, `outside_data`/`note` đúng, câu
   trả lời từ dữ liệu không có ghi chú, quy tắc mới có trong `SYSTEM`.

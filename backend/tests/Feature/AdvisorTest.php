@@ -11,6 +11,7 @@ use App\Models\Auction;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\ShopOrder;
 use App\Models\User;
 use App\Services\AdvisorService;
@@ -181,6 +182,9 @@ class AdvisorTest extends TestCase
 * Ngoài ra có phiên đấu giá xe Cub [3].');
         $sold = $this->sold('Máy ảnh Canon AE-1', '3500000.00');
         $listing = $this->listing('Máy ảnh Canon AE-1 Program', '3900000.00');
+        $listing->images()->delete();
+        ProductImage::factory()->create(['product_id' => $listing->id, 'image_path' => 'products/ae1-mat-sau.jpg', 'is_primary' => false, 'sort_order' => 2]);
+        ProductImage::factory()->create(['product_id' => $listing->id, 'image_path' => 'products/ae1.jpg', 'is_primary' => true, 'sort_order' => 1]);
         $gone = $this->listing('Máy ảnh Canon đã bán mất', '3000000.00');
         $this->sold('iPhone 11 64GB', '5200000.00');
         $auction = $this->auction('Xe Honda Super Cub 1958');
@@ -195,8 +199,12 @@ class AdvisorTest extends TestCase
             ->assertOk()->assertJsonPath('data.documents', 5)->assertJsonCount(3, 'data.sources')
             // The marks pick the sources and are then dropped: the items are listed with links under the answer.
             ->assertJsonPath('data.answer', 'Máy ảnh: đã bán 3.500.000 ₫, đang bán rẻ hơn.
+
 - Ngoài ra có phiên đấu giá xe Cub.');
-        $response->assertJsonPath('data.sources.0', ['number' => 1, 'kind' => 'SOLD', 'product_name' => 'Máy ảnh Canon AE-1', 'price' => '3500000.00', 'quantity' => 1, 'sold_month' => $sold->shopOrder->completed_at->setTimezone('Asia/Ho_Chi_Minh')->format('m/Y'), 'route' => null]);
+        $response->assertJsonPath('data.sources.0', ['number' => 1, 'kind' => 'SOLD', 'product_name' => 'Máy ảnh Canon AE-1', 'price' => '3500000.00', 'quantity' => 1, 'sold_month' => $sold->shopOrder->completed_at->setTimezone('Asia/Ho_Chi_Minh')->format('m/Y'), 'route' => null, 'image' => null]);
+        // Listings and auctions come with their photo and condition, for the cards under the answer.
+        $response->assertJsonPath('data.sources.1.condition', 'như mới')->assertJsonPath('data.sources.1.image', Storage::disk('public')->url('products/ae1.jpg'))
+            ->assertJsonPath('data.sources.2.condition', 'như mới')->assertJsonPath('data.sources.2.image', asset('placeholders/product.svg'));
         $response->assertJsonPath('data.sources.1.kind', 'LISTING')->assertJsonPath('data.sources.1.price', '3600000.00')->assertJsonPath('data.sources.1.route', '/products/'.$listing->slug)->assertJsonPath('data.sources.1.promoted', false);
         $response->assertJsonPath('data.sources.2.kind', 'AUCTION')->assertJsonPath('data.sources.2.promoted', true)->assertJsonPath('data.sources.2.route', '/auctions/'.$auction->id)
             ->assertJsonPath('data.sources.2.price', '5000000.00')->assertJsonPath('data.sources.2.running', false);
@@ -320,7 +328,7 @@ class AdvisorTest extends TestCase
 
         // Gemini marks the answer; the mark is dropped and the screen gets the note.
         $this->postJson('/api/v1/advisor/chat', ['message' => 'Hôm nay trời mưa không?'])->assertOk()
-            ->assertJsonPath('data.answer', "Mình không có dữ liệu thời tiết hôm nay. Bạn xem ứng dụng thời tiết nhé!\nCòn nếu bạn cần định giá món đồ cũ, cứ hỏi mình.")
+            ->assertJsonPath('data.answer', "Mình không có dữ liệu thời tiết hôm nay. Bạn xem ứng dụng thời tiết nhé!\n\nCòn nếu bạn cần định giá món đồ cũ, cứ hỏi mình.")
             ->assertJsonPath('data.outside_data', true)->assertJsonPath('data.note', AdvisorService::OUTSIDE_NOTE)
             ->assertJsonCount(0, 'data.sources');
 
@@ -343,6 +351,24 @@ class AdvisorTest extends TestCase
         $this->assertSame("Khoảng 390.000 ₫ đến 450.000 ₫. Tin đang bán Nokia 3310 giá 450.000 ₫, rất hợp lý.\n\nBạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:\n- Máy ảnh Canon AE-1: giá khởi điểm 2.500.000 ₫",
             AdvisorService::withoutCitations("Khoảng 390.000 ₫ đến 450.000 ₫ [1], [9]. Tin đang bán Nokia 3310 giá 450.000 ₫ [9] , rất hợp lý.\n\nBạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:\n- Máy ảnh Canon AE-1: giá khởi điểm 2.500.000 ₫ [14, 15]"));
         $this->assertStringContainsString('"Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:" rồi liệt kê', AdvisorService::SYSTEM);
+    }
+
+    public function test_a_price_question_is_answered_like_an_advisor_with_the_condition_checks_and_advice(): void
+    {
+        foreach (['1. Nhận định giá', 'tóm tắt khoảng giá từ thấp nhất đến cao nhất và khoảng tình trạng', 'liệt kê mỗi tin một dòng bắt đầu bằng "- " gồm tên, giá, tình trạng',
+            'không gộp nhiều tin vào một đoạn', 'nêu tình trạng của tin', 'Chỉ gọi là "y hệt" khi tên và tình trạng trùng khớp',
+            '3. Nên kiểm tra trước khi mua', '4. Lời khuyên: nên mua, nên trả giá', 'nhắc thanh toán qua sàn', 'Không hứa chắc chắn ("yên tâm mua ngay"', 'không tự giới thiệu lại'] as $rule) {
+            $this->assertStringContainsString($rule, AdvisorService::SYSTEM);
+        }
+        // The auctions offered after the answer always start after one blank line.
+        $offer = 'Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:';
+        $this->assertSame("Giá hợp lý.\n\n{$offer}\n- Xe Cub", AdvisorService::spaced("Giá hợp lý.\n{$offer}\n- Xe Cub"));
+        $this->assertSame("Giá hợp lý.\n\n{$offer}", AdvisorService::spaced("Giá hợp lý.\n\n\n{$offer}"));
+        // Gemini often runs the parts together: each paragraph and each list gets its own block.
+        $this->assertSame(
+            "Giá từ 3.300.000 ₫ đến 4.000.000 ₫.\n\n- Canon AE-1, giá 3.500.000 ₫\n- Pentax K1000, giá 3.300.000 ₫\n\nKiểm tra màn trập.\n\nNên thương lượng.",
+            AdvisorService::spaced("Giá từ 3.300.000 ₫ đến 4.000.000 ₫.\n- Canon AE-1, giá 3.500.000 ₫\n  \n- Pentax K1000, giá 3.300.000 ₫\nKiểm tra màn trập.\r\nNên thương lượng.\n"),
+        );
     }
 
     public function test_plain_text_answers(): void

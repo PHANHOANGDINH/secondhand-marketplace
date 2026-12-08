@@ -22,6 +22,10 @@ const when = (value) =>
 const kindLabel = (source) => (source.promoted ? 'Gợi ý đấu giá' : KINDS[source.kind] || '')
 // The line under the name: what was paid, what it costs now, or where the auction stands.
 function detail(source) {
+  const condition = source.condition ? ` · tình trạng ${source.condition}` : ''
+  return describe(source) + condition
+}
+function describe(source) {
   const price = formatPrice(source.price)
   if (source.kind === 'SOLD')
     return `đã bán ${price}${source.sold_month ? ` · tháng ${source.sold_month}` : ''}`
@@ -177,14 +181,38 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
                 :key="source.number"
                 :data-source-kind="source.kind"
               >
-                <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
-                  kindLabel(source)
-                }}</span>
-                <RouterLink v-if="source.route" :to="source.route">{{
-                  source.product_name
-                }}</RouterLink>
-                <span v-else>{{ source.product_name }}</span>
-                <small class="d-block text-secondary">{{ detail(source) }}</small>
+                <!-- the photo leads to the same page as the name beside it -->
+                <RouterLink
+                  v-if="source.route"
+                  :to="source.route"
+                  class="advisor-source-photo"
+                  tabindex="-1"
+                  aria-hidden="true"
+                  ><img
+                    v-if="source.image"
+                    :src="source.image"
+                    alt=""
+                    loading="lazy"
+                    data-source-image /><AppIcon v-else name="image" :size="18"
+                /></RouterLink>
+                <span v-else class="advisor-source-photo" aria-hidden="true"
+                  ><img
+                    v-if="source.image"
+                    :src="source.image"
+                    alt=""
+                    loading="lazy"
+                    data-source-image /><AppIcon v-else name="image" :size="18"
+                /></span>
+                <span class="advisor-source-body">
+                  <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
+                    kindLabel(source)
+                  }}</span>
+                  <RouterLink v-if="source.route" :to="source.route">{{
+                    source.product_name
+                  }}</RouterLink>
+                  <span v-else>{{ source.product_name }}</span>
+                  <small class="d-block text-secondary">{{ detail(source) }}</small>
+                </span>
               </li>
             </ul>
             <time v-if="time" class="advisor-time" :datetime="iso" data-advisor-time>{{
@@ -477,11 +505,35 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
   font-size: 0.8rem;
 }
 .advisor-sources li {
-  padding-top: 0.3rem;
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  padding-top: 0.4rem;
   border-top: 1px solid var(--border, #dfe5e2);
 }
 .advisor-sources li + li {
-  margin-top: 0.3rem;
+  margin-top: 0.4rem;
+}
+/* Each item the answer introduces, with its photo. */
+.advisor-source-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.advisor-source-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.advisor-source-body {
+  min-width: 0;
 }
 .advisor-kind {
   display: inline-block;

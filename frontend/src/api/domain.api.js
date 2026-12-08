@@ -6,9 +6,9 @@ export async function read(path, params) {
   return (await api.get(`/api/v1/${path}`, { params })).data
 }
 /** Gọi POST, PATCH, DELETE (lấy CSRF trước). */
-export async function mutate(method, path, data = {}) {
+export async function mutate(method, path, data = {}, options = {}) {
   await getCsrfCookie()
-  return (await api.request({ method, url: `/api/v1/${path}`, data })).data
+  return (await api.request({ ...options, method, url: `/api/v1/${path}`, data })).data
 }
 /** Đổi lỗi từ API sang câu tiếng Việt. */
 export function domainError(error) {

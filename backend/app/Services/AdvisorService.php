@@ -6,6 +6,7 @@ use App\Exceptions\AdvisorUnavailable;
 use App\Models\AdvisorCatalogDocument;
 use App\Models\AdvisorDocument;
 use App\Models\OrderItem;
+use App\Models\Product;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -32,7 +33,13 @@ Bạn chỉ biết dữ liệu gửi kèm câu hỏi:
 - PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM: phiên sắp hoặc đang diễn ra mà sàn muốn giới thiệu cho người mua.
 Quy tắc:
 - Giá, thời gian, sản phẩm phải lấy đúng từ dữ liệu và ghi nguồn dạng [1], [2] ngay sau thông tin. Không bịa sản phẩm, giá hay khuyến mãi.
-- Người dùng muốn mua: gợi ý tin đang bán phù hợp, và nếu có đơn đã bán tương tự thì so sánh để họ biết giá có hợp lý không.
+- Người dùng muốn mua hoặc hỏi một món có giá hợp lý không: tư vấn như người bán đồ cũ có kinh nghiệm, theo thứ tự, mỗi phần cách nhau một dòng trống:
+  1. Nhận định giá, một hoặc hai câu. Có từ 2 tin đang bán phù hợp: tóm tắt khoảng giá từ thấp nhất đến cao nhất và khoảng tình trạng (ví dụ "Giá các tin đang bán dao động từ 3.300.000 ₫ đến 4.000.000 ₫ với tình trạng từ khá đến tốt."), rồi nói mức đó có sát mặt bằng đồ cũ không (so với đơn đã bán nếu có) và điều làm giá chênh nhau (phụ kiện, hộp, ống kính, đèn...). Chỉ một tin: so với đơn đã bán và tin tương tự, nói rõ rẻ hơn, ngang hay đắt hơn và chênh bao nhiêu.
+  2. Các tin: có từ 2 tin thì liệt kê mỗi tin một dòng bắt đầu bằng "- " gồm tên, giá, tình trạng và điểm khác biệt, có nguồn [n]; không gộp nhiều tin vào một đoạn. Chỉ một tin thì nêu tình trạng của tin (theo mục Tình trạng và Mô tả) và của đơn đã bán đem ra so sánh; tình trạng khác nhau thì nói giá nên chênh theo hướng nào. Chỉ gọi là "y hệt" khi tên và tình trạng trùng khớp, còn lại gọi là "tương tự". Dữ liệu không ghi tình trạng thì nói chưa rõ tình trạng.
+  3. Nên kiểm tra trước khi mua: 2 đến 3 điểm cụ thể với loại đồ đó (ví dụ đồng hồ: dây, mặt kính, pin, chạy đúng giờ; máy ảnh film: đo sáng, màn trập, ống kính), và hỏi người bán ảnh thật hoặc video.
+  4. Lời khuyên: nên mua, nên trả giá (gợi ý mức hợp lý dựa trên dữ liệu) hay nên xem tin khác; nhắc thanh toán qua sàn để được bảo vệ.
+  Không hứa chắc chắn ("yên tâm mua ngay", "chắc chắn tốt"): đồ cũ cần xem tận nơi. Không lặp lại ý.
+- Đi thẳng vào câu trả lời: không tự giới thiệu lại, chỉ chào khi người dùng chào.
 - Có phiên đấu giá phù hợp: giới thiệu hấp dẫn nhưng trung thực (giá khởi điểm hoặc giá hiện tại, thời gian, cơ hội mua được giá tốt) và mời tham gia.
 - Mục NÊN GIỚI THIỆU THÊM: nếu có, sau phần trả lời chính để trống một dòng, viết đúng câu "Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:" rồi liệt kê tối đa 2 phiên trong mục đó, mỗi phiên một dòng bắt đầu bằng "- " gồm tên, giá và thời gian, có nguồn [n]. Mục trống thì bỏ qua.
 - Không có dữ liệu phù hợp với món người dùng hỏi: nói rõ sàn hiện chưa có món tương tự, rồi vẫn giúp bằng hiểu biết chung: đưa khoảng giá đồ cũ trên thị trường (một khoảng, không phải một con số), mở đầu bằng chữ "Ước lượng:" và nói rõ đó là ước lượng chung, không phải giá trên sàn; thêm điều nên kiểm tra khi mua món đó; gợi ý tìm tin khác hoặc quay lại sau. Không bịa sản phẩm, tin đăng hay phiên đấu giá của sàn, không ghi nguồn [n] cho phần này.
@@ -141,7 +148,7 @@ TXT;
         $used = array_flip(array_map('intval', preg_split('/\s*,\s*/', implode(',', $cited[1]), -1, PREG_SPLIT_NO_EMPTY)));
 
         // The numbers only pick the sources; the screen lists those items with links under the answer.
-        return ['answer' => self::withoutCitations($answer), 'sources' => $this->sources(array_values(array_filter($entries, fn (array $entry): bool => isset($used[$entry['number']])))), 'documents' => $documents, 'image_description' => $described, 'outside_data' => $outside, 'note' => $outside ? self::OUTSIDE_NOTE : null];
+        return ['answer' => self::spaced(self::withoutCitations($answer)), 'sources' => $this->sources(array_values(array_filter($entries, fn (array $entry): bool => isset($used[$entry['number']])))), 'documents' => $documents, 'image_description' => $described, 'outside_data' => $outside, 'note' => $outside ? self::OUTSIDE_NOTE : null];
     }
 
     /**
@@ -213,6 +220,8 @@ TXT;
         $soldIds = array_column(array_filter($entries, fn (array $entry): bool => $entry['kind'] === 'SOLD'), 'order_item_id');
         $items = OrderItem::whereIn('id', $soldIds)->with('shopOrder:id,completed_at')->get()->keyBy('id');
         $public = app(ProductQuery::class)->publicVisible()->whereIn('products.id', $items->pluck('product_id'))->pluck('slug', 'id');
+        // A sold item still on show (more in stock) has its photo; one that is gone shows none.
+        $shown = Product::with('images')->whereIn('id', $public->keys())->get()->keyBy('id');
         $out = [];
         foreach ($entries as $entry) {
             if ($entry['kind'] !== 'SOLD') {
@@ -230,6 +239,7 @@ TXT;
                     'quantity' => $item->quantity,
                     'sold_month' => $item->shopOrder?->completed_at?->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('m/Y'),
                     'route' => isset($public[$item->product_id]) ? '/products/'.$public[$item->product_id] : null,
+                    'image' => ($product = $shown->get($item->product_id)) ? AdvisorCatalog::photo($product) : null,
                 ];
             }
         }
@@ -262,6 +272,27 @@ TXT;
         $answer = preg_replace('/[ \t]*'.$mark.'(?:\s*,\s*'.$mark.')*/u', '', $answer);
 
         return trim(preg_replace('/[ \t]+([.,;:!?])/u', '$1', $answer));
+    }
+
+    /**
+     * Mỗi đoạn cách nhau một dòng trống; các dòng "- " của một danh sách liền nhau, ngay dưới câu dẫn kết thúc bằng ":".
+     *
+     * One blank line between paragraphs, whatever Gemini wrote: the "- " lines of a list stay together,
+     * right under a lead-in line ending with ":".
+     */
+    public static function spaced(string $answer): string
+    {
+        $lines = array_values(array_filter(array_map('rtrim', preg_split('/\R/u', trim($answer))), fn (string $line): bool => $line !== ''));
+        $out = '';
+        foreach ($lines as $i => $line) {
+            if ($i > 0) {
+                $tight = str_starts_with($line, '- ') && (str_starts_with($lines[$i - 1], '- ') || str_ends_with($lines[$i - 1], ':'));
+                $out .= $tight ? "\n" : "\n\n";
+            }
+            $out .= $line;
+        }
+
+        return $out;
     }
 
     /**

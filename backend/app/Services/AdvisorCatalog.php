@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -79,9 +80,9 @@ class AdvisorCatalog
     {
         $productIds = array_column(array_filter($refs, fn ($r) => $r['type'] === 'PRODUCT'), 'id');
         $auctionIds = array_column(array_filter($refs, fn ($r) => $r['type'] === 'AUCTION'), 'id');
-        $products = $productIds ? $this->listings()->whereIn('products.id', $productIds)->get()->keyBy('id') : collect();
+        $products = $productIds ? $this->listings()->with('images')->whereIn('products.id', $productIds)->get()->keyBy('id') : collect();
         $auctions = $auctionIds ? $this->auctions()->whereIn('auctions.id', $auctionIds)->get()->keyBy('id') : collect();
-        $auctionProducts = Product::whereIn('id', $auctions->pluck('product_id'))->get()->keyBy('id');
+        $auctionProducts = Product::with('images')->whereIn('id', $auctions->pluck('product_id'))->get()->keyBy('id');
         $this->preload($products->values()->concat($auctionProducts->values()));
         $out = [];
         foreach ($refs as $ref) {
@@ -91,7 +92,8 @@ class AdvisorCatalog
                 $was = $product->compare_at_price && bccomp((string) $product->compare_at_price, (string) $product->price, 2) > 0 ? ' (giá gốc '.$this->money($product->compare_at_price).')' : '';
                 $out[$key] = [
                     'text' => "Tin đang bán (mua được ngay): {$product->name}\nGiá: {$price}{$was}\nCòn: {$product->stock_quantity}\n".$this->stable($product),
-                    'source' => ['kind' => 'LISTING', 'product_name' => $product->name, 'price' => (string) $product->price, 'route' => '/products/'.$product->slug],
+                    'source' => ['kind' => 'LISTING', 'product_name' => $product->name, 'price' => (string) $product->price, 'route' => '/products/'.$product->slug,
+                        'condition' => $this->condition($product), 'image' => self::photo($product)],
                 ];
             }
             if ($ref['type'] === 'AUCTION' && ($auction = $auctions->get($ref['id'])) && ($product = $auctionProducts->get($auction->product_id))) {
@@ -103,12 +105,35 @@ class AdvisorCatalog
                         .($auction->bids_count > 0 ? "\nGiá cao nhất hiện tại: ".$this->money($auction->current_price)." ({$auction->bids_count} lượt trả giá)" : "\nChưa có lượt trả giá")
                         ."\nBước giá: ".$this->money($auction->bid_increment)."\n".$this->stable($product),
                     'source' => ['kind' => 'AUCTION', 'product_name' => $product->name, 'price' => (string) $current, 'route' => '/auctions/'.$auction->id,
-                        'starts_at' => $auction->starts_at->toISOString(), 'ends_at' => $auction->ends_at->toISOString(), 'running' => $running],
+                        'starts_at' => $auction->starts_at->toISOString(), 'ends_at' => $auction->ends_at->toISOString(), 'running' => $running,
+                        'condition' => $this->condition($product), 'image' => self::photo($product)],
                 ];
             }
         }
 
         return $out;
+    }
+
+    /** Tình trạng của món đồ bằng chữ, nếu có. */
+    private function condition(Product $product): ?string
+    {
+        return $product->condition ? (self::CONDITIONS[$product->condition->value] ?? null) : null;
+    }
+
+    /**
+     * Ảnh đại diện của tin đăng.
+     *
+     * The primary photo (or the first one) of a listing, as the screen shows it; null without photos.
+     * The product's images must be loaded.
+     */
+    public static function photo(Product $product): ?string
+    {
+        $image = $product->images->firstWhere('is_primary', true) ?? $product->images->sortBy('sort_order')->first();
+        if (! $image) {
+            return null;
+        }
+
+        return $image->image_path === 'placeholders/product.svg' ? asset('placeholders/product.svg') : Storage::disk('public')->url($image->image_path);
     }
 
     /**

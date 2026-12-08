@@ -51,6 +51,9 @@ export function listingCard(product) {
 }
 
 function failure(err) {
+  // Waited the whole time without an answer: not a connection problem.
+  if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')
+    return 'Passi trả lời lâu quá nên mình dừng chờ. Bạn gửi lại câu hỏi nhé.'
   const status = err.response?.status
   if (status === 503)
     return err.response?.data?.message || 'Chatbot tư vấn tạm thời không trả lời được.'

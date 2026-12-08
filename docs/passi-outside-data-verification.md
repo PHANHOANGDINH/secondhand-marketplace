@@ -46,6 +46,38 @@ Frontend:
   ("Enter để gửi, Shift + Enter để xuống dòng"); placeholder nowrap + ellipsis dự phòng.
 - Chụp khung nổi 1440px, 390px: một dòng. vitest 664/664, oxlint/eslint 0, build OK.
 
+## Đợt 5 — tư vấn kỹ hơn khi hỏi giá một món
+Trước: "Giá rất hợp lý vì đã có đơn y hệt… Bạn có thể yên tâm mua ngay" — không nói tình trạng, hứa chắc.
+- Quy tắc mới: hỏi mua hoặc hỏi giá một món thì trả lời 4 phần: nhận định giá (rẻ/ngang/đắt, chênh bao
+  nhiêu), tình trạng của tin và của đơn đem so (khác tình trạng thì giá nên chênh hướng nào; chỉ nói "y hệt"
+  khi tên và tình trạng trùng), 2–3 điểm nên kiểm tra theo loại đồ + hỏi ảnh/video thật, lời khuyên (mua,
+  trả giá ở mức nào, hay xem tin khác; thanh toán qua sàn). Cấm hứa "yên tâm mua ngay". Không tự giới thiệu lại.
+- Tình trạng và mô tả vốn đã có trong dữ liệu gửi Gemini (AdvisorCatalog::stable, AdvisorIndexService).
+- `AdvisorService::spaced()`: luôn một dòng trống trước "Bạn có thể quan tâm đến… đấu giá".
+- Gọi Gemini thật trên DB dev (chỉ đọc) với tin Casio A158: câu trả lời có giá, tình trạng "như mới",
+  kiểm tra dây/mặt kính/chạy giờ, lời khuyên và nhắc thanh toán qua sàn.
+- AdvisorTest 11/11, pint pass.
+
+## Đợt 6 — nhiều tin thì liệt kê từng dòng, kèm ảnh; hết lỗi "Không thể kết nối máy chủ"
+Trước: nhiều máy ảnh bị gộp trong một đoạn; danh sách nguồn chỉ có chữ. Trên /passi câu hỏi lâu bị báo
+"Không thể kết nối máy chủ" vì axios dừng chờ sau 10 giây, trong khi Gemini (nhúng + trả lời) có thể mất lâu hơn.
+- Prompt: từ 2 tin trở lên thì mở đầu bằng câu tóm tắt khoảng giá + khoảng tình trạng, rồi mỗi tin một dòng
+  "- " (tên, giá, tình trạng, điểm khác), không gộp; sau đó điểm nên kiểm tra và lời khuyên.
+- `spaced()` viết lại: mỗi đoạn cách một dòng trống bất kể Gemini viết sao; các dòng "- " liền nhau, sát
+  câu dẫn kết thúc bằng ":" (phần giới thiệu đấu giá giữ như cũ).
+- Nguồn LISTING/AUCTION có thêm `condition` và `image`; SOLD có `image` nếu sản phẩm còn công khai.
+  `AdvisorCatalog::photo()`: ảnh chính, không có thì ảnh đầu theo sort_order; ảnh mặc định → `asset()`.
+- Giao diện: mỗi nguồn là một hàng có ảnh 52px (bấm vào mở tin), không ảnh thì khung có biểu tượng;
+  dòng phụ thêm "· tình trạng …".
+- Hỏi Passi chờ tới 95 giây (`ADVISOR_TIMEOUT_MS`, `mutate()` nhận thêm options); hết giờ thì báo
+  "Passi trả lời lâu quá nên mình dừng chờ. Bạn gửi lại câu hỏi nhé." và giữ câu hỏi trong ô nhập.
+- Gemini thật, DB dev, "Mình muốn mua máy ảnh film, có gì không?": câu tóm tắt 3,3–4 triệu, tình trạng khá–tốt,
+  4 dòng Canon AE-1 mỗi dòng một tin, 4 nguồn đều có ảnh thật + tình trạng. Gemini viết liền các đoạn →
+  lý do cho `spaced()` mới. Vẫn còn "Chào bạn" ở đầu dù đã dặn.
+- Ảnh chụp /passi 1280px và 390px với câu trả lời mẫu: hàng nguồn gọn, tên dài xuống dòng trong khung.
+- Test: AdvisorTest (ảnh chính/ảnh mặc định/không ảnh, tình trạng, `spaced()` gộp đoạn); Advisor.spec +1
+  (ảnh + tình trạng, timeout 95000, câu báo hết giờ).
+
 ## Test
 - `AdvisorTest`: thay test câu từ chối cố định bằng test mới — dấu bị bỏ, `outside_data`/`note` đúng, câu
   trả lời từ dữ liệu không có ghi chú, quy tắc mới có trong `SYSTEM`.
@@ -60,6 +92,9 @@ Frontend:
 | pint toàn bộ | pass |
 | vitest | 71 file, 664/664 pass |
 | oxlint / eslint (không --fix) / build | 0 / 0 / OK |
+| Đợt 6: `php artisan test` toàn bộ, chạy một mình | 633/638; đúng 5 lỗi bộ nhớ ảnh như trên, chạy riêng thì pass |
+| Đợt 6: AdvisorTest sau khi sửa `spaced()` / pint | 11/11 / pass |
+| Đợt 6: vitest / oxlint / eslint / build | 667/667 / 0 / 0 / OK |
 
 Ảnh chụp `/passi` 1440px với câu trả lời mẫu: ghi chú nằm gọn trong bong bóng của Passi.
 

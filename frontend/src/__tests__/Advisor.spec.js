@@ -639,3 +639,57 @@ it('a question outside the data of Passi is still answered, with a note that say
   await flushPromises()
   expect(w.findAll('[data-advisor-note]')).toHaveLength(1)
 })
+
+it('the items under an answer show their photo and condition, and a slow answer is waited for', async () => {
+  api.request.mockResolvedValueOnce(
+    reply({
+      sources: [
+        {
+          number: 1,
+          kind: 'LISTING',
+          product_name: 'Máy ảnh Canon AE-1 Program',
+          price: '3900000.00',
+          route: '/products/canon-ae1-program',
+          promoted: false,
+          condition: 'tốt',
+          image: 'http://localhost:8000/storage/products/ae1.jpg',
+        },
+        {
+          number: 2,
+          kind: 'SOLD',
+          product_name: 'Máy ảnh Canon AE-1',
+          price: '3500000.00',
+          sold_month: '11/2026',
+          route: null,
+          image: null,
+        },
+      ],
+    }),
+  )
+  const w = await open()
+  await w.findAll('[data-advisor-suggestion]')[0].trigger('click')
+  await flushPromises()
+  // Passi may take a while: the question is waited on longer than other requests.
+  expect(api.request.mock.calls[0][0].timeout).toBe(95000)
+  const [listing, sold] = w.findAll('[data-advisor-sources] li')
+  expect(listing.get('[data-source-image]').attributes('src')).toBe(
+    'http://localhost:8000/storage/products/ae1.jpg',
+  )
+  expect(listing.get('.advisor-source-photo').attributes('href')).toBe(
+    '/products/canon-ae1-program',
+  )
+  expect(listing.text()).toContain('giá 3.900.000 ₫ · tình trạng tốt')
+  // No photo: a plain frame, no broken image.
+  expect(sold.find('[data-source-image]').exists()).toBe(false)
+  expect(sold.find('.advisor-source-photo svg').exists()).toBe(true)
+
+  // Given up after waiting the whole time: said plainly, the question kept to send again.
+  api.request.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }))
+  await w.get('#advisor-input').setValue('Còn loại rẻ hơn không?')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(w.get('[data-advisor-error]').text()).toBe(
+    'Passi trả lời lâu quá nên mình dừng chờ. Bạn gửi lại câu hỏi nhé.',
+  )
+  expect(w.get('#advisor-input').element.value).toBe('Còn loại rẻ hơn không?')
+})

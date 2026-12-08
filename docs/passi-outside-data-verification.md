@@ -35,6 +35,12 @@ Frontend:
 - Bỏ dòng chữ nhỏ dưới tiêu đề khung chat Passi nổi ("Hỏi bằng chữ hoặc gửi ảnh món đồ. Giá dựa trên…").
 - Kiểm: AdvisorTest 10/10, pint pass; vitest 664/664, oxlint/eslint 0, build OK.
 
+## Đợt 3 — tiêu đề khung chat rớt dòng
+- "Passi · Tư vấn giá đồ cũ" rớt chữ "cũ" khi đủ 3 nút (về góc, mở trang, đóng). Tiêu đề giờ một dòng
+  (nowrap, ellipsis dự phòng), nút gọn 34px; khung hẹp ≤370px (điện thoại) dùng "Passi · Tư vấn giá"
+  (container query). Chụp 1440px và 390px: một dòng, không cắt chữ.
+- vitest 664/664, oxlint/eslint 0, build OK.
+
 ## Test
 - `AdvisorTest`: thay test câu từ chối cố định bằng test mới — dấu bị bỏ, `outside_data`/`note` đúng, câu
   trả lời từ dữ liệu không có ghi chú, quy tắc mới có trong `SYSTEM`.

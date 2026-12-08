@@ -421,13 +421,13 @@ async function toggle() {
       </div>
       <header class="advisor-head" data-advisor-handle @pointerdown="pressStart($event, 'head')">
         <AdvisorMascot :size="40" :mood="busy ? 'thinking' : 'idle'" />
-        <div class="advisor-title">
-          <strong>Passi · Tư vấn giá đồ cũ</strong>
-        </div>
+        <strong class="advisor-title" title="Passi · Tư vấn giá đồ cũ"
+          >Passi · Tư vấn giá<span class="advisor-title-more"> đồ cũ</span></strong
+        >
         <button
           v-if="spot"
           type="button"
-          class="btn btn-sm btn-link"
+          class="btn btn-sm btn-link advisor-action"
           aria-label="Đưa Passi về góc màn hình"
           title="Đưa Passi về góc màn hình"
           data-advisor-reset
@@ -437,13 +437,18 @@ async function toggle() {
         </button>
         <RouterLink
           to="/passi"
-          class="btn btn-sm btn-link"
+          class="btn btn-sm btn-link advisor-action"
           aria-label="Mở trang Hỏi Passi"
           title="Mở trang Hỏi Passi"
           data-advisor-page
           ><AppIcon name="expand" :size="16"
         /></RouterLink>
-        <button type="button" class="btn btn-sm btn-link" aria-label="Đóng" @click="open = false">
+        <button
+          type="button"
+          class="btn btn-sm btn-link advisor-action"
+          aria-label="Đóng"
+          @click="open = false"
+        >
           <AppIcon name="close" :size="18" />
         </button>
       </header>
@@ -749,6 +754,7 @@ async function toggle() {
   }
 }
 .advisor-panel {
+  container: advisor-panel / inline-size;
   display: flex;
   flex-direction: column;
   width: min(24rem, calc(100vw - 2rem));
@@ -764,13 +770,33 @@ async function toggle() {
   touch-action: none;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.6rem 0.75rem 0.5rem;
+  gap: 0.15rem;
+  padding: 0.5rem 0.4rem 0.5rem 0.75rem;
   border-bottom: 1px solid var(--border);
 }
+/* One line beside the buttons: on a narrow chat the end of the title gives way, never a second line. */
 .advisor-title {
   flex: 1;
   min-width: 0;
+  margin-left: 0.45rem;
+  overflow: hidden;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A narrow chat (a phone) says it shorter rather than cut it. */
+@container advisor-panel (max-width: 370px) {
+  .advisor-title-more {
+    display: none;
+  }
+}
+.advisor-action {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .advisor-trash,

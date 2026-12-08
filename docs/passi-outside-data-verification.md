@@ -78,6 +78,17 @@ Trước: nhiều máy ảnh bị gộp trong một đoạn; danh sách nguồn 
 - Test: AdvisorTest (ảnh chính/ảnh mặc định/không ảnh, tình trạng, `spaced()` gộp đoạn); Advisor.spec +1
   (ảnh + tình trạng, timeout 95000, câu báo hết giờ).
 
+## Đợt 7 — bỏ câu chào, chỉ giới thiệu phiên đấu giá cùng loại
+- `AdvisorService::ungreeted()`: câu hỏi không chào thì bỏ "Chào bạn, …" / "Xin chào!" ở đầu câu trả lời và viết
+  hoa chữ đầu phần còn lại; chỉ cắt khi sau "chào" có người được chào hoặc dấu câu ("Chào giá…" giữ nguyên).
+- Phiên "nên giới thiệu thêm" chỉ lấy trong danh mục của các tin gần nhất (điểm ≥ điểm cao nhất − 0,05,
+  `SAME_KIND_MARGIN`). Đo trên DB dev: máy ảnh → toàn Máy ảnh; Casio → chỉ Đồng hồ; nồi cơm → chỉ Nhà bếp;
+  các tin xa hơn đã lạc loại. Không có tin gần → không giới thiệu phiên nào.
+  `AdvisorCatalog::categories()`, `promoted($limit, $categoryIds, $except)`. Sàn chưa có tài liệu nào → trả lời sẵn.
+- Gemini thật: "máy ảnh film" không còn gợi ý xe Cub, không chào; "Casio A158" có dòng trống giữa các phần.
+- AdvisorTest: phiên ống kính cùng danh mục máy ảnh được giới thiệu, xe Cub kết thúc sớm hơn thì không;
+  4 trường hợp `ungreeted()`. AdvisorTest 11/11, pint pass.
+
 ## Test
 - `AdvisorTest`: thay test câu từ chối cố định bằng test mới — dấu bị bỏ, `outside_data`/`note` đúng, câu
   trả lời từ dữ liệu không có ghi chú, quy tắc mới có trong `SYSTEM`.

@@ -137,17 +137,37 @@ class AdvisorCatalog
     }
 
     /**
-     * Các phiên đấu giá sắp kết thúc sớm nhất để giới thiệu thêm.
+     * Danh mục của các tin / phiên đấu giá.
      *
-     * The soonest upcoming or running auctions, to introduce even when the question is about something else.
+     * The categories of these listings and auctions.
+     *
+     * @param  list<array{type: string, id: int}>  $refs
+     * @return list<int>
      */
-    public function promoted(int $limit, array $exceptIds = []): array
+    public function categories(array $refs): array
     {
-        if ($limit < 1) {
+        $ids = fn (string $type): array => array_column(array_filter($refs, fn (array $ref): bool => $ref['type'] === $type), 'id');
+        $products = [...$ids('PRODUCT'), ...Auction::whereIn('id', $ids('AUCTION'))->pluck('product_id')->all()];
+
+        return Product::whereIn('id', $products)->distinct()->pluck('category_id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    /**
+     * Các phiên đấu giá cùng danh mục, sắp kết thúc sớm nhất, để giới thiệu thêm.
+     *
+     * The soonest upcoming or running auctions of the same kinds of item, to introduce as well; none without a kind.
+     *
+     * @param  list<int>  $categoryIds
+     */
+    public function promoted(int $limit, array $categoryIds, array $exceptIds = []): array
+    {
+        if ($limit < 1 || $categoryIds === []) {
             return [];
         }
 
-        return $this->auctions()->whereNotIn('auctions.id', $exceptIds)->orderBy('ends_at')->orderBy('auctions.id')->limit($limit)->pluck('auctions.id')
+        return $this->auctions()->whereNotIn('auctions.id', $exceptIds)
+            ->whereIn('auctions.product_id', Product::query()->select('id')->whereIn('category_id', $categoryIds))
+            ->orderBy('ends_at')->orderBy('auctions.id')->limit($limit)->pluck('auctions.id')
             ->map(fn ($id): array => ['type' => 'AUCTION', 'id' => (int) $id])->all();
     }
 

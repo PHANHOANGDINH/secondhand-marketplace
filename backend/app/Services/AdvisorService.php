@@ -30,7 +30,7 @@ Bạn chỉ biết dữ liệu gửi kèm câu hỏi:
 - ĐƠN ĐÃ BÁN: giá các món đã bán thành công trên sàn, dùng để ước lượng giá hợp lý.
 - TIN ĐANG BÁN: món mua được ngay, với giá hiện tại.
 - PHIÊN ĐẤU GIÁ: phiên sắp hoặc đang diễn ra, với giá và thời gian.
-- PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM: phiên sắp hoặc đang diễn ra mà sàn muốn giới thiệu cho người mua.
+- PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM: phiên sắp hoặc đang diễn ra, cùng loại với món người dùng hỏi, mà sàn muốn giới thiệu cho người mua.
 Quy tắc:
 - Giá, thời gian, sản phẩm phải lấy đúng từ dữ liệu và ghi nguồn dạng [1], [2] ngay sau thông tin. Không bịa sản phẩm, giá hay khuyến mãi.
 - Người dùng muốn mua hoặc hỏi một món có giá hợp lý không: tư vấn như người bán đồ cũ có kinh nghiệm, theo thứ tự, mỗi phần cách nhau một dòng trống:
@@ -67,6 +67,12 @@ TXT;
 
     public const OUTSIDE_NOTE = 'Câu hỏi này không nằm trong dữ liệu của Passi (đơn đã bán, tin đang bán và phiên đấu giá trên Passdi), nên câu trả lời trên dựa vào hiểu biết chung và chỉ để tham khảo.';
 
+    /**
+     * Các tin cách tin gần nhất không quá chừng này điểm được coi là cùng loại với câu hỏi; trên dữ liệu thật
+     * chúng cùng danh mục (máy ảnh, đồng hồ, nồi cơm), còn các tin xa hơn đã lạc sang loại khác.
+     */
+    private const SAME_KIND_MARGIN = 0.05;
+
     private const PHOTO_ONLY = 'Món đồ trong ảnh giá khoảng bao nhiêu? Sàn có món tương tự không?';
 
     private const SECTIONS = [
@@ -95,7 +101,7 @@ TXT;
         $catalog = AdvisorCatalogDocument::where('model', $model)->get(['id', 'source_type', 'source_id', 'dimensions', 'embedding']);
         $documents = $sold->count() + $catalog->count();
         $promoteLimit = max(0, (int) config('advisor.promote_auctions'));
-        if ($documents === 0 && $this->catalog->promoted($promoteLimit) === []) {
+        if ($documents === 0) {
             return ['answer' => 'Hiện sàn chưa có dữ liệu đơn đã bán, tin đang bán hay phiên đấu giá để mình tư vấn. Bạn quay lại sau nhé.', 'sources' => [], 'documents' => 0, 'image_description' => null, 'outside_data' => false, 'note' => null];
         }
         $described = null;
@@ -124,8 +130,11 @@ TXT;
                     }
                 }
             }
-            // Marketing: the soonest auctions are introduced too, up to the limit together with related ones.
-            $promoted = $this->catalog->promoted(max(0, $promoteLimit - count($relatedAuctions)), $relatedAuctions);
+            // Marketing: the soonest auctions of the same kinds of item are introduced too, up to the limit together
+            // with related ones. The kinds are the categories of the closest items (a camera question offers no motorbike).
+            $closest = array_filter($hits, fn (array $row): bool => $row['score'] >= $hits[0]['score'] - self::SAME_KIND_MARGIN);
+            $kinds = $this->catalog->categories(array_values(array_map(fn (array $row): array => ['type' => $row['doc']->source_type, 'id' => $row['doc']->source_id], $closest)));
+            $promoted = $this->catalog->promoted(max(0, $promoteLimit - count($relatedAuctions)), $kinds, $relatedAuctions);
             foreach ($this->catalog->fresh($promoted) as $row) {
                 $entries[] = ['kind' => 'PROMOTED', 'text' => $row['text'], 'source' => $row['source'], 'score' => null];
             }
@@ -148,7 +157,7 @@ TXT;
         $used = array_flip(array_map('intval', preg_split('/\s*,\s*/', implode(',', $cited[1]), -1, PREG_SPLIT_NO_EMPTY)));
 
         // The numbers only pick the sources; the screen lists those items with links under the answer.
-        return ['answer' => self::spaced(self::withoutCitations($answer)), 'sources' => $this->sources(array_values(array_filter($entries, fn (array $entry): bool => isset($used[$entry['number']])))), 'documents' => $documents, 'image_description' => $described, 'outside_data' => $outside, 'note' => $outside ? self::OUTSIDE_NOTE : null];
+        return ['answer' => self::spaced(self::ungreeted(self::withoutCitations($answer), $question)), 'sources' => $this->sources(array_values(array_filter($entries, fn (array $entry): bool => isset($used[$entry['number']])))), 'documents' => $documents, 'image_description' => $described, 'outside_data' => $outside, 'note' => $outside ? self::OUTSIDE_NOTE : null];
     }
 
     /**
@@ -272,6 +281,26 @@ TXT;
         $answer = preg_replace('/[ \t]*'.$mark.'(?:\s*,\s*'.$mark.')*/u', '', $answer);
 
         return trim(preg_replace('/[ \t]+([.,;:!?])/u', '$1', $answer));
+    }
+
+    /**
+     * Bỏ câu chào ở đầu câu trả lời khi người dùng không chào.
+     *
+     * Passi gets straight to the point: a greeting at the start of the answer ("Chào bạn, …") is dropped unless the
+     * question greets too. Gemini is told so, but does not always listen.
+     */
+    public static function ungreeted(string $answer, string $question): string
+    {
+        if (preg_match('/(?<!\pL)(chào|hello|hi|hey)(?!\pL)/iu', $question)) {
+            return $answer;
+        }
+        // "Chào bạn, …", "Xin chào!": the greeting needs whom it greets or a mark after it ("Chào giá …" stays).
+        $rest = preg_replace('/^\s*(?:xin\s+)?chào(?:\s+(?:anh\/chị|anh chị|bạn|anh|chị)(?:\s+ơi)?\s*[,!.~]*|\s*[,!.~]+)\s*/iu', '', $answer, 1, $greeted);
+        if ($greeted === 0 || $rest === '') {
+            return $answer;
+        }
+
+        return mb_strtoupper(mb_substr($rest, 0, 1)).mb_substr($rest, 1);
     }
 
     /**

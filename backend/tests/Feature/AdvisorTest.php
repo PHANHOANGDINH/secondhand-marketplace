@@ -67,9 +67,12 @@ class AdvisorTest extends TestCase
         return Product::factory()->active()->create(['name' => $name, 'price' => $price, 'condition' => 'LIKE_NEW', 'stock_quantity' => 2, 'description' => "{$name} còn đẹp.\n\nTin minh họa cho đồ án."]);
     }
 
-    private function auction(string $name, string $status = 'SCHEDULED'): Auction
+    private function auction(string $name, string $status = 'SCHEDULED', ?int $categoryId = null): Auction
     {
         $product = $this->listing($name, '9000000.00');
+        if ($categoryId !== null) {
+            $product->update(['category_id' => $categoryId]);
+        }
 
         return Auction::factory()->create(['product_id' => $product->id, 'status' => AuctionStatus::from($status), 'start_price' => '5000000.00', 'current_price' => '5000000.00', 'bid_increment' => '100000.00',
             'starts_at' => $status === 'SCHEDULED' ? now()->addDay() : now()->subHour(), 'ends_at' => now()->addDays(3)]);
@@ -179,7 +182,7 @@ class AdvisorTest extends TestCase
         config(['advisor.promote_auctions' => 1]);
         // Gemini groups citations ("[1, 2]") and writes Markdown; both are handled.
         $this->fakeGemini('**Máy ảnh**: đã bán 3.500.000 ₫, đang bán rẻ hơn [1, 2].
-* Ngoài ra có phiên đấu giá xe Cub [3].');
+* Ngoài ra có phiên đấu giá ống kính Helios [3].');
         $sold = $this->sold('Máy ảnh Canon AE-1', '3500000.00');
         $listing = $this->listing('Máy ảnh Canon AE-1 Program', '3900000.00');
         $listing->images()->delete();
@@ -187,7 +190,9 @@ class AdvisorTest extends TestCase
         ProductImage::factory()->create(['product_id' => $listing->id, 'image_path' => 'products/ae1.jpg', 'is_primary' => true, 'sort_order' => 1]);
         $gone = $this->listing('Máy ảnh Canon đã bán mất', '3000000.00');
         $this->sold('iPhone 11 64GB', '5200000.00');
-        $auction = $this->auction('Xe Honda Super Cub 1958');
+        // Only auctions of the same kind are introduced: a lens in the camera category, not the sooner motorbike.
+        $this->auction('Xe Honda Super Cub 1958')->forceFill(['ends_at' => now()->addDay()->addHour()])->save();
+        $auction = $this->auction('Ống kính Helios 44-2', categoryId: $listing->category_id);
         $this->artisan('advisor:index')->assertSuccessful();
         // After indexing: a new price, and one listing sold elsewhere.
         $listing->update(['price' => '3600000.00', 'compare_at_price' => '3900000.00']);
@@ -196,11 +201,11 @@ class AdvisorTest extends TestCase
         $this->postJson('/api/v1/advisor/chat', ['message' => 'Máy ảnh film giá bao nhiêu?'])->assertUnauthorized();
         $this->login($this->buyer);
         $response = $this->postJson('/api/v1/advisor/chat', ['message' => 'Máy ảnh film giá bao nhiêu?', 'history' => [['role' => 'user', 'text' => 'Chào bạn'], ['role' => 'model', 'text' => 'Chào bạn, mình giúp gì được?']]])
-            ->assertOk()->assertJsonPath('data.documents', 5)->assertJsonCount(3, 'data.sources')
+            ->assertOk()->assertJsonPath('data.documents', 6)->assertJsonCount(3, 'data.sources')
             // The marks pick the sources and are then dropped: the items are listed with links under the answer.
             ->assertJsonPath('data.answer', 'Máy ảnh: đã bán 3.500.000 ₫, đang bán rẻ hơn.
 
-- Ngoài ra có phiên đấu giá xe Cub.');
+- Ngoài ra có phiên đấu giá ống kính Helios.');
         $response->assertJsonPath('data.sources.0', ['number' => 1, 'kind' => 'SOLD', 'product_name' => 'Máy ảnh Canon AE-1', 'price' => '3500000.00', 'quantity' => 1, 'sold_month' => $sold->shopOrder->completed_at->setTimezone('Asia/Ho_Chi_Minh')->format('m/Y'), 'route' => null, 'image' => null]);
         // Listings and auctions come with their photo and condition, for the cards under the answer.
         $response->assertJsonPath('data.sources.1.condition', 'như mới')->assertJsonPath('data.sources.1.image', Storage::disk('public')->url('products/ae1.jpg'))
@@ -214,7 +219,8 @@ class AdvisorTest extends TestCase
         $this->assertStringContainsString("ĐƠN ĐÃ BÁN (giá đã bán thật, để tham khảo):\n[1]\nSản phẩm đã bán: Máy ảnh Canon AE-1", $prompt);
         $this->assertStringContainsString("TIN ĐANG BÁN (mua được ngay):\n[2]\nTin đang bán (mua được ngay): Máy ảnh Canon AE-1 Program\nGiá: 3.600.000 ₫ (giá gốc 3.900.000 ₫)", $prompt);
         $this->assertStringContainsString("PHIÊN ĐẤU GIÁ:\n(không có)", $prompt);
-        $this->assertStringContainsString("PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM:\n[3]\nPhiên đấu giá: Xe Honda Super Cub 1958\nSắp diễn ra, bắt đầu lúc", $prompt);
+        $this->assertStringContainsString("PHIÊN ĐẤU GIÁ NÊN GIỚI THIỆU THÊM:\n[3]\nPhiên đấu giá: Ống kính Helios 44-2\nSắp diễn ra, bắt đầu lúc", $prompt);
+        $this->assertStringNotContainsString('Honda', $prompt);
         $this->assertStringContainsString('Chưa có lượt trả giá', $prompt);
         $this->assertStringNotContainsString('đã bán mất', $prompt);
         $this->assertStringNotContainsString('iPhone', $prompt);
@@ -364,6 +370,11 @@ class AdvisorTest extends TestCase
         $offer = 'Bạn có thể quan tâm đến một số món đang được đấu giá trên sàn để săn thêm giá hời hơn nhé:';
         $this->assertSame("Giá hợp lý.\n\n{$offer}\n- Xe Cub", AdvisorService::spaced("Giá hợp lý.\n{$offer}\n- Xe Cub"));
         $this->assertSame("Giá hợp lý.\n\n{$offer}", AdvisorService::spaced("Giá hợp lý.\n\n\n{$offer}"));
+        // A greeting opening the answer is dropped unless the question greets too.
+        $this->assertSame('Sàn có 4 máy ảnh film.', AdvisorService::ungreeted('Chào bạn, sàn có 4 máy ảnh film.', 'Có máy ảnh film không?'));
+        $this->assertSame('Mình thấy tin Casio.', AdvisorService::ungreeted('Xin chào bạn! Mình thấy tin Casio.', ''));
+        $this->assertSame('Chào bạn! Mình là Passi.', AdvisorService::ungreeted('Chào bạn! Mình là Passi.', 'chào Passi'));
+        $this->assertSame('Chào giá 300.000 ₫ là hợp lý.', AdvisorService::ungreeted('Chào giá 300.000 ₫ là hợp lý.', 'Giá này ổn không?'));
         // Gemini often runs the parts together: each paragraph and each list gets its own block.
         $this->assertSame(
             "Giá từ 3.300.000 ₫ đến 4.000.000 ₫.\n\n- Canon AE-1, giá 3.500.000 ₫\n- Pentax K1000, giá 3.300.000 ₫\n\nKiểm tra màn trập.\n\nNên thương lượng.",

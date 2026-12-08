@@ -429,14 +429,16 @@ it('dropping a listing link on the closed robot opens the chat; other links and 
   expect(w.get('[data-advisor-error]').text()).toBe('Tin này không còn trên sàn.')
 })
 
-it('Passi can be dragged around the screen, keeps its spot, and goes back to the corner on request', async () => {
+const pointer = (type, x, y, target = window) =>
+  target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }))
+const tick = () => new Promise((resolve) => setTimeout(resolve))
+
+it('Passi is a chat head: dragged anywhere, it slides to the nearer side, keeps its spot and can go back to the corner', async () => {
   localStorage.clear()
   const wrapper = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
   wrappers.push(wrapper)
   const robot = wrapper.get('[data-advisor-toggle]')
-  const pointer = (type, x, y, target = window) =>
-    target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }))
-  // jsdom lays nothing out: the robot reads as a 72 px box at the top left of a 1024 × 768 window.
+  // jsdom lays nothing out: the robot reads as a 64 px circle at the top left of a 1024 × 768 window.
   pointer('pointerdown', 10, 10, robot.element)
   pointer('pointermove', 12, 12)
   expect(wrapper.get('.advisor').classes()).not.toContain('is-dragging')
@@ -444,31 +446,108 @@ it('Passi can be dragged around the screen, keeps its spot, and goes back to the
   await wrapper.vm.$nextTick()
   expect(wrapper.get('.advisor').classes()).toContain('is-dragging')
   expect(wrapper.get('.advisor').attributes('style')).toContain('left: 200px; top: 100px')
+  // While it is dragged, the × to drop it on waits at the bottom.
+  expect(wrapper.find('[data-advisor-trash]').exists()).toBe(true)
   pointer('pointerup', 210, 110)
+  await wrapper.vm.$nextTick()
+  // Let go on the left half: it slides to the left edge.
+  expect(wrapper.find('[data-advisor-trash]').exists()).toBe(false)
+  expect(wrapper.get('.advisor').classes()).toContain('is-snapping')
+  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 8px; top: 100px')
+  const saved = JSON.parse(localStorage.getItem('passi-spot'))
+  expect(saved.rx).toBe(0)
+  expect(saved.ry).toBeCloseTo(92 / (768 - 80))
   // The click that ends a drag does not open the chat.
   await robot.trigger('click')
   expect(wrapper.find('[data-advisor-panel]').exists()).toBe(false)
-  const saved = JSON.parse(localStorage.getItem('passi-spot'))
-  expect(saved.rx).toBeCloseTo(192 / (1024 - 88))
-  expect(saved.ry).toBeCloseTo(92 / (768 - 88))
   // Near the top, the chat opens below the robot and stays on screen.
-  await new Promise((resolve) => setTimeout(resolve))
+  await tick()
   await robot.trigger('click')
-  const panel = wrapper.get('[data-advisor-panel]')
-  expect(panel.attributes('style')).toContain('top: 84px')
-  // Dragging pushes the robot no further than the screen edge.
-  pointer('pointerdown', 230, 130, robot.element)
-  pointer('pointermove', 5000, 5000)
-  pointer('pointerup', 5000, 5000)
+  expect(wrapper.get('[data-advisor-panel]').attributes('style')).toContain('top: 76px')
+  // Dragged past the right edge, it stops at the edge and stays on the right.
+  pointer('pointerdown', 20, 110, robot.element)
+  pointer('pointermove', 5000, 300)
+  pointer('pointerup', 5000, 300)
   await wrapper.vm.$nextTick()
-  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 944px; top: 688px')
+  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 952px; top: 190px')
   // Another visit finds it where it was left.
   const again = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
   wrappers.push(again)
-  expect(again.get('.advisor').attributes('style')).toContain('left: 944px; top: 688px')
+  expect(again.get('.advisor').attributes('style')).toContain('left: 952px; top: 190px')
   // The keyboard way back: the button in the chat's header.
   await wrapper.get('[data-advisor-reset]').trigger('click')
   expect(wrapper.get('.advisor').attributes('style')).toBeUndefined()
   expect(localStorage.getItem('passi-spot')).toBeNull()
   expect(wrapper.find('[data-advisor-reset]').exists()).toBe(false)
+})
+
+it('dropping the robot on the × hides Passi for this visit, with an undo', async () => {
+  localStorage.clear()
+  sessionStorage.removeItem('passi-hidden')
+  const wrapper = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(wrapper)
+  // The × sits at the bottom middle (512, 704); near it, the robot settles on it.
+  pointer('pointerdown', 0, 0, wrapper.get('[data-advisor-toggle]').element)
+  pointer('pointermove', 470, 650)
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('[data-advisor-trash]').classes()).toContain('is-over')
+  expect(wrapper.get('.advisor').attributes('style')).toContain('left: 480px; top: 672px')
+  pointer('pointerup', 470, 650)
+  await wrapper.vm.$nextTick()
+  expect(wrapper.find('.advisor').exists()).toBe(false)
+  expect(wrapper.get('[data-advisor-undo]').text()).toContain('Đã ẩn Passi')
+  expect(sessionStorage.getItem('passi-hidden')).toBe('1')
+  // Its old spot is kept for when it comes back.
+  expect(localStorage.getItem('passi-spot')).toBeNull()
+  // Other pages of this visit have no Passi.
+  const elsewhere = mount(AdvisorChat, { attachTo: document.body, global: { plugins: [router()] } })
+  wrappers.push(elsewhere)
+  expect(elsewhere.find('.advisor').exists()).toBe(false)
+  expect(elsewhere.find('[data-advisor-undo]').exists()).toBe(false)
+  await wrapper.get('[data-advisor-show]').trigger('click')
+  expect(wrapper.find('[data-advisor-toggle]').exists()).toBe(true)
+  expect(wrapper.get('.advisor').attributes('style')).toBeUndefined()
+  expect(sessionStorage.getItem('passi-hidden')).toBeNull()
+})
+
+it('the chat reads like a messenger: time chips, times, seen marks and a count of new answers', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 8, 9, 41))
+  try {
+    let answer
+    api.request
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const w = await open()
+    await w.get('#advisor-input').setValue('Máy ảnh giá bao nhiêu?')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('[data-advisor-stamp]').map((chip) => chip.text())).toEqual(['09:41 Hôm nay'])
+    expect(w.get('[data-advisor-status]').text()).toBe('Đã gửi')
+    answer(reply({ sources: [] }))
+    await flushPromises()
+    expect(w.get('[data-advisor-status]').text()).toBe('Đã xem')
+    expect(w.findAll('[data-advisor-time]').map((time) => time.text())).toEqual(['09:41', '09:41'])
+    // Eleven minutes later the next question opens with a new time chip.
+    vi.setSystemTime(new Date(2026, 11, 8, 9, 52))
+    await w.get('#advisor-input').setValue('Còn loại rẻ hơn không?')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('[data-advisor-stamp]').map((chip) => chip.text())).toEqual([
+      '09:41 Hôm nay',
+      '09:52 Hôm nay',
+    ])
+    // Closed before the answer comes: the robot counts it.
+    await w.get('[data-advisor-toggle]').trigger('click')
+    answer(reply({ sources: [] }))
+    await flushPromises()
+    const robot = w.get('[data-advisor-toggle]')
+    expect(w.get('[data-advisor-unread]').text()).toBe('1')
+    expect(robot.attributes('aria-label')).toBe('Hỏi Passi, 1 trả lời mới')
+    await robot.trigger('click')
+    expect(w.find('[data-advisor-unread]').exists()).toBe(false)
+    expect(w.findAll('[data-advisor-turn]')).toHaveLength(4)
+  } finally {
+    vi.useRealTimers()
+  }
 })

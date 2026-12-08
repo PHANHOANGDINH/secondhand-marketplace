@@ -1,6 +1,6 @@
 <!-- Khung chat tư vấn giá với Passi. -->
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import AdvisorMascot from './AdvisorMascot.vue'
 import { useRoute } from 'vue-router'
@@ -219,14 +219,14 @@ async function showProduct(slug) {
       card.shop && `gian hàng ${card.shop}`,
       card.place,
     ].filter(Boolean)
-    turns.value.push({
+    addTurn({
       role: 'user',
       text: '',
       image: card.photo,
       imageAlt: `Ảnh tin ${card.name}`,
       context: `Mình thả tin "${card.name}" vào để xem thông tin.`,
     })
-    turns.value.push({
+    addTurn({
       role: 'model',
       text: 'Thông tin tin đăng bạn vừa thả vào:',
       listing: card,
@@ -250,6 +250,46 @@ async function scrollDown() {
   if (list.value) list.value.scrollTop = list.value.scrollHeight
 }
 const launcherMood = computed(() => (busy.value ? 'thinking' : bubble.value ? 'wave' : 'hello'))
+// The conversation reads like a messenger (Zalo): runs of turns from one side are grouped, Passi's face and the
+// time show on the last turn of a run, a time chip opens the chat and any gap over ten minutes, and the latest
+// question says whether Passi has answered it. Answers that arrive while the chat is closed are counted on
+// the robot.
+const RUN_BREAK = 10 * 60_000
+const unread = ref(0)
+function addTurn(turn) {
+  turns.value.push({ at: Date.now(), ...turn })
+  if (turn.role === 'model' && !open.value) unread.value++
+}
+const clock = (at) =>
+  new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+function stampOf(at) {
+  const day = new Date(at)
+  const today = day.toDateString() === new Date().toDateString()
+  return `${clock(at)} ${today ? 'Hôm nay' : day.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+}
+const thread = computed(() => {
+  const list = turns.value
+  let lastQuestion = -1
+  list.forEach((turn, index) => turn.role === 'user' && (lastQuestion = index))
+  return list.map((turn, index) => {
+    const before = list[index - 1]
+    const after = list[index + 1]
+    const opens = !before || turn.at - before.at > RUN_BREAK
+    const last = !after || after.role !== turn.role || after.at - turn.at > RUN_BREAK
+    let status = ''
+    if (index === lastQuestion) status = index === list.length - 1 ? 'Đã gửi' : 'Đã xem'
+    return {
+      turn,
+      index,
+      first: opens || before.role !== turn.role,
+      last,
+      stamp: opens ? stampOf(turn.at) : '',
+      time: last ? clock(turn.at) : '',
+      iso: new Date(turn.at).toISOString(),
+      status,
+    }
+  })
+})
 // Passi can be dragged anywhere on the screen, by the robot or by the chat's header. The spot is kept as a share
 // of the free width and height, so it survives a resize and the next visit. The chat and the hello bubble open
 // on the side of the robot that has room; dragging the chat by its header moves it in one piece, kept on screen.
@@ -275,16 +315,58 @@ const dragging = ref(false)
 // Where the open chat sits, relative to the robot; set when it opens or the robot moves, not while the chat
 // itself is dragged.
 const panelPlace = ref(null)
-const size = () => launcher.value?.offsetWidth || 72
+const size = () => launcher.value?.offsetWidth || 64
 // On a phone the tab bar takes the bottom of the screen: Passi and its chat stay above it.
 const floor = () => (props.aboveTabbar && viewport.value.width < 768 ? 88 : 0)
 const usable = () => viewport.value.height - floor()
+// Like a messenger chat head: let go of the robot and it slides to the nearer side of the screen; while it is
+// dragged a × waits at the bottom, and dropping the robot on it hides Passi for this visit (with an undo).
+const HIDE = 'passi-hidden'
+const hidden = ref(sessionStorage.getItem(HIDE) === '1')
+const undoShown = ref(false)
+const snapping = ref(false)
+const trash = ref(null)
+const overTrash = ref(false)
+let snapTimer = null
+let undoTimer = null
+function snap() {
+  if (!where.value) return
+  const rx = where.value.x + size() / 2 > viewport.value.width / 2 ? 1 : 0
+  if (spot.value.rx === rx) return
+  snapping.value = true
+  spot.value = { ...spot.value, rx }
+  localStorage.setItem(SPOT, JSON.stringify(spot.value))
+  clearTimeout(snapTimer)
+  snapTimer = setTimeout(() => (snapping.value = false), 350)
+  if (open.value) placePanel()
+}
+function hidePassi(before) {
+  spot.value = before
+  if (before) localStorage.setItem(SPOT, JSON.stringify(before))
+  else localStorage.removeItem(SPOT)
+  open.value = false
+  bubble.value = false
+  hidden.value = true
+  sessionStorage.setItem(HIDE, '1')
+  undoShown.value = true
+  clearTimeout(undoTimer)
+  undoTimer = setTimeout(() => (undoShown.value = false), 8000)
+}
+function showPassi() {
+  hidden.value = false
+  undoShown.value = false
+  sessionStorage.removeItem(HIDE)
+}
+watch(open, (now) => {
+  if (now) unread.value = 0
+  else snap()
+})
 const where = computed(() => {
   if (!spot.value) return null
   const room = (length) => Math.max(0, length - size() - 2 * EDGE)
   return {
-    x: EDGE + spot.value.rx * room(viewport.value.width),
-    y: EDGE + spot.value.ry * room(usable()),
+    x: Math.round(EDGE + spot.value.rx * room(viewport.value.width)),
+    y: Math.round(EDGE + spot.value.ry * room(usable())),
   }
 })
 function moveTo(x, y) {
@@ -377,6 +459,7 @@ function pressStart(event, from) {
     y: start.top,
     reach,
     moved: false,
+    before: spot.value,
   }
   window.addEventListener('pointermove', pressMove)
   window.addEventListener('pointerup', pressEnd)
@@ -398,6 +481,16 @@ function pressMove(event) {
     x = clamp(x, EDGE - press.reach.left, vw - EDGE - press.reach.right)
     y = clamp(y, EDGE - press.reach.top, vh - EDGE - press.reach.bottom)
   }
+  if (!press.reach) {
+    trash.value = { x: vw / 2, y: vh - 64 }
+    const centre = size() / 2
+    overTrash.value = Math.hypot(x + centre - trash.value.x, y + centre - trash.value.y) < 72
+    // Close to the ×, the robot settles on it.
+    if (overTrash.value) {
+      x = trash.value.x - centre
+      y = trash.value.y - centre
+    }
+  }
   moveTo(x, y)
   if (!press.reach && open.value) placePanel()
 }
@@ -410,9 +503,13 @@ function pressEnd() {
     swallowClick = true
     setTimeout(() => (swallowClick = false))
     localStorage.setItem(SPOT, JSON.stringify(spot.value))
+    if (overTrash.value) hidePassi(press.before)
+    else if (!press.reach) snap()
   }
   press = null
   dragging.value = false
+  trash.value = null
+  overTrash.value = false
 }
 function launcherClick() {
   if (swallowClick) {
@@ -435,6 +532,8 @@ onMounted(() => window.addEventListener('resize', measure))
 onUnmounted(() => {
   window.removeEventListener('resize', measure)
   pressEnd()
+  clearTimeout(snapTimer)
+  clearTimeout(undoTimer)
 })
 async function toggle() {
   open.value = !open.value
@@ -467,7 +566,7 @@ async function send(text = draft.value) {
   const history = turns.value
     .slice(-6)
     .map(({ role, text: said, context }) => ({ role, text: context || said }))
-  turns.value.push({ role: 'user', text: message, image: sent?.url })
+  addTurn({ role: 'user', text: message, image: sent?.url })
   draft.value = ''
   photo.value = null
   error.value = ''
@@ -481,7 +580,7 @@ async function send(text = draft.value) {
         : '(Ảnh một món đồ)'
       turns.value[turns.value.length - 1].context = message ? `${message}\n${seen}` : seen
     }
-    turns.value.push({
+    addTurn({
       role: 'model',
       text: reply.answer,
       sources: reply.sources,
@@ -510,10 +609,26 @@ function keydown(event) {
 </script>
 <template>
   <div
+    v-if="!hidden"
     class="advisor"
-    :class="{ 'above-tabbar': aboveTabbar, 'is-moved': spot, 'is-dragging': dragging }"
+    :class="{
+      'above-tabbar': aboveTabbar,
+      'is-moved': spot,
+      'is-dragging': dragging,
+      'is-snapping': snapping,
+    }"
     :style="rootStyle"
   >
+    <div
+      v-if="trash"
+      class="advisor-trash"
+      :class="{ 'is-over': overTrash }"
+      :style="{ top: `${trash.y - 28}px` }"
+      aria-hidden="true"
+      data-advisor-trash
+    >
+      <AppIcon name="close" :size="22" />
+    </div>
     <section
       v-if="open"
       id="advisor-panel"
@@ -579,107 +694,121 @@ function keydown(event) {
             {{ text }}
           </button>
         </div>
-        <div
-          v-for="(turn, index) in turns"
+        <template
+          v-for="{ turn, index, first, last, stamp, time, iso, status } in thread"
           :key="index"
-          class="advisor-row"
-          :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
         >
-          <AdvisorMascot v-if="turn.role === 'model'" :size="28" />
-          <article
-            class="advisor-turn"
-            :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
-            :data-advisor-turn="turn.role"
+          <p v-if="stamp" class="advisor-stamp" data-advisor-stamp>{{ stamp }}</p>
+          <div
+            class="advisor-row"
+            :class="[
+              turn.role === 'user' ? 'is-user' : 'is-bot',
+              { 'is-first': first, 'is-last': last },
+            ]"
           >
-            <img
-              v-if="turn.image"
-              :src="turn.image"
-              :alt="turn.imageAlt || 'Ảnh món đồ bạn gửi'"
-              class="advisor-photo"
-              data-advisor-photo
-            />
-            <p v-if="turn.text" class="advisor-text">{{ turn.text }}</p>
-            <!-- a listing dropped onto the chat: its details, a link and a price question -->
-            <div v-if="turn.listing" class="advisor-listing" data-advisor-listing>
-              <RouterLink :to="`/products/${turn.listing.slug}`" class="advisor-listing-head">
-                <img v-if="turn.listing.photo" :src="turn.listing.photo" alt="" />
-                <span>
-                  <strong>{{ turn.listing.name }}</strong>
-                  <span class="advisor-listing-price"
-                    >{{ turn.listing.price
-                    }}<s v-if="turn.listing.compare">{{ turn.listing.compare }}</s
-                    ><em v-if="turn.listing.discount">-{{ turn.listing.discount }}%</em></span
-                  >
-                </span>
-              </RouterLink>
-              <dl class="advisor-listing-facts">
-                <template v-if="turn.listing.condition">
-                  <dt>Tình trạng</dt>
-                  <dd>{{ turn.listing.condition }}</dd>
-                </template>
-                <template v-if="turn.listing.auction">
-                  <dt>Đấu giá</dt>
-                  <dd>{{ turn.listing.auction }}</dd>
-                </template>
-                <template v-if="turn.listing.shop">
-                  <dt>Gian hàng</dt>
-                  <dd>
-                    {{ turn.listing.shop
-                    }}<template v-if="turn.listing.place"> · {{ turn.listing.place }}</template>
-                  </dd>
-                </template>
-                <template v-if="turn.listing.rating">
-                  <dt>Đánh giá</dt>
-                  <dd>{{ turn.listing.rating }}/5 ({{ turn.listing.reviews }} lượt)</dd>
-                </template>
-                <template v-if="turn.listing.stock !== null">
-                  <dt>Còn</dt>
-                  <dd>{{ turn.listing.stock }} sản phẩm</dd>
-                </template>
-              </dl>
-              <p v-if="turn.listing.about" class="advisor-listing-about">
-                {{ turn.listing.about }}
-              </p>
-              <div class="advisor-listing-actions">
-                <RouterLink :to="`/products/${turn.listing.slug}`" class="btn btn-sm btn-primary"
-                  >Xem tin</RouterLink
-                >
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-secondary"
-                  :disabled="busy"
-                  data-advisor-listing-ask
-                  @click="askAbout(turn.listing)"
-                >
-                  Giá này có hợp lý không?
-                </button>
-              </div>
-            </div>
-            <!-- the items the answer mentions, without numbers: each with its link -->
-            <ul v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
-              <li
-                v-for="source in turn.sources"
-                :key="source.number"
-                :data-source-kind="source.kind"
-              >
-                <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
-                  kindLabel(source)
-                }}</span>
-                <RouterLink v-if="source.route" :to="source.route">{{
-                  source.product_name
-                }}</RouterLink>
-                <span v-else>{{ source.product_name }}</span>
-                <small class="d-block text-secondary">{{ detail(source) }}</small>
-              </li>
-            </ul>
-          </article>
-        </div>
-        <div v-if="busy" class="advisor-row is-bot" data-advisor-busy>
-          <AdvisorMascot :size="28" mood="thinking" />
-          <p class="advisor-typing small text-secondary">
-            Passi đang tìm trong dữ liệu của sàn<span class="advisor-dots" aria-hidden="true"
-              ><span>.</span><span>.</span><span>.</span></span
+            <span v-if="turn.role === 'model'" class="advisor-avatar"
+              ><AdvisorMascot v-if="last" :size="28"
+            /></span>
+            <article
+              class="advisor-turn"
+              :class="turn.role === 'user' ? 'is-user' : 'is-bot'"
+              :data-advisor-turn="turn.role"
             >
+              <img
+                v-if="turn.image"
+                :src="turn.image"
+                :alt="turn.imageAlt || 'Ảnh món đồ bạn gửi'"
+                class="advisor-photo"
+                data-advisor-photo
+              />
+              <p v-if="turn.text" class="advisor-text">{{ turn.text }}</p>
+              <!-- a listing dropped onto the chat: its details, a link and a price question -->
+              <div v-if="turn.listing" class="advisor-listing" data-advisor-listing>
+                <RouterLink :to="`/products/${turn.listing.slug}`" class="advisor-listing-head">
+                  <img v-if="turn.listing.photo" :src="turn.listing.photo" alt="" />
+                  <span>
+                    <strong>{{ turn.listing.name }}</strong>
+                    <span class="advisor-listing-price"
+                      >{{ turn.listing.price
+                      }}<s v-if="turn.listing.compare">{{ turn.listing.compare }}</s
+                      ><em v-if="turn.listing.discount">-{{ turn.listing.discount }}%</em></span
+                    >
+                  </span>
+                </RouterLink>
+                <dl class="advisor-listing-facts">
+                  <template v-if="turn.listing.condition">
+                    <dt>Tình trạng</dt>
+                    <dd>{{ turn.listing.condition }}</dd>
+                  </template>
+                  <template v-if="turn.listing.auction">
+                    <dt>Đấu giá</dt>
+                    <dd>{{ turn.listing.auction }}</dd>
+                  </template>
+                  <template v-if="turn.listing.shop">
+                    <dt>Gian hàng</dt>
+                    <dd>
+                      {{ turn.listing.shop
+                      }}<template v-if="turn.listing.place"> · {{ turn.listing.place }}</template>
+                    </dd>
+                  </template>
+                  <template v-if="turn.listing.rating">
+                    <dt>Đánh giá</dt>
+                    <dd>{{ turn.listing.rating }}/5 ({{ turn.listing.reviews }} lượt)</dd>
+                  </template>
+                  <template v-if="turn.listing.stock !== null">
+                    <dt>Còn</dt>
+                    <dd>{{ turn.listing.stock }} sản phẩm</dd>
+                  </template>
+                </dl>
+                <p v-if="turn.listing.about" class="advisor-listing-about">
+                  {{ turn.listing.about }}
+                </p>
+                <div class="advisor-listing-actions">
+                  <RouterLink :to="`/products/${turn.listing.slug}`" class="btn btn-sm btn-primary"
+                    >Xem tin</RouterLink
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    :disabled="busy"
+                    data-advisor-listing-ask
+                    @click="askAbout(turn.listing)"
+                  >
+                    Giá này có hợp lý không?
+                  </button>
+                </div>
+              </div>
+              <!-- the items the answer mentions, without numbers: each with its link -->
+              <ul v-if="turn.sources?.length" class="advisor-sources" data-advisor-sources>
+                <li
+                  v-for="source in turn.sources"
+                  :key="source.number"
+                  :data-source-kind="source.kind"
+                >
+                  <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
+                    kindLabel(source)
+                  }}</span>
+                  <RouterLink v-if="source.route" :to="source.route">{{
+                    source.product_name
+                  }}</RouterLink>
+                  <span v-else>{{ source.product_name }}</span>
+                  <small class="d-block text-secondary">{{ detail(source) }}</small>
+                </li>
+              </ul>
+              <time v-if="time" class="advisor-time" :datetime="iso" data-advisor-time>{{
+                time
+              }}</time>
+            </article>
+          </div>
+          <p v-if="status" class="advisor-status" data-advisor-status>{{ status }}</p>
+        </template>
+        <div v-if="busy" class="advisor-row is-bot is-first is-last" data-advisor-busy>
+          <span class="advisor-avatar"><AdvisorMascot :size="28" mood="thinking" /></span>
+          <p class="advisor-turn is-bot advisor-typing">
+            <span class="advisor-dots" aria-hidden="true"
+              ><span></span><span></span><span></span
+            ></span>
+            <span>Passi đang tìm trong dữ liệu của sàn…</span>
           </p>
         </div>
       </div>
@@ -776,7 +905,9 @@ function keydown(event) {
       class="advisor-launcher"
       :aria-expanded="open"
       aria-controls="advisor-panel"
-      :aria-label="open ? 'Đóng khung tư vấn' : 'Hỏi Passi'"
+      :aria-label="
+        open ? 'Đóng khung tư vấn' : unread ? `Hỏi Passi, ${unread} trả lời mới` : 'Hỏi Passi'
+      "
       :title="open ? 'Đóng khung tư vấn' : 'Hỏi Passi · kéo để đổi chỗ'"
       data-advisor-toggle
       @pointerdown="pressStart($event, 'robot')"
@@ -785,8 +916,21 @@ function keydown(event) {
       @dragleave="dragLeave"
       @drop="dropOn"
     >
-      <AdvisorMascot :size="72" :mood="launcherMood" />
+      <AdvisorMascot :size="52" :mood="launcherMood" />
+      <span v-if="unread && !open" class="advisor-unread" aria-hidden="true" data-advisor-unread>{{
+        unread
+      }}</span>
     </button>
+  </div>
+  <div
+    v-else-if="undoShown"
+    class="advisor-undo"
+    :class="{ 'above-tabbar': aboveTabbar }"
+    role="status"
+    data-advisor-undo
+  >
+    Đã ẩn Passi trong lần truy cập này.
+    <button type="button" data-advisor-show @click="showPassi">Hiện lại</button>
   </div>
 </template>
 <style scoped>
@@ -909,19 +1053,100 @@ function keydown(event) {
 .advisor-launcher {
   cursor: grab;
   touch-action: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
   padding: 0;
-  border: 0;
-  background: none;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--primary-soft);
   line-height: 0;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 22%));
-  transition: transform 0.15s ease;
+  box-shadow: 0 6px 18px rgb(var(--shadow-rgb) / 28%);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+/* Answers that came while the chat was closed. */
+.advisor-unread {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+.advisor.is-snapping {
+  transition:
+    left 0.32s cubic-bezier(0.3, 1.35, 0.5, 1),
+    top 0.32s ease;
+}
+/* The × that a dragged robot can be dropped on. */
+.advisor-trash {
+  position: fixed;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  border: 2px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  background: var(--scrim);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  pointer-events: none;
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+  animation: advisor-pop 0.2s ease-out;
+}
+.advisor-trash.is-over {
+  background: var(--danger);
+  transform: scale(1.25);
+}
+.advisor-undo {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  z-index: 1040;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  font-size: 0.88rem;
+  transform: translateX(-50%);
+  animation: advisor-pop 0.3s ease-out;
+}
+.advisor-undo button {
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
 }
 .advisor-launcher:hover {
   transform: scale(1.06);
 }
 .advisor.is-dragging .advisor-launcher {
-  transform: scale(1.1) rotate(-6deg);
-  filter: drop-shadow(0 14px 18px rgb(0 0 0 / 28%));
+  transform: scale(1.1);
+  box-shadow: 0 14px 28px rgb(var(--shadow-rgb) / 34%);
 }
 .advisor-launcher:focus-visible {
   outline: 3px solid var(--bs-primary);
@@ -1016,7 +1241,15 @@ function keydown(event) {
   display: flex;
   align-items: flex-end;
   gap: 0.4rem;
-  max-width: 92%;
+  max-width: 88%;
+}
+.advisor-row.is-first {
+  margin-top: 0.6rem;
+}
+.advisor-avatar {
+  flex: none;
+  width: 28px;
+  line-height: 0;
 }
 .advisor-row.is-user {
   justify-self: end;
@@ -1027,10 +1260,11 @@ function keydown(event) {
 .advisor-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0.75rem;
+  padding: 0.5rem 0.75rem 1rem;
   display: grid;
   align-content: start;
-  gap: 0.6rem;
+  gap: 3px;
+  background: var(--surface-2);
 }
 .advisor-empty {
   display: grid;
@@ -1042,15 +1276,55 @@ function keydown(event) {
 }
 .advisor-turn {
   min-width: 0;
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / 10%);
 }
 .advisor-turn.is-user {
-  background: var(--bs-primary);
-  color: #fff;
+  border-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
 }
 .advisor-turn.is-bot {
-  background: var(--bs-tertiary-bg, #f2f4f3);
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+/* Inside a run the corners on the speaker's side tighten, as in a messenger. */
+.advisor-row.is-bot:not(.is-first) .advisor-turn {
+  border-top-left-radius: 4px;
+}
+.advisor-row.is-bot:not(.is-last) .advisor-turn {
+  border-bottom-left-radius: 4px;
+}
+.advisor-row.is-user:not(.is-first) .advisor-turn {
+  border-top-right-radius: 4px;
+}
+.advisor-row.is-user:not(.is-last) .advisor-turn {
+  border-bottom-right-radius: 4px;
+}
+.advisor-time {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+.advisor-stamp {
+  justify-self: center;
+  margin: 0.75rem 0 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.advisor-status {
+  justify-self: end;
+  margin: 0.15rem 0.2rem 0;
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 .advisor-text {
   margin: 0;
@@ -1083,9 +1357,22 @@ function keydown(event) {
   color: var(--bs-warning-text-emphasis, #6b4e00);
 }
 .advisor-typing {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
   margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+.advisor-dots {
+  display: inline-flex;
+  gap: 3px;
 }
 .advisor-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
   animation: advisor-dot 1.2s infinite;
 }
 .advisor-dots span:nth-child(2) {
@@ -1098,15 +1385,23 @@ function keydown(event) {
   0%,
   60%,
   100% {
-    opacity: 0.2;
+    opacity: 0.3;
+    transform: none;
   }
   30% {
     opacity: 1;
+    transform: translateY(-3px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .advisor-dots span {
+  .advisor-dots span,
+  .advisor-trash,
+  .advisor-undo {
     animation: none;
+  }
+  .advisor.is-snapping,
+  .advisor-trash {
+    transition: none;
   }
 }
 .advisor-form {
@@ -1142,6 +1437,9 @@ function keydown(event) {
   object-fit: cover;
 }
 @media (max-width: 767px) {
+  .advisor-undo.above-tabbar {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
   .advisor.above-tabbar {
     bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }

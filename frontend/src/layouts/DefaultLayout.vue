@@ -427,6 +427,13 @@ function closeAccountMenu(event) {
     display: none;
   }
 }
+/* A signed-in header at 992–1199px leaves the search little room: the area button keeps its pin (its name is
+   still in the aria-label) and the words go to the search field. */
+@media (min-width: 992px) and (max-width: 1199px) {
+  .is-member .marketplace-area span {
+    display: none;
+  }
+}
 /* The search takes every pixel left between the logo and the icons, and never less than it needs. */
 .marketplace-compact {
   flex: 1 1 auto;

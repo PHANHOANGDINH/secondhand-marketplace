@@ -70,3 +70,11 @@ Không thêm dữ liệu giả: mọi tin hiển thị đều đọc từ API c�
 ## Chưa kiểm
 - Các trang cần đăng nhập (người bán, quản trị, giỏ, đơn hàng, tài khoản).
 - Hero với đúng 2 tin có ảnh (đã có CSS riêng, chưa thấy trên dữ liệu thật).
+
+## Đợt 6: header khi đã đăng nhập, xem bằng mắt
+- Chrome 1440 / 1200 / 1024 px, trang chủ và `/products`, user giả phía trình duyệt: không tràn ngang; trang chủ
+  hiện Trang chủ · Đấu giá · Video.
+- Sửa: 992–1199 px, ô tìm kiếm trên `/products` chỉ còn ~90 px ("Bạn đang"). Nút khu vực giờ chỉ giữ icon ghim
+  ở khoảng này (tên vẫn trong `aria-label`), ô tìm kiếm rộng ~190 px. ≥ 1200 px không đổi.
+- Huy hiệu giỏ "—" trong ảnh chụp là do user giả không tải được giỏ (`CartLink`: `cart.count ?? '—'`), không phải lỗi.
+- vitest 657/657, oxlint/eslint sạch, build OK.

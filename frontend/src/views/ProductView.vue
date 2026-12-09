@@ -24,6 +24,7 @@ import ChatSellerButton from '../components/chat/ChatSellerButton.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import ProductSuggestions from '../components/ProductSuggestions.vue'
 import ShopMoreListings from '../components/ShopMoreListings.vue'
+import { usePurchaseFold } from '../composables/usePurchaseFold'
 const route = useRoute(),
   product = ref(null),
   busy = ref(false),
@@ -44,6 +45,11 @@ async function load() {
   }
 }
 watch(() => route.params.slug, load, { immediate: true })
+// Wide screens: the sticky purchase block folds while scrolling until only the buy buttons are left.
+const side = ref(null),
+  purchase = ref(null)
+const { progress: fold, watchFolds } = usePurchaseFold(side, purchase)
+watch(product, watchFolds, { flush: 'post' })
 // "tháng 10/2026" from the shop's creation date, when the API sends it.
 const joined = computed(() => {
   const time = Date.parse(product.value?.shop?.joined_at || '')
@@ -93,9 +99,17 @@ const joined = computed(() => {
           </dl>
         </section>
       </div>
-      <aside class="product-detail-side buyer-product-info">
-        <!-- Name, price and the buy form stay in view while the description is read. -->
-        <div class="product-purchase">
+      <aside ref="side" class="product-detail-side buyer-product-info">
+        <!-- Name, price and the buy form stay in view while the description is read; scrolling on, the
+             details fold away and only the buy buttons stay (wide screens). -->
+        <div
+          ref="purchase"
+          class="product-purchase"
+          :class="{ 'is-folded': fold >= 1 }"
+          :style="{ '--fold': fold }"
+          :data-fold-progress="fold"
+        >
+        <div class="purchase-fold is-head" data-fold><div>
         <h1 class="h3">{{ product.name }}</h1>
         <p class="buyer-product-price">
           {{ formatPrice(product.auction?.current_price || product.price) }}
@@ -118,6 +132,7 @@ const joined = computed(() => {
             product.category.name
           }}</RouterLink>
         </p>
+        </div></div>
         <div class="product-buy-bar">
           <p class="product-buy-summary" aria-hidden="true">
             <span>{{ product.name }}</span
@@ -125,8 +140,10 @@ const joined = computed(() => {
           </p>
           <AddToCart :key="product.id" :product="product" />
         </div>
+        <div class="purchase-fold is-tail" data-fold><div>
         <FavoriteButton :product="product" class="product-favorite" />
         <OfferPanel v-if="!product.auction" :key="`offer-${product.id}`" :product="product" />
+        </div></div>
         </div>
         <div class="product-seller">
           <p v-if="product.shop" class="buyer-shop-panel">
@@ -417,6 +434,67 @@ const joined = computed(() => {
   }
   .product-detail-main :deep(.marketplace-gallery) {
     order: -2;
+  }
+}
+.purchase-fold > div {
+  display: grid;
+  gap: var(--space-4);
+}
+.purchase-fold > div > * {
+  margin: 0;
+}
+/* Wide screens: the details above and below the buy form fold with the scroll (--fold 0…1, see usePurchaseFold).
+   A folded part is hidden from focus once fully folded. */
+@media (min-width: 992px) {
+  .product-purchase {
+    gap: 0;
+  }
+  .purchase-fold {
+    max-height: calc(var(--full, 9999px) * (1 - var(--fold, 0)));
+    overflow: hidden;
+    opacity: calc(1 - var(--fold, 0) * 1.5);
+  }
+  .purchase-fold.is-head > div {
+    padding-bottom: var(--space-4);
+  }
+  .purchase-fold.is-tail > div {
+    padding-top: var(--space-4);
+  }
+  .is-folded .purchase-fold {
+    visibility: hidden;
+  }
+  /* While folding, one line with the name and price takes the place of the heading. */
+  .product-buy-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    max-height: calc(var(--fold, 0) * 2rem);
+    margin: 0 0 calc(var(--fold, 0) * var(--space-2));
+    overflow: hidden;
+    opacity: var(--fold, 0);
+    font-size: 0.9rem;
+  }
+  .product-buy-summary span {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .product-buy-summary strong {
+    flex: none;
+    color: var(--price);
+  }
+  .product-buy-bar :deep(.form-label) {
+    max-height: calc((1 - var(--fold, 0)) * 2rem);
+    margin-bottom: calc((1 - var(--fold, 0)) * 0.5rem);
+    overflow: hidden;
+    opacity: calc(1 - var(--fold, 0) * 1.5);
+  }
+  /* Lifts off the content scrolling beneath it as it folds. */
+  .product-purchase {
+    box-shadow: 0 14px 22px -16px rgb(var(--shadow-rgb) / calc(var(--fold, 0) * 55%));
   }
 }
 /* Tablets and phones: the buy form stays reachable as a bar fixed to the bottom edge. */

@@ -276,13 +276,12 @@ onMounted(() => load())
         description="Tạo mã đầu tiên để người mua nhập khi đặt hàng."
       />
       <div v-if="rows.length" :class="admin ? 'admin-table-wrap' : 'seller-table-wrap'">
-        <table class="table" :class="admin ? 'admin-table' : 'seller-table'">
+        <table class="table voucher-table" :class="admin ? 'admin-table' : 'seller-table'">
           <thead>
             <tr>
               <th scope="col">Mã</th>
-              <th scope="col">Mức giảm</th>
-              <th scope="col">Điều kiện</th>
-              <th scope="col">Đã dùng / giới hạn</th>
+              <th scope="col">Ưu đãi</th>
+              <th scope="col">Đã dùng</th>
               <th scope="col">Thời gian</th>
               <th scope="col">Trạng thái</th>
               <th scope="col">Thao tác</th>
@@ -296,18 +295,24 @@ onMounted(() => load())
                   {{ voucher.scope === 'PLATFORM' ? 'Toàn sàn' : voucher.shop?.name || 'Gian hàng' }}
                 </div>
               </td>
-              <td data-label="Mức giảm" class="voucher-nowrap">{{ worth(voucher) }}</td>
-              <td data-label="Điều kiện" class="voucher-nowrap">
-                Đơn từ {{ formatPrice(voucher.min_order) }}
-                <div v-if="voucher.per_user_limit" class="small text-muted">
-                  Mỗi người {{ voucher.per_user_limit }} lượt
+              <td data-label="Ưu đãi">
+                <span class="voucher-worth">{{ worth(voucher) }}</span>
+                <div class="small text-muted">
+                  Đơn từ <span class="voucher-nowrap">{{ formatPrice(voucher.min_order) }}</span
+                  ><template v-if="voucher.per_user_limit"> · mỗi người {{ voucher.per_user_limit }} lượt</template>
                 </div>
               </td>
-              <td data-label="Đã dùng / giới hạn" data-voucher-usage>
-                {{ voucher.used_count }} / {{ voucher.usage_limit ?? 'không giới hạn' }}
+              <td data-label="Đã dùng">
+                <span class="voucher-nowrap" data-voucher-usage
+                  >{{ voucher.used_count }} / {{ voucher.usage_limit ?? 'không giới hạn' }}</span
+                >
+                <span v-if="voucher.usage_limit" class="voucher-usage-bar" aria-hidden="true"
+                  ><span :style="{ width: `${Math.min(100, (voucher.used_count / voucher.usage_limit) * 100)}%` }"></span
+                ></span>
               </td>
-              <td data-label="Thời gian" class="small">
-                {{ date(voucher.starts_at) }}<br />→ {{ date(voucher.ends_at) }}
+              <td data-label="Thời gian" class="small voucher-time">
+                <span>Từ {{ date(voucher.starts_at) }}</span>
+                <span>Đến {{ date(voucher.ends_at) }}</span>
               </td>
               <td data-label="Trạng thái">
                 <span class="buyer-status" :class="`buyer-status-${stateTones[voucher.state]}`">{{
@@ -315,7 +320,7 @@ onMounted(() => load())
                 }}</span>
               </td>
               <td data-label="Thao tác">
-                <div v-if="voucher.can_manage" class="d-flex gap-2 flex-wrap">
+                <div v-if="voucher.can_manage" class="voucher-actions">
                   <button
                     type="button"
                     class="btn btn-sm btn-outline-primary"
@@ -601,6 +606,44 @@ onMounted(() => load())
   .voucher-switch-tab :deep(svg) {
     display: none;
   }
+}
+/* Fits the content width without scrolling sideways: the shared seller/admin table sets wide first and last columns. */
+.voucher-table td:first-child,
+.voucher-table td:last-child {
+  min-width: 0;
+}
+.voucher-table td {
+  overflow-wrap: normal;
+}
+.voucher-worth {
+  font-weight: 600;
+}
+.voucher-usage-bar {
+  display: block;
+  width: 5rem;
+  height: 0.3rem;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+}
+.voucher-usage-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+}
+.voucher-time span {
+  display: block;
+  white-space: nowrap;
+}
+.voucher-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.voucher-actions .btn {
+  white-space: nowrap;
 }
 /* Amounts stay on one line: "20.000 ₫" must not break before the currency sign. */
 .voucher-nowrap {

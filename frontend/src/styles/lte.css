@@ -1,0 +1,140 @@
+/* AdminLTE 4 dashboard blocks, rewritten on the Passdi palette. Only .lte-* classes, so other pages are untouched. */
+.lte-tone-primary {
+  --lte-solid: #7a1f2b;
+  --lte-on: #fff;
+}
+.lte-tone-success {
+  --lte-solid: #15803d;
+  --lte-on: #fff;
+}
+.lte-tone-warning {
+  --lte-solid: #e9a23b;
+  --lte-on: #2e1218;
+}
+.lte-tone-danger {
+  --lte-solid: #b91c1c;
+  --lte-on: #fff;
+}
+.lte-tone-dark {
+  --lte-solid: #4a2c31;
+  --lte-on: #fff;
+}
+.lte-tone-muted {
+  --lte-solid: var(--surface-2);
+  --lte-on: var(--muted);
+}
+:root[data-theme='dark'] .lte-tone-primary {
+  --lte-solid: #9b2f3d;
+}
+:root[data-theme='dark'] .lte-tone-dark {
+  --lte-solid: #5b3a40;
+}
+.lte-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.lte-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.lte-stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.lte-progress-group + .lte-progress-group {
+  margin-top: var(--space-3);
+}
+.lte-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 0.3rem;
+  font-size: var(--font-size-small);
+}
+.lte-progress-head strong {
+  font-family: var(--font-money);
+}
+.lte-progress {
+  display: block;
+  height: 0.5rem;
+  overflow: hidden;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+}
+.lte-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--lte-solid);
+  border-radius: inherit;
+}
+.lte-table {
+  width: 100%;
+  font-size: 0.95rem;
+  margin: 0;
+  border-collapse: collapse;
+}
+.lte-table th,
+.lte-table td {
+  padding: 0.7rem var(--space-4);
+  vertical-align: middle;
+  border-top: 1px solid var(--border);
+}
+.lte-table thead th {
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  color: var(--muted);
+  text-align: left;
+  border-top: 0;
+}
+.lte-table .is-end {
+  text-align: right;
+}
+.lte-nowrap {
+  white-space: nowrap;
+}
+.lte-money {
+  font-family: var(--font-money);
+  white-space: nowrap;
+}
+.lte-footer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--primary-ink);
+  text-decoration: none;
+}
+.lte-footer-link:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1199px) {
+  .lte-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 991px) {
+  .lte-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 575px) {
+  .lte-row {
+    gap: var(--space-3);
+  }
+  .lte-table th,
+  .lte-table td {
+    padding: 0.6rem 0.5rem;
+  }
+  .lte-table th:first-child,
+  .lte-table td:first-child {
+    padding-left: var(--space-3);
+  }
+  .lte-hide-sm {
+    display: none;
+  }
+}

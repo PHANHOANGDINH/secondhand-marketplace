@@ -46,6 +46,8 @@ beforeEach(() => {
     orders_requiring_action: 4,
     live_auctions: 2,
     auctions_ending_soon: 1,
+    returns_requiring_action: 0,
+    offers_requiring_action: 3,
     low_stock_threshold: 5,
     ending_soon_minutes: 60,
   })
@@ -56,7 +58,13 @@ it('renders Vietnamese current action counts and exact filtered destinations', a
   const { wrapper } = await setup(ActionCenter)
   expect(wrapper.text()).toContain('Cần xử lý')
   expect(wrapper.text()).toContain('Đơn cần xử lý')
-  expect(wrapper.findAll('a')).toHaveLength(7)
+  expect(wrapper.findAll('a')).toHaveLength(9)
+  // Waiting on the seller: orders 4, offers 3, ending soon 1, out of stock 1, low stock 2, rejected 1.
+  expect(wrapper.get('[data-todo-summary]').text()).toContain('12 việc đang chờ bạn')
+  expect(wrapper.get('[data-todo="offers_requiring_action"]').classes()).toContain('is-hot')
+  expect(wrapper.get('[data-todo="returns_requiring_action"]').classes()).toContain('is-zero')
+  expect(wrapper.get('[data-todo="pending_products"]').classes()).not.toContain('is-hot')
+  expect(wrapper.find('a[href="/seller/returns"]').exists()).toBe(true)
   expect(wrapper.find('a[href="/seller/orders?action_required=1"]').exists()).toBe(true)
   expect(wrapper.find('a[href="/seller/auctions?ending_soon=1"]').exists()).toBe(true)
 })
@@ -66,7 +74,7 @@ it('action center shows errors and retries without fake metrics', async () => {
   expect(wrapper.findAll('a')).toHaveLength(0)
   await wrapper.find('button').trigger('click')
   await flushPromises()
-  expect(wrapper.findAll('a')).toHaveLength(7)
+  expect(wrapper.findAll('a')).toHaveLength(9)
 })
 it('initializes filter search sort and pagination from URL', async () => {
   await setup(Inventory, '/seller/inventory?filter=low_stock&sort=stock_asc&search=phím&page=2')

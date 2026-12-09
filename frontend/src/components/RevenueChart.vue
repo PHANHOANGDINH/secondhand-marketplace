@@ -20,6 +20,13 @@ function paint(target) {
     target.config.options.scales[axis].grid.color = grid
   }
 }
+// 2026-11-10 → 10/11 and 2026-11 → 11/2026 so the axis fits a phone without tilting.
+function shortPeriod(period) {
+  const day = /^\d{4}-(\d{2})-(\d{2})$/.exec(period ?? '')
+  if (day) return `${day[2]}/${day[1]}`
+  const month = /^(\d{4})-(\d{2})$/.exec(period ?? '')
+  return month ? `${month[2]}/${month[1]}` : period
+}
 function draw() {
   if (!canvas.value) return
   const labels = props.series.map((row) => row.period)
@@ -52,7 +59,16 @@ function draw() {
       animation: false,
       layout: { padding: { top: 12, right: 8 } },
       scales: {
-        x: { grid: { display: false }, ticks: {} },
+        x: {
+          grid: { display: false },
+          ticks: {
+            maxRotation: 0,
+            autoSkipPadding: 12,
+            callback(value) {
+              return shortPeriod(this.getLabelForValue(value))
+            },
+          },
+        },
         y: {
           beginAtZero: true,
           border: { display: false },

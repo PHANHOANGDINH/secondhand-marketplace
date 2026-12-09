@@ -2,9 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentMethod;
+use App\Enums\PriceOfferStatus;
+use App\Enums\ReturnStatus;
 use App\Enums\ShopStatus;
 use App\Models\Auction;
+use App\Models\PriceOffer;
 use App\Models\Product;
+use App\Models\ReturnRequest;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
@@ -89,6 +94,21 @@ class SellerInventoryService
             'out_of_stock_products' => $shop->status === ShopStatus::ACTIVE ? (int) $counts->out_of_stock_products : 0,
             'pending_products' => (int) $counts->pending_products, 'rejected_products' => (int) $counts->rejected_products,
             'orders_requiring_action' => $this->actionableOrders(ShopOrder::where('shop_id', $shop->id))->count(),
-            'live_auctions' => (int) $auctions->live_auctions, 'auctions_ending_soon' => (int) $auctions->auctions_ending_soon];
+            'live_auctions' => (int) $auctions->live_auctions, 'auctions_ending_soon' => (int) $auctions->auctions_ending_soon,
+            'returns_requiring_action' => $this->actionableReturns($shop)->count(),
+            'offers_requiring_action' => PriceOffer::where('shop_id', $shop->id)->where('status', PriceOfferStatus::PENDING)->where('expires_at', '>', $time)->count()];
+    }
+
+    /**
+     * Yêu cầu trả hàng đang chờ người bán: trả lời, xác nhận đã nhận hàng, hoặc hoàn tiền đơn COD.
+     *
+     * Returns waiting on the seller, matching the seller's actions in ReturnService (online refunds are the admin's).
+     */
+    private function actionableReturns(Shop $shop): Builder
+    {
+        return ReturnRequest::where('shop_id', $shop->id)
+            ->where(fn (Builder $q): Builder => $q->whereIn('status', [ReturnStatus::REQUESTED, ReturnStatus::RETURN_SHIPPING])
+                ->orWhere(fn (Builder $received): Builder => $received->where('status', ReturnStatus::RECEIVED)
+                    ->whereHas('shopOrder.order', fn (Builder $order): Builder => $order->where('payment_method', PaymentMethod::COD))));
     }
 }

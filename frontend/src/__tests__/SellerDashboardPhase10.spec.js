@@ -123,9 +123,52 @@ it('loads metrics and explains inventory, creation and completion scopes', async
   expect(wrapper.text()).toContain('Sản phẩm hiện tại')
   expect(wrapper.text()).toContain('Đơn được tạo trong kỳ')
   expect(wrapper.text()).toContain('Doanh thu từ đơn hoàn tất trong kỳ')
-  expect(wrapper.text()).toContain('2026-09-01 → 2026-09-30')
+  expect(wrapper.text()).toContain('01/09 – 30/09/2026 · so với 02/08 – 31/08/2026')
   expect(wrapper.get('[data-recent-order] a').attributes('href')).toBe('/seller/orders/17')
   expect(wrapper.get('[data-recent-order]').text()).toContain('Buyer')
+})
+it('compares the figures with the period just before, and still shows them without it', async () => {
+  // The page asks for the last 30 days (from today), then for the 30 days before them.
+  const current = reportPreset('30')
+  const day = 86400000
+  const start = Date.parse(`${current.from}T00:00:00Z`)
+  const iso = (time) => new Date(time).toISOString().slice(0, 10)
+  const before = { from: iso(start - 30 * day), to: iso(start - day) }
+  const earlier = {
+    ...stats,
+    total_revenue: '1000000.00',
+    completed_in_range: 4,
+    total_orders: 10,
+    cancelled_orders: 0,
+  }
+  dashboardApi.getSellerDashboard.mockImplementation(async (range) =>
+    range.from === before.from ? earlier : structuredClone(stats),
+  )
+  const { wrapper } = await setup()
+  expect(dashboardApi.getSellerDashboard).toHaveBeenCalledWith(before)
+  expect(dashboardApi.getSellerDashboard).toHaveBeenLastCalledWith(current)
+  const change = (key) => wrapper.get(`[data-kpi="${key}"] [data-change]`)
+  // 1.250.000,10 against 1.000.000: up a quarter; 2 completed against 4: down half.
+  expect(change('revenue').text()).toBe('↑ 25%')
+  expect(change('revenue').classes()).toContain('is-up')
+  expect(change('completed').text()).toBe('↓ 50%')
+  expect(change('completed').classes()).toContain('is-down')
+  expect(change('total_orders').text()).toBe('Không đổi')
+  // A rate moves in points (0% → 10%), and more cancelling is the bad direction.
+  expect(change('cancel').text()).toBe('↑ 10 điểm %')
+  expect(change('cancel').classes()).toContain('is-down')
+  expect(wrapper.get('[data-kpi="cancel"]').text()).toContain('10%')
+
+  // Without the comparison the figures still show, only without the change.
+  dashboardApi.getSellerDashboard.mockImplementation(async (range) => {
+    if (range.from === before.from) throw new Error('Offline')
+    return structuredClone(stats)
+  })
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('[data-total-revenue]').text()).toBe(formatPrice(revenue.total_revenue))
+  expect(wrapper.find('[data-change]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('so với')
 })
 it('renders Chart.js series and exact decimal tooltip/table, updates and destroys chart', async () => {
   const series = [{ period: '2026-09', revenue: '20000000000000.08', completed_orders: 3 }]
@@ -157,7 +200,7 @@ it('computes presets using Vietnam calendar across UTC midnight and month bounda
 it('applies seven day and current month presets to both endpoints', async () => {
   const { wrapper } = await setup()
   for (const preset of ['7', 'month']) {
-    await wrapper.get('#dashboard-preset').setValue(preset)
+    await wrapper.get(`[data-preset="${preset}"]`).trigger('click')
     await flushPromises()
     expect(dashboardApi.getSellerDashboard).toHaveBeenLastCalledWith(reportPreset(preset))
     expect(dashboardApi.getSellerRevenue).toHaveBeenLastCalledWith({
@@ -182,7 +225,7 @@ it('submits custom range and month grouping without shop/user fields', async () 
     to: '2026-03-31',
     group_by: 'month',
   })
-  expect(wrapper.get('#dashboard-preset').element.value).toBe('custom')
+  expect(wrapper.get('[data-preset="custom"]').attributes('aria-pressed')).toBe('true')
 })
 it('shows zero revenue and empty orders without inventing chart income', async () => {
   dashboardApi.getSellerDashboard.mockResolvedValue({ ...stats, recent_orders: [] })

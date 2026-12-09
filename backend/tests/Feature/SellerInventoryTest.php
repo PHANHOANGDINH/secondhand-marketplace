@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Models\Auction;
 use App\Models\Bid;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\PriceOffer;
 use App\Models\Product;
+use App\Models\ReturnRequest;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
@@ -228,6 +231,27 @@ class SellerInventoryTest extends TestCase
         $product = $this->product($shop, 'ACTIVE', 2);
         $product->delete();
         $this->patchJson('/api/v1/seller/products/'.$product->id, ['stock_quantity' => 0, 'expected_updated_at' => $product->updated_at->toISOString()])->assertNotFound();
+    }
+
+    public function test_returns_and_price_offers_waiting_on_the_seller_are_counted(): void
+    {
+        $shop = $this->shop();
+        $return = function (Shop $owner, string $status, string $method): void {
+            $part = ShopOrder::factory()->create(['order_id' => Order::factory()->create(['payment_method' => $method])->id, 'shop_id' => $owner->id]);
+            $item = OrderItem::factory()->create(['shop_order_id' => $part->id]);
+            ReturnRequest::query()->insert(['order_item_id' => $item->id, 'shop_order_id' => $part->id, 'buyer_id' => $part->order->buyer_id, 'shop_id' => $owner->id, 'status' => $status, 'reason' => 'DAMAGED', 'description' => 'Hỏng', 'evidence' => '[]', 'quantity' => 1, 'item_amount' => '100000.00', 'fee_payer' => 'SELLER', 'fee_amount' => '0.00', 'refund_amount' => '100000.00', 'respond_by' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
+        };
+        // The seller answers, receives the item back, and refunds cash orders; online refunds are the admin's.
+        foreach ([['REQUESTED', 'COD'], ['RETURN_SHIPPING', 'ZALOPAY'], ['RECEIVED', 'COD'], ['RECEIVED', 'ZALOPAY'], ['APPROVED', 'COD'], ['DISPUTED', 'COD'], ['REFUNDED', 'COD']] as [$status, $method]) {
+            $return($shop, $status, $method);
+        }
+        $return(Shop::factory()->create(), 'REQUESTED', 'COD');
+        // Offers wait on the seller while pending and not expired; a counter-offer waits on the buyer.
+        $product = $this->product($shop, 'ACTIVE', 2);
+        foreach ([['PENDING', now()->addDay()], ['PENDING', now()->subMinute()], ['COUNTERED', now()->addDay()]] as [$status, $expires]) {
+            PriceOffer::create(['product_id' => $product->id, 'buyer_id' => User::factory()->create()->id, 'shop_id' => $shop->id, 'status' => $status, 'quantity' => 1, 'list_price' => '500000.00', 'buyer_price' => '420000.00', 'held' => false, 'expires_at' => $expires]);
+        }
+        $this->getJson('/api/v1/seller/action-center')->assertOk()->assertJsonPath('data.returns_requiring_action', 3)->assertJsonPath('data.offers_requiring_action', 1);
     }
 
     public function test_inventory_queries_do_not_grow_per_product_and_summary_is_aggregate(): void

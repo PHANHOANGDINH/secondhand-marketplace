@@ -1,5 +1,6 @@
 <!-- Người bán: thu nhập và phí sàn. -->
 <script setup>
+import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { sellerFinance, submitFeeClaim } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
@@ -100,22 +101,28 @@ onMounted(() => run(load))
         }}
       </p>
       <div class="finance-cards">
-        <article class="workspace-panel" data-fee>
-          <span class="text-secondary small">Phí sàn cần nộp</span>
-          <strong class="finance-amount" :class="fee > 0 ? 'text-danger' : 'text-success'">{{
-            formatPrice(data.fee_owed)
-          }}</strong>
-          <span v-if="data.next_due" class="small" data-fee-due
+        <LteSmallBox
+          data-fee
+          :value="formatPrice(data.fee_owed)"
+          label="Phí sàn cần nộp"
+          icon="wallet"
+          :tone="fee > 0 ? 'danger' : 'success'"
+        >
+          <span v-if="data.next_due" data-fee-due
             >Cần nộp {{ formatPrice(data.next_due.amount) }} trước hết ngày
             {{ date(data.next_due.date) }}</span
           >
-          <span v-else class="small">Bạn đã nộp đủ phí sàn.</span>
-        </article>
-        <article class="workspace-panel" data-payout>
-          <span class="text-secondary small">Sàn cần chuyển cho bạn</span>
-          <strong class="finance-amount text-success">{{ formatPrice(data.payout_owed) }}</strong>
-          <span class="small">Tiền đơn ZaloPay (đủ 100%) và phần sàn bù mã giảm giá.</span>
-        </article>
+          <span v-else>Bạn đã nộp đủ phí sàn.</span>
+        </LteSmallBox>
+        <LteSmallBox
+          data-payout
+          :value="formatPrice(data.payout_owed)"
+          label="Sàn cần chuyển cho bạn"
+          icon="receipt"
+          tone="success"
+        >
+          <span>Tiền đơn ZaloPay (đủ 100%) và phần sàn bù mã giảm giá.</span>
+        </LteSmallBox>
         <article class="workspace-panel">
           <span class="text-secondary small">Cách tính</span>
           <p class="small mb-0">
@@ -276,10 +283,6 @@ onMounted(() => run(load))
   display: grid;
   gap: 0.25rem;
   align-content: start;
-}
-.finance-amount {
-  font-family: var(--font-money);
-  font-size: 1.6rem;
 }
 .fee-pay {
   margin-bottom: var(--space-4);

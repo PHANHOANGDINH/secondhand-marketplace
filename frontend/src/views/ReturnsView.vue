@@ -1,5 +1,6 @@
 <!-- Yêu cầu trả hàng (người bán và quản trị). -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import { onMounted, ref, watch } from 'vue'
 import { listAdminReturns, listSellerReturns } from '../api/return.api'
 import { useFeedback } from '../composables/useFeedback'
@@ -44,6 +45,10 @@ onMounted(() => load())
           ? 'Xử lý khiếu nại trả hàng và hoàn tiền cho đơn thanh toán ZaloPay.'
           : 'Yêu cầu trả hàng của người mua: phản hồi trong 48 giờ, nhận lại hàng và hoàn tiền đơn thanh toán khi nhận hàng.'
       "
+    />
+    <WorkspaceCounts
+      source="seller"
+      :items="[['returns_requiring_action', 'Trả hàng cần xử lý', 'refresh', 'danger', null]]"
     />
     <div class="returns-toolbar">
       <label class="visually-hidden" for="returns-status">Lọc theo trạng thái</label>

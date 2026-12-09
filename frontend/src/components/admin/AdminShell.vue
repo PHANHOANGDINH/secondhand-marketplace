@@ -5,7 +5,8 @@ import BrandLogo from '../ui/BrandLogo.vue'
 import ThemeToggle from '../ui/ThemeToggle.vue'
 import ModeSwitcher from '../layout/ModeSwitcher.vue'
 import NotificationBell from '../notifications/NotificationBell.vue'
-import { ref, watch } from 'vue'
+import { provide, ref, watch } from 'vue'
+import { workspaceKey } from '../lte/workspace'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import LogoutButton from '../LogoutButton.vue'
@@ -31,6 +32,7 @@ const links = [
   ['/admin/reports', 'Báo cáo vi phạm', 'flag'],
   ['/admin/vouchers', 'Mã giảm giá', 'ticket'],
 ]
+provide(workspaceKey, 'Quản trị')
 const active = (path) => route.path === path || route.path.startsWith(`${path}/`)
 watch(
   () => route.fullPath,

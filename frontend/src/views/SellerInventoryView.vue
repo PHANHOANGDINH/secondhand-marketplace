@@ -1,5 +1,6 @@
 <!-- Người bán: tồn kho. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -169,6 +170,10 @@ const activeFilters = computed(() => [
         >Quản lý sản phẩm</RouterLink
       ></PageHeader
     >
+    <WorkspaceCounts
+      source="seller"
+      :items="[['out_of_stock_products', 'Hết hàng', 'box', 'danger', '/seller/inventory?filter=out_of_stock'], ['low_stock_products', 'Sắp hết hàng', 'box', 'warning', '/seller/inventory?filter=low_stock'], ['rejected_products', 'Bị từ chối', 'flag', 'danger', '/seller/inventory?filter=rejected'], ['pending_products', 'Chờ duyệt', 'eye', 'dark', '/seller/inventory?filter=pending']]"
+    />
     <FilterSheet :active="activeFilters">
       <form class="seller-toolbar inventory-toolbar mb-3" @submit.prevent="apply()">
         <input

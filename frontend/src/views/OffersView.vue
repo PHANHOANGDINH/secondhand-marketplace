@@ -1,5 +1,6 @@
 <!-- Danh sách thương lượng giá. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import { onMounted, ref, watch } from 'vue'
 import { listOffers } from '../api/offer.api'
 import { useFeedback } from '../composables/useFeedback'
@@ -36,6 +37,10 @@ onMounted(load)
           ? 'Người mua đề nghị giá cho sản phẩm của bạn. Khi bạn trả lời (đồng ý hoặc đề nghị giá khác), sản phẩm được giữ riêng cho người mua đó 24 giờ để không bị người khác mua mất.'
           : 'Các đề nghị giá bạn đã gửi. Khi giá đã chốt, bấm “Mua với giá đã chốt” để đặt hàng như bình thường; mã giảm giá vẫn dùng được.'
       "
+    />
+    <WorkspaceCounts
+      source="seller"
+      :items="[['offers_requiring_action', 'Trả giá chờ trả lời', 'tag', 'primary', null]]"
     />
     <div class="offers-toolbar">
       <div class="btn-group" role="group" aria-label="Lọc thỏa thuận">

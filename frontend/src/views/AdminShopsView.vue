@@ -1,5 +1,6 @@
 <!-- Quản trị: gian hàng. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { useRoute, useRouter } from 'vue-router'
 const route = useRoute(),
@@ -113,6 +114,10 @@ function closeDetail() {
       title="Gian hàng"
       eyebrow="Quản trị · Sàn mua bán"
       description="Gian hàng hoạt động ngay khi tạo. Khoá gian hàng bị báo cáo nhiều, mở lại khi đã xử lý xong."
+    />
+    <WorkspaceCounts
+      source="admin"
+      :items="[['total_shops', 'Tổng gian hàng', 'store', 'primary', null], ['active_shops', 'Đang hoạt động', 'check', 'success', null], ['pending_shops', 'Chờ duyệt (cũ)', 'eye', 'warning', null]]"
     />
     <FilterSheet :active="activeFilters">
       <form class="d-flex gap-2 flex-wrap admin-toolbar" @submit.prevent="load()">

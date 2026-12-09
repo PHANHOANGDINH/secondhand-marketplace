@@ -1,5 +1,6 @@
 <!-- Người bán: phiên đấu giá. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -206,6 +207,10 @@ const activeFilters = computed(() => [
         {{ open ? 'Đóng biểu mẫu' : '+ Tạo đấu giá' }}
       </button></PageHeader
     >
+    <WorkspaceCounts
+      source="seller"
+      :items="[['auctions_ending_soon', 'Sắp kết thúc', 'clock', 'warning', '/seller/auctions?ending_soon=1'], ['live_auctions', 'Đang diễn ra', 'gavel', 'success', '/seller/auctions?live_now=1']]"
+    />
     <FilterSheet :active="activeFilters">
       <form class="d-flex flex-wrap gap-2 mb-3" @submit.prevent="filterAuctions">
         <select v-model="auctionFilter" aria-label="Lọc đấu giá" class="form-select">

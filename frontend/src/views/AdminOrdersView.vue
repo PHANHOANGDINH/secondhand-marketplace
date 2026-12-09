@@ -1,5 +1,6 @@
 <!-- Quản trị: đơn hàng. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { getPaymentMethodLabel } from '../utils/labels'
 import AuctionOrderSource from '../components/auction/AuctionOrderSource.vue'
@@ -84,6 +85,10 @@ function closeDetail() {
       title="Tổng quan đơn hàng"
       eyebrow="Quản trị · Sàn mua bán"
       description="Tra cứu lịch sử mua bán và xem chi tiết từng gian hàng trong đơn."
+    />
+    <WorkspaceCounts
+      source="admin"
+      :items="[['total_orders', 'Tổng đơn mua', 'receipt', 'primary', null], ['completed_orders', 'Hoàn tất toàn bộ', 'check', 'success', null], ['cancelled_orders', 'Đã hủy toàn bộ', 'close', 'danger', null]]"
     />
     <p class="text-secondary">
       Chỉ xem thông tin đã ghi nhận khi đặt hàng. Bộ lọc ngày áp dụng ngày tạo đơn theo giờ Việt

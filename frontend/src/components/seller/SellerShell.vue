@@ -7,6 +7,7 @@ import ModeSwitcher from '../layout/ModeSwitcher.vue'
 import NotificationBell from '../notifications/NotificationBell.vue'
 import { provide, ref, watch } from 'vue'
 import { sellerIdentityKey } from './useSellerIdentity'
+import { workspaceKey } from '../lte/workspace'
 import StatusBadge from '../ui/StatusBadge.vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
@@ -15,6 +16,7 @@ import ChatLauncher from '../chat/ChatLauncher.vue'
 import AppIcon from '../ui/AppIcon.vue'
 const shopIdentity = ref(null)
 provide(sellerIdentityKey, shopIdentity)
+provide(workspaceKey, 'Kênh người bán')
 const route = useRoute(),
   auth = useAuthStore(),
   open = ref(false),

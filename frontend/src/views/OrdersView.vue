@@ -1,5 +1,6 @@
 <!-- Danh sách đơn hàng (người mua và người bán). -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { useSellerIdentity } from '../components/seller/useSellerIdentity'
 import { useRoute } from 'vue-router'
@@ -80,6 +81,11 @@ const activeFilters = computed(() => [
         >Khám phá sản phẩm</RouterLink
       ></PageHeader
     >
+    <WorkspaceCounts
+      v-if="seller"
+      source="seller"
+      :items="[['orders_requiring_action', 'Đơn cần xử lý', 'receipt', 'primary', '/seller/orders?action_required=1']]"
+    />
     <DomainFeedback :busy="busy" :error="error" />
     <button v-if="error" class="btn btn-outline-secondary mb-3" :disabled="busy" @click="load()">
       {{ seller ? 'Tải lại đơn bán' : 'Tải lại đơn mua' }}

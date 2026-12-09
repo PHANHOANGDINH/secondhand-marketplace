@@ -1,5 +1,6 @@
 <!-- Bảng quản lý dùng chung cho người dùng và đánh giá. -->
 <script setup>
+import WorkspaceCounts from './lte/WorkspaceCounts.vue'
 import IconButton from './ui/IconButton.vue'
 import { getStatusLabel, getRoleLabel } from '../utils/labels'
 import PageHeader from './ui/PageHeader.vue'
@@ -122,6 +123,10 @@ const activeFilters = computed(() => [
           ? 'Tra cứu tài khoản và quản lý trạng thái truy cập.'
           : 'Xem nội dung đánh giá và quản lý khả năng hiển thị.'
       "
+    />
+    <WorkspaceCounts v-if="isUser"
+      source="admin"
+      :items="[['total_users', 'Tổng người dùng', 'users', 'primary', null], ['active_users', 'Đang hoạt động', 'check', 'success', null]]"
     />
     <FilterSheet :active="activeFilters">
       <form class="row g-2 align-items-end admin-toolbar" @submit.prevent="load()">

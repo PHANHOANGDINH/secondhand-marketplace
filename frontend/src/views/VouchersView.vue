@@ -1,5 +1,6 @@
 <!-- Mã giảm giá và ưu đãi khách hàng (người bán và quản trị). -->
 <script setup>
+import LteInfoBox from '../components/lte/LteInfoBox.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import * as api from '../api/voucher.api'
@@ -72,10 +73,10 @@ const stats = computed(() => {
   const running = offers.value.filter((row) => row.status === 'ACTIVE').length
   const given = offers.value.reduce((sum, row) => sum + Number(row.awarded_count || 0), 0)
   return [
-    ['active', 'ticket', 'Mã đang áp dụng', summary.value?.active, `trên ${number(summary.value?.total)} mã`],
-    ['used', 'receipt', 'Lượt dùng mã', summary.value?.used, 'tổng của các mã'],
-    ['offers', 'gift', 'Ưu đãi đang chạy', running, `trên ${number(offers.value.length)} ưu đãi`],
-    ['given', 'star', 'Voucher đã tặng', given, 'cho khách hoàn tất đơn'],
+    ['active', 'ticket', 'Mã đang áp dụng', summary.value?.active, `trên ${number(summary.value?.total)} mã`, 'success'],
+    ['used', 'receipt', 'Lượt dùng mã', summary.value?.used, 'tổng của các mã', 'primary'],
+    ['offers', 'gift', 'Ưu đãi đang chạy', running, `trên ${number(offers.value.length)} ưu đãi`, 'warning'],
+    ['given', 'star', 'Voucher đã tặng', given, 'cho khách hoàn tất đơn', 'dark'],
   ]
 })
 const date = (value) =>
@@ -215,14 +216,16 @@ onMounted(() => load())
       </button></PageHeader
     >
     <div class="voucher-stats" data-voucher-stats>
-      <div v-for="[key, icon, label, value, hint] in stats" :key="key" class="voucher-stat" :data-stat="key">
-        <span class="voucher-stat-icon" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>
-        <span class="voucher-stat-text">
-          <span class="voucher-stat-label">{{ label }}</span>
-          <strong class="voucher-stat-value">{{ value === undefined || value === null ? '–' : number(value) }}</strong>
-          <small>{{ hint }}</small>
-        </span>
-      </div>
+      <LteInfoBox
+        v-for="[key, icon, label, value, hint, tone] in stats"
+        :key="key"
+        :data-stat="key"
+        :label="label"
+        :value="value === undefined || value === null ? '–' : number(value)"
+        :icon="icon"
+        :tone="tone"
+        ><small class="voucher-stat-hint">{{ hint }}</small></LteInfoBox
+      >
     </div>
     <div class="voucher-switch" role="tablist" aria-label="Mã giảm giá và ưu đãi khách hàng">
       <button
@@ -502,42 +505,8 @@ onMounted(() => load())
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
-.voucher-stat {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-}
-.voucher-stat-icon {
-  display: inline-grid;
-  flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
-  place-items: center;
-  color: var(--primary);
-  background: var(--primary-soft);
-  border-radius: var(--radius-sm);
-}
-.voucher-stat-text {
-  display: grid;
-  min-width: 0;
-}
-.voucher-stat-label {
-  font-size: var(--font-size-small);
-  font-weight: 600;
-  color: var(--muted);
-}
-.voucher-stat-value {
-  font-family: var(--font-money);
-  font-size: 1.6rem;
-  line-height: 1.2;
-}
-.voucher-stat-text small {
+.voucher-stat-hint {
+  font-size: 0.78rem;
   color: var(--muted);
 }
 .voucher-switch {
@@ -592,12 +561,6 @@ onMounted(() => load())
   }
 }
 @media (max-width: 420px) {
-  .voucher-stat {
-    padding: var(--space-3);
-  }
-  .voucher-stat-icon {
-    display: none;
-  }
   .voucher-switch-tab {
     flex: 1;
     justify-content: center;

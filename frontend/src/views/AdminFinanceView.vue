@@ -1,5 +1,6 @@
 <!-- Quản trị: doanh thu sàn và công nợ gian hàng. -->
 <script setup>
+import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   adminFinance,
@@ -114,26 +115,32 @@ onMounted(load)
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <template v-if="data">
       <div class="finance-kpis">
-        <article class="workspace-panel">
-          <span>Đơn đã tính phí</span><strong>{{ data.orders }}</strong>
-        </article>
-        <article class="workspace-panel">
-          <span>Doanh thu gian hàng</span
-          ><strong>{{ formatPrice(subtractPrice(data.gross, data.refunds)) }}</strong>
-        </article>
-        <article class="workspace-panel">
-          <span>Phí sàn ({{ Number(data.commission_rate) * 100 }}%)</span
-          ><strong>{{ formatPrice(data.commission) }}</strong>
-        </article>
-        <article class="workspace-panel">
-          <span>Sàn bù mã giảm giá</span><strong>−{{ formatPrice(data.platform_subsidy) }}</strong>
-        </article>
-        <article class="workspace-panel" data-net>
-          <span>Lợi nhuận sàn</span
-          ><strong :class="Number(data.net) >= 0 ? 'text-success' : 'text-danger'">{{
-            formatSignedPrice(data.net, { plus: false })
-          }}</strong>
-        </article>
+        <LteSmallBox :value="data.orders" label="Đơn đã tính phí" icon="receipt" tone="dark" />
+        <LteSmallBox
+          :value="formatPrice(subtractPrice(data.gross, data.refunds))"
+          label="Doanh thu gian hàng"
+          icon="store"
+          tone="primary"
+        />
+        <LteSmallBox
+          :value="formatPrice(data.commission)"
+          :label="`Phí sàn (${Number(data.commission_rate) * 100}%)`"
+          icon="wallet"
+          tone="warning"
+        />
+        <LteSmallBox
+          :value="`−${formatPrice(data.platform_subsidy)}`"
+          label="Sàn bù mã giảm giá"
+          icon="ticket"
+          tone="dark"
+        />
+        <LteSmallBox
+          data-net
+          :value="formatSignedPrice(data.net, { plus: false })"
+          label="Lợi nhuận sàn"
+          icon="chart"
+          :tone="Number(data.net) >= 0 ? 'success' : 'danger'"
+        />
       </div>
       <h2 class="h5 mt-4">Người bán báo đã chuyển phí sàn</h2>
       <p v-if="!data.pending_claims.length" data-no-claims>Không có khoản nào chờ xác nhận.</p>
@@ -324,14 +331,6 @@ onMounted(load)
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--space-3);
-}
-.finance-kpis .workspace-panel {
-  display: grid;
-  gap: 0.25rem;
-}
-.finance-kpis span {
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 .finance-kpis strong {
   font-family: var(--font-money);

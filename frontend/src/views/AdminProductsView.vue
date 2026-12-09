@@ -1,5 +1,6 @@
 <!-- Quản trị: tin đăng. -->
 <script setup>
+import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import { useRoute, useRouter } from 'vue-router'
 const route = useRoute(),
@@ -116,6 +117,10 @@ onMounted(async () => {
       title="Tin đăng"
       eyebrow="Quản trị · Sàn mua bán"
       description="Tin lên ngay khi người bán đăng. Xem xét các tin bị báo cáo hoặc xin mở lại, gỡ tin vi phạm."
+    />
+    <WorkspaceCounts
+      source="admin"
+      :items="[['total_products', 'Tổng tin đăng', 'box', 'primary', null], ['active_products', 'Đang hoạt động', 'check', 'success', null], ['pending_products', 'Cần xem xét', 'eye', 'warning', null]]"
     />
     <FilterSheet :active="activeFilters">
       <form class="row g-2 admin-toolbar" @submit.prevent="load()">

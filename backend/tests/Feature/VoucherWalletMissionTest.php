@@ -130,7 +130,7 @@ class VoucherWalletMissionTest extends TestCase
         $this->assertTrue($voucher->ends_at->between(now()->addDays(29), now()->addDays(31)));
         $notice = $this->buyer->notifications()->firstOrFail();
         $this->assertSame('VOUCHER_AWARDED', $notice->type);
-        $this->assertStringContainsString('Mua lần sau giảm 20k', $notice->data['message']);
+        $this->assertStringStartsWith('Ưu đãi khách hàng "Mua lần sau giảm 20k": bạn nhận voucher giảm', $notice->data['message']);
         $this->assertFalse(UserVoucher::whereIn('shop_order_id', [$recent->id, $small->id, $returned->id])->exists());
 
         // The reward works for its owner only and stays out of the seller's voucher list.

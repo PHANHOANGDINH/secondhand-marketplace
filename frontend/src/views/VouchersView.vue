@@ -1,6 +1,7 @@
-<!-- Quản lý mã giảm giá (người bán và quản trị). -->
+<!-- Mã giảm giá và ưu đãi khách hàng (người bán và quản trị). -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import * as api from '../api/voucher.api'
 import { domainError } from '../api/domain.api'
 import { localizeValidationErrors } from '../utils/validationLabels'
@@ -12,11 +13,17 @@ import MoneyInput from '../components/ui/MoneyInput.vue'
 import CollectionPager from '../components/CollectionPager.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import VoucherMissionsPanel from '../components/VoucherMissionsPanel.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 // One screen for both areas: a seller manages the vouchers of their shop,
 // an admin manages platform vouchers and can read shop vouchers.
 const props = defineProps({ admin: Boolean })
+const route = useRoute()
+const router = useRouter()
 const rows = ref([]),
   meta = ref(null),
+  summary = ref(null),
+  offers = ref([]),
+  offersPanel = ref(null),
   busy = ref(false),
   error = ref(''),
   success = ref(''),
@@ -52,6 +59,25 @@ const stateTones = {
   EXHAUSTED: 'warning',
 }
 const locked = computed(() => Boolean(editing.value?.has_redemptions))
+// Two tabs: discount codes buyers type or pick, and customer offers (a voucher for the next order).
+// The tab is kept in the address (?tab=offers) so a link or a reload opens the same one.
+const tab = ref(route.query.tab === 'offers' ? 'offers' : 'codes')
+function pick(value) {
+  tab.value = value
+  router.replace({ query: { ...route.query, tab: value === 'offers' ? 'offers' : undefined } })
+}
+const number = (value) => Number(value || 0).toLocaleString('vi-VN')
+// The figures at the top: codes over every page (from the server), offers from their list.
+const stats = computed(() => {
+  const running = offers.value.filter((row) => row.status === 'ACTIVE').length
+  const given = offers.value.reduce((sum, row) => sum + Number(row.awarded_count || 0), 0)
+  return [
+    ['active', 'ticket', 'Mã đang áp dụng', summary.value?.active, `trên ${number(summary.value?.total)} mã`],
+    ['used', 'receipt', 'Lượt dùng mã', summary.value?.used, 'tổng của các mã'],
+    ['offers', 'gift', 'Ưu đãi đang chạy', running, `trên ${number(offers.value.length)} ưu đãi`],
+    ['given', 'star', 'Voucher đã tặng', given, 'cho khách hoàn tất đơn'],
+  ]
+})
 const date = (value) =>
   new Date(value).toLocaleString('vi-VN', {
     day: '2-digit',
@@ -81,6 +107,7 @@ async function load(page = 1) {
     })
     rows.value = result.data
     meta.value = result.meta
+    summary.value = result.summary || null
   } catch (failure) {
     error.value = domainError(failure)
   } finally {
@@ -173,106 +200,157 @@ onMounted(() => load())
 <template>
   <section>
     <PageHeader
-      title="Mã giảm giá"
+      title="Mã giảm giá & ưu đãi"
       :eyebrow="admin ? 'Quản trị · Sàn mua bán' : 'Không gian người bán'"
       :description="
         admin
-          ? 'Mã toàn sàn do sàn chịu chi phí. Mã của gian hàng chỉ xem, không sửa tại đây.'
-          : 'Mã chỉ áp dụng cho sản phẩm của gian hàng bạn; phần giảm do gian hàng chịu.'
+          ? 'Mã toàn sàn và ưu đãi toàn sàn do sàn chịu chi phí. Mã và ưu đãi của gian hàng chỉ xem, không sửa tại đây.'
+          : 'Mã và ưu đãi chỉ áp dụng cho sản phẩm của gian hàng bạn; phần giảm do gian hàng chịu.'
       "
-      ><button type="button" class="btn btn-primary" data-voucher-create @click="open()">
+      ><button v-if="tab === 'codes'" type="button" class="btn btn-primary" data-voucher-create @click="open()">
         + Tạo mã
+      </button
+      ><button v-else type="button" class="btn btn-primary" data-offer-create @click="offersPanel?.start()">
+        + Tạo ưu đãi
       </button></PageHeader
     >
-    <div v-if="admin" class="order-tabs" role="group" aria-label="Lọc theo phạm vi mã">
+    <div class="voucher-stats" data-voucher-stats>
+      <div v-for="[key, icon, label, value, hint] in stats" :key="key" class="voucher-stat" :data-stat="key">
+        <span class="voucher-stat-icon" aria-hidden="true"><AppIcon :name="icon" :size="20" /></span>
+        <span class="voucher-stat-text">
+          <span class="voucher-stat-label">{{ label }}</span>
+          <strong class="voucher-stat-value">{{ value === undefined || value === null ? '–' : number(value) }}</strong>
+          <small>{{ hint }}</small>
+        </span>
+      </div>
+    </div>
+    <div class="voucher-switch" role="tablist" aria-label="Mã giảm giá và ưu đãi khách hàng">
       <button
-        v-for="[value, label] in [
-          ['', 'Tất cả'],
-          ['PLATFORM', 'Mã toàn sàn'],
-          ['SHOP', 'Mã gian hàng'],
+        v-for="[value, icon, label, count] in [
+          ['codes', 'ticket', 'Mã giảm giá', summary?.total],
+          ['offers', 'gift', 'Ưu đãi khách hàng', offers.length],
         ]"
+        :id="`voucher-tab-${value}`"
         :key="value"
         type="button"
-        class="order-tab"
-        :class="{ 'is-active': scope === value }"
-        :aria-pressed="scope === value"
-        @click="filter(value)"
+        role="tab"
+        class="voucher-switch-tab"
+        :class="{ 'is-active': tab === value }"
+        :aria-selected="tab === value"
+        :aria-controls="`voucher-panel-${value}`"
+        :data-voucher-tab="value"
+        @click="pick(value)"
       >
-        {{ label }}
+        <AppIcon :name="icon" :size="18" /> {{ label }}
+        <span v-if="count !== undefined && count !== null" class="voucher-switch-count">{{ count }}</span>
       </button>
     </div>
-    <DomainFeedback :busy="busy" :error="error" :success="success" />
-    <EmptyState
-      v-if="!busy && !error && !rows.length"
-      title="Chưa có mã giảm giá."
-      description="Tạo mã đầu tiên để người mua nhập khi đặt hàng."
-    />
-    <div v-if="rows.length" :class="admin ? 'admin-table-wrap' : 'seller-table-wrap'">
-      <table class="table" :class="admin ? 'admin-table' : 'seller-table'">
-        <thead>
-          <tr>
-            <th scope="col">Mã</th>
-            <th scope="col">Mức giảm</th>
-            <th scope="col">Điều kiện</th>
-            <th scope="col">Đã dùng / giới hạn</th>
-            <th scope="col">Thời gian</th>
-            <th scope="col">Trạng thái</th>
-            <th scope="col">Thao tác</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="voucher in rows" :key="voucher.id" :data-voucher="voucher.id">
-            <td data-label="Mã">
-              <strong class="voucher-code">{{ voucher.code }}</strong>
-              <div class="small text-muted">
-                {{ voucher.scope === 'PLATFORM' ? 'Toàn sàn' : voucher.shop?.name || 'Gian hàng' }}
-              </div>
-            </td>
-            <td data-label="Mức giảm" class="voucher-nowrap">{{ worth(voucher) }}</td>
-            <td data-label="Điều kiện" class="voucher-nowrap">
-              Đơn từ {{ formatPrice(voucher.min_order) }}
-              <div v-if="voucher.per_user_limit" class="small text-muted">
-                Mỗi người {{ voucher.per_user_limit }} lượt
-              </div>
-            </td>
-            <td data-label="Đã dùng / giới hạn" data-voucher-usage>
-              {{ voucher.used_count }} / {{ voucher.usage_limit ?? 'không giới hạn' }}
-            </td>
-            <td data-label="Thời gian" class="small">
-              {{ date(voucher.starts_at) }}<br />→ {{ date(voucher.ends_at) }}
-            </td>
-            <td data-label="Trạng thái">
-              <span class="buyer-status" :class="`buyer-status-${stateTones[voucher.state]}`">{{
-                stateLabels[voucher.state] || voucher.state
-              }}</span>
-            </td>
-            <td data-label="Thao tác">
-              <div v-if="voucher.can_manage" class="d-flex gap-2 flex-wrap">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-primary"
-                  data-voucher-edit
-                  @click="open(voucher)"
-                >
-                  Sửa
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-secondary"
-                  data-voucher-toggle
-                  :disabled="busy"
-                  @click="toggle(voucher)"
-                >
-                  {{ voucher.status === 'ACTIVE' ? 'Tắt mã' : 'Bật lại' }}
-                </button>
-              </div>
-              <span v-else class="small text-muted">Chỉ xem</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div
+      v-show="tab === 'codes'"
+      id="voucher-panel-codes"
+      role="tabpanel"
+      aria-labelledby="voucher-tab-codes"
+      class="voucher-panel"
+    >
+      <div v-if="admin" class="order-tabs" role="group" aria-label="Lọc theo phạm vi mã">
+        <button
+          v-for="[value, label] in [
+            ['', 'Tất cả'],
+            ['PLATFORM', 'Mã toàn sàn'],
+            ['SHOP', 'Mã gian hàng'],
+          ]"
+          :key="value"
+          type="button"
+          class="order-tab"
+          :class="{ 'is-active': scope === value }"
+          :aria-pressed="scope === value"
+          @click="filter(value)"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <DomainFeedback :busy="busy" :error="error" :success="success" />
+      <EmptyState
+        v-if="!busy && !error && !rows.length"
+        title="Chưa có mã giảm giá."
+        description="Tạo mã đầu tiên để người mua nhập khi đặt hàng."
+      />
+      <div v-if="rows.length" :class="admin ? 'admin-table-wrap' : 'seller-table-wrap'">
+        <table class="table" :class="admin ? 'admin-table' : 'seller-table'">
+          <thead>
+            <tr>
+              <th scope="col">Mã</th>
+              <th scope="col">Mức giảm</th>
+              <th scope="col">Điều kiện</th>
+              <th scope="col">Đã dùng / giới hạn</th>
+              <th scope="col">Thời gian</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="voucher in rows" :key="voucher.id" :data-voucher="voucher.id">
+              <td data-label="Mã">
+                <strong class="voucher-code">{{ voucher.code }}</strong>
+                <div class="small text-muted">
+                  {{ voucher.scope === 'PLATFORM' ? 'Toàn sàn' : voucher.shop?.name || 'Gian hàng' }}
+                </div>
+              </td>
+              <td data-label="Mức giảm" class="voucher-nowrap">{{ worth(voucher) }}</td>
+              <td data-label="Điều kiện" class="voucher-nowrap">
+                Đơn từ {{ formatPrice(voucher.min_order) }}
+                <div v-if="voucher.per_user_limit" class="small text-muted">
+                  Mỗi người {{ voucher.per_user_limit }} lượt
+                </div>
+              </td>
+              <td data-label="Đã dùng / giới hạn" data-voucher-usage>
+                {{ voucher.used_count }} / {{ voucher.usage_limit ?? 'không giới hạn' }}
+              </td>
+              <td data-label="Thời gian" class="small">
+                {{ date(voucher.starts_at) }}<br />→ {{ date(voucher.ends_at) }}
+              </td>
+              <td data-label="Trạng thái">
+                <span class="buyer-status" :class="`buyer-status-${stateTones[voucher.state]}`">{{
+                  stateLabels[voucher.state] || voucher.state
+                }}</span>
+              </td>
+              <td data-label="Thao tác">
+                <div v-if="voucher.can_manage" class="d-flex gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    data-voucher-edit
+                    @click="open(voucher)"
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    data-voucher-toggle
+                    :disabled="busy"
+                    @click="toggle(voucher)"
+                  >
+                    {{ voucher.status === 'ACTIVE' ? 'Tắt mã' : 'Bật lại' }}
+                  </button>
+                </div>
+                <span v-else class="small text-muted">Chỉ xem</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <CollectionPager :meta="meta" :busy="busy" @page="load" />
     </div>
-    <CollectionPager :meta="meta" :busy="busy" @page="load" />
+    <div
+      v-show="tab === 'offers'"
+      id="voucher-panel-offers"
+      role="tabpanel"
+      aria-labelledby="voucher-tab-offers"
+      class="voucher-panel"
+    >
+      <VoucherMissionsPanel ref="offersPanel" :admin="admin" @loaded="offers = $event" />
+    </div>
     <AccessibleDialog
       v-if="editing"
       id="voucher-dialog"
@@ -410,10 +488,120 @@ onMounted(() => load())
         </div>
       </template>
     </AccessibleDialog>
-    <VoucherMissionsPanel :admin="admin" />
   </section>
 </template>
 <style scoped>
+.voucher-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.voucher-stat {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.voucher-stat-icon {
+  display: inline-grid;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: var(--radius-sm);
+}
+.voucher-stat-text {
+  display: grid;
+  min-width: 0;
+}
+.voucher-stat-label {
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--muted);
+}
+.voucher-stat-value {
+  font-family: var(--font-money);
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+.voucher-stat-text small {
+  color: var(--muted);
+}
+.voucher-switch {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.voucher-switch-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: -1px;
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+}
+.voucher-switch-tab:hover {
+  color: var(--text);
+}
+.voucher-switch-tab.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.voucher-switch-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.voucher-switch-count {
+  min-width: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-small);
+  line-height: 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+}
+.voucher-switch-tab.is-active .voucher-switch-count {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+@media (max-width: 991px) {
+  .voucher-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .voucher-stat {
+    padding: var(--space-3);
+  }
+  .voucher-stat-icon {
+    display: none;
+  }
+  .voucher-switch-tab {
+    flex: 1;
+    justify-content: center;
+    padding-inline: var(--space-1);
+  }
+  .voucher-switch-tab :deep(svg) {
+    display: none;
+  }
+}
 /* Amounts stay on one line: "20.000 ₫" must not break before the currency sign. */
 .voucher-nowrap {
   white-space: nowrap;

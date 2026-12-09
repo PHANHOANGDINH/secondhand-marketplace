@@ -29,7 +29,7 @@ onMounted(() => run(async () => (rows.value = await myVouchers())))
   <section class="buyer-flow">
     <PageHeader
       title="Kho voucher"
-      description="Voucher bạn đã lưu và voucher thưởng từ nhiệm vụ. Khi thanh toán, chỉ cần chọn — không phải nhập mã."
+      description="Voucher bạn đã lưu và voucher tặng từ ưu đãi khách hàng. Khi thanh toán, chỉ cần chọn — không phải nhập mã."
     />
     <div class="my-vouchers-tabs" role="group" aria-label="Lọc voucher">
       <button
@@ -50,7 +50,7 @@ onMounted(() => run(async () => (rows.value = await myVouchers())))
       v-if="rows && !shown.length"
       icon="ticket"
       title="Chưa có voucher ở mục này"
-      description="Lưu voucher ở trang gian hàng, hoặc hoàn tất đơn hàng để nhận voucher thưởng từ nhiệm vụ."
+      description="Lưu voucher ở trang gian hàng, hoặc hoàn tất đơn hàng để nhận voucher tặng từ ưu đãi khách hàng."
     >
       <RouterLink class="btn btn-primary" to="/shops">Khám phá gian hàng</RouterLink>
     </EmptyState>
@@ -74,7 +74,7 @@ onMounted(() => run(async () => (rows.value = await myVouchers())))
             ><template v-else>Toàn sàn</template> · HSD {{ day(row.voucher.ends_at) }}
           </span>
           <span class="small text-secondary"
-            >{{ row.source === 'MISSION' ? 'Thưởng nhiệm vụ' : 'Đã lưu' }} · Mã
+            >{{ row.source === 'MISSION' ? 'Ưu đãi khách hàng' : 'Đã lưu' }} · Mã
             {{ row.voucher.code }}</span
           >
         </div>

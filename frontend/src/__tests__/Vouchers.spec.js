@@ -319,3 +319,37 @@ it('admin screen filters by scope and shows shop vouchers as read-only', async (
   await flushPromises()
   expect(voucherApi.listVouchers).toHaveBeenLastCalledWith(true, { page: 1, per_page: 20, scope: 'SHOP' })
 })
+
+it('the voucher page shows the figures on top and keeps codes and customer offers in two tabs', async () => {
+  voucherApi.listVouchers.mockResolvedValue({ data: [voucher(1)], meta: { current_page: 1, last_page: 3, total: 41 }, summary: { total: 41, active: 12, used: 1350 } })
+  const offer = (id, extra) => ({ id, scope: 'SHOP', shop: null, min_order_amount: '300000.00', reward_type: 'FIXED', reward_value: '20000.00', reward_max_discount: null, reward_min_order: '0.00', valid_days: 30, starts_at: '2026-12-01T00:00:00Z', ends_at: '2026-12-31T00:00:00Z', ...extra })
+  vi.spyOn(voucherApi, 'listMissions').mockResolvedValue([
+    offer('7', { title: 'Mua 300k tặng 20k', max_awards: 50, awarded_count: 20, status: 'ACTIVE' }),
+    offer('8', { title: 'Đơn từ 1 triệu', max_awards: null, awarded_count: 5, status: 'INACTIVE' }),
+  ])
+  const { wrapper, router } = await setup(VouchersView, { path: '/seller/vouchers' })
+  // Codes are counted over every page by the server; offers from their list.
+  const stat = (key) => wrapper.get(`[data-stat="${key}"]`).text()
+  expect(stat('active')).toContain('12')
+  expect(stat('active')).toContain('trên 41 mã')
+  expect(stat('used')).toContain('1.350')
+  expect(stat('offers')).toMatch(/1\s*trên 2 ưu đãi/)
+  expect(stat('given')).toContain('25')
+  expect(wrapper.get('[data-voucher-tab="codes"]').text()).toContain('41')
+
+  // Codes first; the other tab, its button and the address follow the choice.
+  expect(wrapper.get('[data-voucher-tab="codes"]').attributes('aria-selected')).toBe('true')
+  expect(wrapper.get('#voucher-panel-offers').isVisible()).toBe(false)
+  await wrapper.get('[data-voucher-tab="offers"]').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.tab).toBe('offers')
+  expect(wrapper.get('#voucher-panel-codes').isVisible()).toBe(false)
+  expect(wrapper.find('[data-voucher-create]').exists()).toBe(false)
+  expect(wrapper.get('[data-mission="7"]').text()).toContain('Đã tặng 20 / 50 voucher')
+  expect(wrapper.get('[data-mission="7"] [role="progressbar"]').attributes('aria-valuenow')).toBe('20')
+  expect(wrapper.get('[data-mission="8"]').text()).toContain('Đã tặng 5 voucher')
+  expect(wrapper.find('[data-mission="8"] [role="progressbar"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toMatch(/nhiệm vụ/i)
+  await wrapper.get('[data-offer-create]').trigger('click')
+  expect(document.querySelector('#offer-dialog').textContent).toContain('Tạo ưu đãi khách hàng')
+})

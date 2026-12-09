@@ -157,7 +157,7 @@ class VoucherMissionService
         }
         $amount = $voucher->type === Voucher::PERCENT ? rtrim(rtrim((string) $voucher->value, '0'), '.').'%' : number_format((float) $voucher->value, 0, ',', '.').' ₫';
         $where = $mission->shop_id ? ' tại '.$part->shop->name : ' trên toàn sàn';
-        $message = 'Hoàn thành nhiệm vụ "'.$mission->title.'": bạn nhận voucher giảm '.$amount.$where.', dùng đến '.$voucher->ends_at->timezone(config('app.timezone'))->format('d/m/Y').'.';
+        $message = 'Ưu đãi khách hàng "'.$mission->title.'": bạn nhận voucher giảm '.$amount.$where.', dùng đến '.$voucher->ends_at->timezone(config('app.timezone'))->format('d/m/Y').'.';
         $row = $user->notifications()->firstOrCreate(['dedup_key' => hash('sha256', 'voucher-award|'.$voucher->id)], ['id' => (string) Str::uuid(), 'type' => 'VOUCHER_AWARDED', 'data' => ['type' => 'VOUCHER_AWARDED', 'message' => $message, 'target_route' => '/my-vouchers', 'voucher_id' => (string) $voucher->id]]);
         if ($row->wasRecentlyCreated) {
             $payload = (new NotificationResource($row))->resolve();

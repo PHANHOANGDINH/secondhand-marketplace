@@ -371,6 +371,14 @@ class VoucherTest extends TestCase
         }
         $this->postJson('/api/v1/seller/vouchers', [...$payload, 'code' => 'PCT15', 'type' => 'PERCENT', 'value' => '15', 'max_discount' => '30000'])->assertCreated()->assertJsonPath('data.max_discount', '30000.00');
         $this->getJson('/api/v1/seller/vouchers')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.code', 'PCT15');
+        // The figures at the top cover every page and only this shop: one running, one used up, one not started.
+        Voucher::factory()->forShop($shop)->create(['code' => 'HETLUOT', 'usage_limit' => 2, 'used_count' => 2]);
+        Voucher::factory()->forShop($shop)->create(['code' => 'SAPTOI', 'starts_at' => now()->addDay(), 'ends_at' => now()->addMonth(), 'used_count' => 0]);
+        Voucher::where('code', 'SHOP20K')->update(['used_count' => 3]);
+        $this->getJson('/api/v1/seller/vouchers?per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary', ['total' => 4, 'active' => 2, 'used' => 5]);
+        Voucher::whereIn('code', ['HETLUOT', 'SAPTOI'])->delete();
+        Voucher::where('code', 'SHOP20K')->update(['used_count' => 0]);
 
         // Another shop's voucher and a platform voucher do not exist for this seller.
         foreach ([$foreign, $platform] as $row) {
@@ -403,7 +411,9 @@ class VoucherTest extends TestCase
         $id = $this->postJson('/api/v1/admin/vouchers', $payload)->assertCreated()->assertJsonPath('data.scope', 'PLATFORM')->assertJsonPath('data.shop', null)->json('data.id');
         // An admin sees shop vouchers but cannot change them.
         $this->getJson('/api/v1/admin/vouchers')->assertOk()->assertJsonCount(2, 'data');
-        $this->getJson('/api/v1/admin/vouchers?scope=SHOP')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.code', 'SHOPONLY')->assertJsonPath('data.0.can_manage', false);
+        $this->getJson('/api/v1/admin/vouchers?scope=SHOP')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.code', 'SHOPONLY')->assertJsonPath('data.0.can_manage', false)
+            ->assertJsonPath('summary.total', 1);
+        $this->getJson('/api/v1/admin/vouchers')->assertJsonPath('summary.total', 2);
         $this->patchJson('/api/v1/admin/vouchers/'.$shopVoucher->id, ['ends_at' => now()->addYear()->toISOString()])->assertNotFound();
         $this->deleteJson('/api/v1/admin/vouchers/'.$shopVoucher->id)->assertNotFound();
 

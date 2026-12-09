@@ -68,7 +68,7 @@ it('lets the buyer tap a voucher, marks the best one and explains the blocked on
     },
   })
   expect(w.get('[data-pick-voucher="GIAM50"]').text()).toContain('Giảm nhiều nhất')
-  expect(w.get('[data-pick-voucher="QUA20"]').text()).toContain('Quà nhiệm vụ')
+  expect(w.get('[data-pick-voucher="QUA20"]').text()).toContain('Quà ưu đãi')
   expect(w.get('[data-pick-voucher="BIG"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-pick-voucher="BIG"]').text()).toContain('tối thiểu')
   await w.get('[data-pick-voucher="GIAM50"]').trigger('click')
@@ -96,7 +96,7 @@ it('shows the wallet by state', async () => {
   await flushPromises()
   expect(w.findAll('[data-wallet]')).toHaveLength(2)
   expect(w.get('[data-tab="USED"]').text()).toContain('(1)')
-  expect(w.text()).toContain('Thưởng nhiệm vụ')
+  expect(w.text()).toContain('Ưu đãi khách hàng')
   await w.get('[data-tab="USED"]').trigger('click')
   expect(w.findAll('[data-wallet]')).toHaveLength(1)
 })
@@ -138,16 +138,26 @@ it('saves a shop voucher for a signed-in buyer and sends guests to sign in', asy
   expect(w.text()).toContain('Đã lưu')
 })
 
-it('creates a mission with decimal amounts and day bounds', async () => {
+it('creates a customer offer from the dialog with decimal amounts and day bounds', async () => {
   api.get.mockResolvedValue({ data: { data: [] } })
   api.request.mockResolvedValue({ data: { data: { id: '1' } } })
-  const w = mount(VoucherMissionsPanel)
+  const w = mount(VoucherMissionsPanel, { attachTo: document.body })
   await flushPromises()
-  await w.get('button').trigger('click')
-  await w.get('#mission-title').setValue('Mua 300k tặng 20k')
-  await w.get('#mission-start').setValue('2026-12-01')
-  await w.get('#mission-end').setValue('2026-12-31')
-  await w.get('form').trigger('submit')
+  // No offer yet: the empty state explains it and opens the dialog.
+  expect(w.text()).toContain('Chưa có ưu đãi nào')
+  await w.get('[data-offer-first]').trigger('click')
+  const dialog = document.querySelector('#offer-dialog')
+  const set = (selector, value) => {
+    const input = dialog.querySelector(selector)
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  set('#mission-title', 'Mua 300k tặng 20k')
+  set('#mission-start', '2026-12-01')
+  set('#mission-end', '2026-12-31')
+  dialog
+    .querySelector('#offer-form')
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await flushPromises()
   expect(api.request.mock.calls[0][0]).toMatchObject({
     method: 'post',
@@ -163,4 +173,7 @@ it('creates a mission with decimal amounts and day bounds', async () => {
       ends_at: '2026-12-31 23:59:59',
     },
   })
+  expect(document.querySelector('#offer-dialog')).toBeNull()
+  expect(w.text()).toContain('Đã tạo ưu đãi.')
+  w.unmount()
 })

@@ -24,7 +24,7 @@ const until = (value) => new Date(value).toLocaleDateString('vi-VN')
         <span class="voucher-picker-main"
           >{{ voucherSummary(option) }}
           <span v-if="option.code === best" class="voucher-picker-tag">Giảm nhiều nhất</span>
-          <span v-if="option.private" class="voucher-picker-tag is-gift">Quà nhiệm vụ</span>
+          <span v-if="option.private" class="voucher-picker-tag is-gift">Quà ưu đãi</span>
           <span v-else-if="option.saved" class="voucher-picker-tag is-saved">Đã lưu</span>
         </span>
         <small v-if="option.usable" class="voucher-picker-note"

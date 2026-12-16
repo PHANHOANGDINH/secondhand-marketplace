@@ -17,6 +17,7 @@ class AuthUserResource extends JsonResource
             'role' => $this->role->value, 'status' => $this->status->value,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'must_change_password' => (bool) $this->must_change_password,
+            'proactive_suggestions' => $this->proactive_suggestions === null ? true : (bool) $this->proactive_suggestions,
             'created_at' => $this->created_at?->toISOString()];
     }
 }

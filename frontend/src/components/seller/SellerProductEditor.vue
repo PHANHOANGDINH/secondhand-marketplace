@@ -25,6 +25,7 @@ import ProductVideosEditor from '../ProductVideosEditor.vue'
 import ProductPhoto from '../ProductPhoto.vue'
 import AuctionLockNotice from './AuctionLockNotice.vue'
 import PriceSuggestion from './PriceSuggestion.vue'
+import { useAssistantNudges } from '../../composables/useAssistantNudges'
 const props = defineProps({ embedded: Boolean })
 const emit = defineEmits(['busy-change'])
 const internalId = ref(null),
@@ -51,6 +52,23 @@ const blank = () => ({
   condition: 'GOOD',
 })
 const form = reactive(blank())
+// A price the seller paused on: Passi may compare it with similar items (a bubble).
+const nudges = useAssistantNudges()
+watch(
+  () => form.price,
+  (price) => {
+    // Loading a listing fills in its saved price: only a price the seller types counts.
+    const typed = String(price) !== String(product.value?.price ?? '')
+    if (editable.value && !auctionLocked.value && typed)
+      nudges.priceEntered({
+        category_id: form.category_id,
+        price,
+        name: form.name,
+        ...(form.condition ? { condition: form.condition } : {}),
+        ...(productId.value ? { exclude_id: productId.value } : {}),
+      })
+  },
+)
 const { busy, error, errors, success, run } = useFeedback()
 const editable = computed(() =>
   creating.value ? ['PENDING', 'ACTIVE'].includes(shop.value?.status) : product.value?.can_edit,

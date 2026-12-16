@@ -209,8 +209,11 @@ class PlatformFeeService
                     continue;
                 }
                 $deadline = $local->startOfMonth()->setDay(self::dueDay())->format('d/m/Y');
-                $result['reminded'] += $this->notify($shop, 'FEE_DUE', 'fee-due|'.$shop->id.'|'.$local->format('Y-m'),
-                    "Gian hàng \"{$shop->name}\" còn ".self::money($owed)." phí sàn cần thanh toán trước hết ngày {$deadline}. Quá hạn gian hàng sẽ lần lượt bị chặn đăng tin mới, ẩn và tạm khóa.") ? 1 : 0;
+                if ($this->notify($shop, 'FEE_DUE', 'fee-due|'.$shop->id.'|'.$local->format('Y-m'),
+                    "Gian hàng \"{$shop->name}\" còn ".self::money($owed)." phí sàn cần thanh toán trước hết ngày {$deadline}. Quá hạn gian hàng sẽ lần lượt bị chặn đăng tin mới, ẩn và tạm khóa.")) {
+                    $result['reminded']++;
+                    app(AssistantNudgeService::class)->feeDue($shop, $owed, $deadline, $local->format('Y-m'));
+                }
             }
         }
         $result['trusted'] = $this->refreshTrust($now);

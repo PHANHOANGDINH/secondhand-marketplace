@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\AdminReviewController;
 use App\Http\Controllers\Api\V1\AdminShopController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdvisorController;
+use App\Http\Controllers\Api\V1\AssistantNudgeController;
 use App\Http\Controllers\Api\V1\AuctionCheckoutController;
 use App\Http\Controllers\Api\V1\AuctionController;
 use App\Http\Controllers\Api\V1\AuctionWatchController;
@@ -92,6 +93,9 @@ Route::middleware('throttle:public-read')->group(function (): void {
 });
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
     Route::get('/profile', [ProfileController::class, 'show']);
+    Route::get('/assistant/nudges/pending', [AssistantNudgeController::class, 'pending']);
+    Route::post('/assistant/nudges', [AssistantNudgeController::class, 'store']);
+    Route::patch('/assistant/nudges/{nudge}', [AssistantNudgeController::class, 'mark']);
     Route::patch('/profile', [ProfileController::class, 'update']);
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->middleware('throttle:upload');
     Route::delete('/profile/avatar', [ProfileController::class, 'removeAvatar'])->middleware('throttle:upload');

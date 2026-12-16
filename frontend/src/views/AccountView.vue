@@ -5,6 +5,7 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import { useAuthStore } from '../stores/auth'
 import LogoutButton from '../components/LogoutButton.vue'
+import ProactiveSuggestionsSetting from '../components/ProactiveSuggestionsSetting.vue'
 const auth = useAuthStore()
 </script>
 <template>
@@ -30,5 +31,6 @@ const auth = useAuthStore()
         ><LogoutButton />
       </div>
     </div>
+    <ProactiveSuggestionsSetting class="mt-3" />
   </section>
 </template>

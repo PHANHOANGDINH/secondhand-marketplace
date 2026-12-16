@@ -20,6 +20,8 @@ Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverla
 // The platform fee is due by the 10th of the next month: offset against unpaid ZaloPay money on the 10th, reminders
 // from the 7th, then the overdue steps (block listings, hide, suspend) and the trusted-shop badge.
 Schedule::command('fees:enforce --limit=500')->hourly()->withoutOverlapping();
+// Passi offers help with a cart nobody touched for a day (a bubble, never a notification).
+Schedule::command('assistant:nudge-carts --limit=200')->hourly()->withoutOverlapping();
 
 // Followers hear about an auction shortly before it starts and before it ends.
 Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withoutOverlapping();

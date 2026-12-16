@@ -45,6 +45,8 @@ class AuctionNotificationService
             return;
         }
         $this->persist($previous->user_id, $auction, 'OUTBID', 'bid:'.$newBid->id, 'Có người vừa trả giá cao hơn bạn cho '.$auction->product->name.'.', '/auctions/'.$auction->id);
+        // The normal notification stays; Passi also offers to think it through (broadcast after commit).
+        app(AssistantNudgeService::class)->outbid($auction, $newBid, $previous);
     }
 
     /** Báo kết quả phiên cho người thắng, người bán và những người đã trả giá. */

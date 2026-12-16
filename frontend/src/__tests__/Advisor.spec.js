@@ -1,10 +1,12 @@
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import api from '../api/axios'
 import { defineComponent } from 'vue'
 import AdvisorChat from '../components/advisor/AdvisorChat.vue'
 import PassiView from '../views/PassiView.vue'
 import { providePassi } from '../composables/usePassi'
+import { resetAssistantNudges } from '../composables/useAssistantNudges'
 
 const router = () =>
   createRouter({
@@ -75,6 +77,9 @@ URL.revokeObjectURL ??= () => {}
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  // The chat reads the account for Passi's proactive suggestions (signed out here: none).
+  setActivePinia(createPinia())
+  resetAssistantNudges()
   vi.spyOn(api, 'get').mockResolvedValue({ data: {} })
   vi.spyOn(api, 'request')
 })

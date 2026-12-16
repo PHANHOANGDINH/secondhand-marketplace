@@ -22,6 +22,7 @@ import AppIcon from '../components/ui/AppIcon.vue'
 import ProductGridSkeleton from '../components/ui/ProductGridSkeleton.vue'
 import { normalizeDiscoveryQuery } from '../utils/discoveryQuery'
 import { useArea } from '../composables/useArea'
+import { useAssistantNudges } from '../composables/useAssistantNudges'
 const route = useRoute(),
   router = useRouter()
 const form = reactive({
@@ -89,6 +90,9 @@ async function load() {
     if (current === sequence) {
       rows.value = result.data
       meta.value = result.meta
+      // Nothing found for a search: Passi may offer other words (a bubble, no request to Gemini).
+      if (result.meta?.total === 0 && (params.q || params.search))
+        useAssistantNudges().searchedEmpty(params.q || params.search)
     }
   } catch (failure) {
     if (current === sequence) {

@@ -89,17 +89,18 @@ class CommissionService
      * The rate and the part of `$revenue` that pays the fee, for an order of `$shop` settled now. Called with the
      * shop row locked, so two orders of one shop settled at once cannot both use the same free threshold.
      *
-     * @return array{0: string, 1: string} rate, fee basis
+     * @return array{0: string, 1: string, 2: string|null} rate, fee basis, revenue settled this month before this
+     *                                                     order (null when no threshold applies)
      */
     private static function feeBasis(Shop $shop, ShopOrder $part, string $revenue): array
     {
         $months = max(0, (int) config('marketplace.fee_new_shop_free_months'));
         if ($months > 0 && $shop->created_at !== null && ($part->completed_at ?? now())->lessThan($shop->created_at->copy()->addMonthsNoOverflow($months))) {
-            return ['0.0000', '0.00'];
+            return ['0.0000', '0.00', null];
         }
         $threshold = self::freeThreshold();
         if (bccomp($threshold, '0', 2) <= 0) {
-            return [self::rate(), $revenue];
+            return [self::rate(), $revenue, null];
         }
         $monthStart = CarbonImmutable::now(SellerReportRange::TIMEZONE)->startOfMonth()->utc()->format('Y-m-d H:i:s.u');
         $before = bcadd((string) SellerLedgerEntry::where('shop_id', $shop->id)->where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $monthStart)
@@ -107,7 +108,7 @@ class CommissionService
         $after = bcadd($before, $revenue, 2);
         $free = bccomp($before, $threshold, 2) > 0 ? $before : $threshold;
 
-        return [self::rate(), bccomp($after, $free, 2) > 0 ? bcsub($after, $free, 2) : '0.00'];
+        return [self::rate(), bccomp($after, $free, 2) > 0 ? bcsub($after, $free, 2) : '0.00', $before];
     }
 
     /**
@@ -136,9 +137,12 @@ class CommissionService
                     $shop = Shop::withTrashed()->whereKey($locked->shop_id)->lockForUpdate()->firstOrFail();
                     $refunds = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount'), '0', 2);
                     $revenue = self::revenue(bcsub((string) $locked->subtotal, (string) $locked->discount_shop, 2), $refunds);
-                    [$rate, $basis] = self::feeBasis($shop, $locked, $revenue);
+                    [$rate, $basis, $before] = self::feeBasis($shop, $locked, $revenue);
                     SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
                         'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, $basis, $rate)]);
+                    if ($before !== null) {
+                        app(AssistantNudgeService::class)->feeThreshold($shop, $before, bcadd($before, $revenue, 2), self::freeThreshold(), CarbonImmutable::now(SellerReportRange::TIMEZONE)->format('Y-m'));
+                    }
                 });
                 $settled++;
             } catch (UniqueConstraintViolationException) {

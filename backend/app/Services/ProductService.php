@@ -65,6 +65,7 @@ class ProductService
             $data = $this->normalizeCompareAt($data);
             $from = $locked->status;
             $previousStock = $locked->stock_quantity;
+            $previousPrice = (string) $locked->price;
             $locked->fill($data);
             $this->assertCompareAt($locked->price, $locked->compare_at_price);
             if (! $locked->isDirty()) {
@@ -81,6 +82,7 @@ class ProductService
                 }
                 $locked->save();
                 $this->audit->record($user, 'products', $locked->id, 'product.stock_adjusted', $from->value, $locked->status->value, 'stock: '.$previousStock.' → '.$locked->stock_quantity);
+                app(AssistantNudgeService::class)->productChanged($locked, $previousPrice, $previousStock);
 
                 return $locked;
             }
@@ -92,6 +94,7 @@ class ProductService
             }
             $locked->save();
             $this->audit->record($user, 'products', $locked->id, 'product.updated', $from->value, $locked->status->value, null);
+            app(AssistantNudgeService::class)->productChanged($locked, $previousPrice, $previousStock);
 
             return $locked;
         }, 3);
@@ -152,10 +155,14 @@ class ProductService
             $locked->status = match ($action) {
                 'submit' => ProductStatus::ACTIVE, 'reopen' => ProductStatus::PENDING, default => ProductStatus::HIDDEN
             };
+            $firstPublished = $locked->status === ProductStatus::ACTIVE && $locked->published_at === null;
             if ($locked->status === ProductStatus::ACTIVE) {
                 $locked->published_at ??= now();
             }
             $locked->save();
+            if ($firstPublished) {
+                app(AssistantNudgeService::class)->published($locked);
+            }
             $this->audit->record($user, 'products', $locked->id, 'product.'.$action, $from->value, $locked->status->value, null);
             if ($action === 'reopen') {
                 app(AdminNotificationService::class)->productToReview($locked, 'reopen');

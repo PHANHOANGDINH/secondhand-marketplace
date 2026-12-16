@@ -4,6 +4,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import AdvisorMascot from './AdvisorMascot.vue'
 import AdvisorConversation from './AdvisorConversation.vue'
+import AssistantNudgeBubble from './AssistantNudgeBubble.vue'
+import { useAssistantNudges } from '../../composables/useAssistantNudges'
 import { useRoute } from 'vue-router'
 import { PASSI_HIDDEN, usePassi } from '../../composables/usePassi'
 
@@ -62,6 +64,17 @@ onUnmounted(() => {
 // attached like the photo button does. Dropping on the robot while the chat is closed opens it first.
 const route = useRoute()
 const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
+// Proactive suggestions: one bubble a page, two a visit; the hello bubble waits while one is up.
+const nudges = useAssistantNudges()
+const nudge = nudges.current
+watch(() => route.path, nudges.pageChanged, { immediate: true })
+// A quick reply opens the chat and asks Passi the question it carries (only now is Gemini asked).
+async function replyNudge(answer) {
+  const question = nudges.reply(answer)
+  if (!question) return
+  if (!open.value) await toggle()
+  passi.send(question)
+}
 const dropping = ref(false)
 let draggedSlug = ''
 function slugFrom(href) {
@@ -114,7 +127,9 @@ async function dropOn(event) {
   error.value = 'Passi chỉ đọc được tin đăng của Passdi hoặc ảnh từ máy bạn.'
 }
 
-const launcherMood = computed(() => (busy.value ? 'thinking' : bubble.value ? 'wave' : 'hello'))
+const launcherMood = computed(() =>
+  busy.value ? 'thinking' : bubble.value || nudge.value ? 'wave' : 'hello',
+)
 // Passi can be dragged anywhere on the screen, by the robot or by the chat's header. The spot is kept as a share
 // of the free width and height, so it survives a resize and the next visit. The chat and the hello bubble open
 // on the side of the robot that has room; dragging the chat by its header moves it in one piece, kept on screen.
@@ -455,7 +470,15 @@ async function toggle() {
       <AdvisorConversation ref="conversation" />
     </section>
     <div
-      v-if="bubble && !open"
+      v-if="nudge && !open"
+      class="advisor-bubble advisor-nudge"
+      :class="{ 'is-placed': bubblePlace, 'is-below': bubblePlace?.below }"
+      :style="bubblePlace?.style"
+    >
+      <AssistantNudgeBubble :nudge="nudge" @reply="replyNudge" @dismiss="nudges.dismiss()" />
+    </div>
+    <div
+      v-if="bubble && !open && !nudge"
       class="advisor-bubble"
       :class="{ 'is-placed': bubblePlace, 'is-below': bubblePlace?.below }"
       :style="bubblePlace?.style"
@@ -730,6 +753,10 @@ async function toggle() {
 .advisor-bubble.is-below::after {
   top: -0.45rem;
   bottom: auto;
+}
+.advisor-bubble.advisor-nudge {
+  display: block;
+  padding: 0;
 }
 .advisor-bubble-text {
   padding: 0;

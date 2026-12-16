@@ -19,7 +19,7 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token', 'temporary_password', 'email_verification_code'];
 
-    protected $fillable = ['name', 'email', 'password', 'phone', 'avatar_path'];
+    protected $fillable = ['name', 'email', 'password', 'phone', 'avatar_path', 'proactive_suggestions'];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
@@ -44,6 +44,7 @@ class User extends Authenticatable
             'email_verification_code_attempts' => 'integer',
             'temporary_password_expires_at' => 'datetime',
             'must_change_password' => 'boolean',
+            'proactive_suggestions' => 'boolean',
             'password' => 'hashed',
         ];
     }

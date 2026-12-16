@@ -9,9 +9,12 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import LedgerTable from '../components/LedgerTable.vue'
+import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
 
-// The shop's money with the platform. Every settled order (COD and ZaloPay) owes the platform fee, paid by bank
-// transfer to the platform's QR code by the due day of the next month; the platform pays ZaloPay revenue in full.
+// The shop's money with the platform. The fee is progressive by month (revenue up to the free threshold pays
+// nothing) and new shops pay nothing at first. ZaloPay orders: the fee is taken out of the money the platform
+// pays. COD orders: the fee is owed by the due day of the next month, offset first against ZaloPay money not yet
+// paid out, the rest paid to the platform's QR code. Overdue fees go through steps (block listings, hide, lock).
 const data = ref(null),
   noShop = ref(false)
 const { busy, error, errors, success, run } = useFeedback()
@@ -19,6 +22,27 @@ const percent = computed(() => (data.value ? `${Number(data.value.commission_rat
 const fee = computed(() => Number(data.value?.fee_owed || 0))
 const overdue = computed(() => Number(data.value?.overdue_fee || 0))
 const pending = computed(() => data.value?.claims.find((claim) => claim.status === 'PENDING'))
+const policy = computed(() => data.value?.policy || null)
+const steps = computed(
+  () => policy.value?.overdue_steps || { remind: 0, block_listing: 7, hide_shop: 15, lock: 30 },
+)
+// The end of the new-shop exemption, while it lasts.
+const freeUntil = computed(() => {
+  const until = policy.value?.new_shop_free_until
+  return until && new Date(until) > new Date() ? new Date(until).toLocaleDateString('vi-VN') : ''
+})
+// Where the shop is on the overdue steps, and what comes next.
+const overdueStatus = computed(() => {
+  const shop = data.value?.shop || {}
+  const { block_listing: block, hide_shop: hide, lock } = steps.value
+  if (shop.fee_locked)
+    return 'Gian hàng đang bị tạm khóa. Hãy chuyển đủ phần quá hạn và báo cho sàn (hoặc gửi kháng nghị); sàn xác nhận xong gian hàng sẽ tự mở lại.'
+  if (shop.hidden)
+    return `Gian hàng đang bị ẩn khỏi trang công khai và không đăng được tin mới. Quá hạn ${lock} ngày gian hàng sẽ bị tạm khóa.`
+  if (shop.listing_blocked)
+    return `Gian hàng không đăng được tin mới. Quá hạn ${hide} ngày gian hàng sẽ bị ẩn, ${lock} ngày bị tạm khóa.`
+  return `Quá hạn ${block} ngày gian hàng bị chặn đăng tin mới, ${hide} ngày bị ẩn, ${lock} ngày bị tạm khóa.`
+})
 const date = (value) => value.split('-').reverse().join('/')
 const when = (value) =>
   new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
@@ -93,12 +117,12 @@ onMounted(() => run(load))
     <template v-if="data">
       <p v-if="overdue > 0" class="alert alert-danger" role="alert" data-fee-overdue>
         Phí sàn quá hạn: <strong>{{ formatPrice(data.overdue_fee) }}</strong
-        >.
-        {{
-          data.shop.fee_locked
-            ? 'Gian hàng đang bị tạm khóa. Hãy chuyển đủ phần quá hạn và báo cho sàn; sàn xác nhận xong gian hàng sẽ tự mở lại.'
-            : 'Gian hàng sẽ bị tạm khóa nếu chưa thanh toán.'
-        }}
+        ><template v-if="data.overdue_days != null">
+          (đã quá hạn {{ data.overdue_days }} ngày)</template
+        >. {{ overdueStatus }}
+      </p>
+      <p v-if="data.shop.is_trusted" class="finance-trusted" data-finance-trusted>
+        <TrustedShopBadge /> Bạn đã thanh toán phí sàn đúng hạn các kỳ gần nhất.
       </p>
       <div class="finance-cards">
         <LteSmallBox
@@ -121,16 +145,24 @@ onMounted(() => run(load))
           icon="receipt"
           tone="success"
         >
-          <span>Tiền đơn ZaloPay (đủ 100%) và phần sàn bù mã giảm giá.</span>
+          <span>Tiền đơn ZaloPay (đã trừ phí sàn) và phần sàn bù mã giảm giá.</span>
         </LteSmallBox>
         <article class="workspace-panel">
           <span class="text-secondary small">Cách tính</span>
-          <p class="small mb-0">
-            Mọi đơn thành công, kể cả COD và ZaloPay, chịu phí sàn {{ percent }} doanh thu thực
-            (tiền hàng − mã của gian hàng − hàng đã hoàn tiền). Đơn được tính sau
-            {{ data.return_window_days }} ngày kể từ khi giao. Phí của các đơn tính trong tháng cần
-            nộp qua mã QR trước hết ngày {{ data.due_day }} tháng sau; quá hạn gian hàng bị tạm
-            khóa. Đơn ZaloPay: sàn giữ tiền và chuyển đủ cho bạn. Mã giảm giá của sàn do sàn chịu.
+          <p class="small mb-0" data-fee-policy>
+            Phí sàn {{ percent }} doanh thu thực (tiền hàng − mã của gian hàng − hàng đã hoàn tiền),
+            tính lũy tiến theo tháng<template
+              v-if="policy && Number(policy.free_monthly_threshold) > 0"
+              >: {{ formatPrice(policy.free_monthly_threshold) }} doanh thu đầu tiên mỗi tháng được
+              miễn phí, chỉ phần vượt chịu phí</template
+            >.<template v-if="freeUntil">
+              Gian hàng mới được miễn phí sàn đến hết ngày {{ freeUntil }}.</template
+            >
+            Đơn được tính sau {{ data.return_window_days }} ngày kể từ khi giao. Đơn ZaloPay: sàn
+            trừ phí ngay vào tiền chuyển cho bạn. Đơn COD: phí của tháng đến hạn ngày
+            {{ data.due_day }}
+            tháng sau; đến hạn sàn tự cấn trừ vào tiền ZaloPay chưa chuyển, phần còn lại nộp qua mã
+            QR. Mã giảm giá của sàn do sàn chịu.
           </p>
         </article>
       </div>
@@ -273,6 +305,14 @@ onMounted(() => run(load))
   </section>
 </template>
 <style scoped>
+.finance-trusted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
 .finance-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

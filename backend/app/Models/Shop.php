@@ -30,6 +30,9 @@ class Shop extends Model
         return [
             'status' => ShopStatus::class,
             'fee_locked_at' => 'datetime',
+            'fee_listing_blocked_at' => 'datetime',
+            'fee_hidden_at' => 'datetime',
+            'trusted_at' => 'datetime',
         ];
     }
 

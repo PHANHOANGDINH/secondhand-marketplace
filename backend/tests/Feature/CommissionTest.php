@@ -31,6 +31,8 @@ class CommissionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Flat rate on every order here; the free threshold and the new-shop exemption: PlatformFeePolicyTest.
+        config(['marketplace.fee_free_monthly_threshold' => '0', 'marketplace.fee_new_shop_free_months' => 0]);
         $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
         $this->seller = User::factory()->create();
         $this->shop = Shop::factory()->create(['owner_id' => $this->seller->id, 'status' => ShopStatus::ACTIVE]);

@@ -12,6 +12,7 @@ use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,13 +22,17 @@ use Illuminate\Support\Str;
  *
  * Platform commission and the balance with each shop (DECIMAL + BCMath).
  *  revenue    = items − the shop's own voucher − refunded returns
- *  commission = rate × revenue, whole VND rounded down
- *  ZaloPay: the platform holds the money → it owes the shop revenue − commission.
- *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission.
+ *  commission = rate × the part of revenue that pays the fee, whole VND rounded down. Progressive by month: the
+ *               shop's revenue settled this month (Vietnam time) up to the free threshold pays nothing; orders
+ *               completed in the shop's first months pay nothing at all (config/marketplace.php).
+ *  ZaloPay: the platform holds the money → it owes the shop revenue − commission; the fee is taken at once
+ *           (fee_withheld), it is never a debt.
+ *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission,
+ *       which the shop owes (due monthly, offset first against unpaid ZaloPay money: PlatformFeeService).
  * A shop order is settled once, after its return window, when no return is still open.
- * `amount` is the net change; position() keeps the two sides apart: the platform pays the shop its full ZaloPay
- * revenue and the subsidies (payout), and the shop pays the fee of every order by bank transfer (fee, due monthly:
- * PlatformFeeService).
+ * `amount` is the net change; position() keeps the two sides apart: what the platform still pays the shop (payout)
+ * and the fee the shop still owes (fee). Rows settled before fee_withheld existed keep the old meaning: their whole
+ * revenue is in payout and their fee is owed.
  */
 class CommissionService
 {
@@ -38,7 +43,7 @@ class CommissionService
     /** Tỷ lệ hoa hồng lấy từ cấu hình. */
     public static function rate(): string
     {
-        $rate = (string) config('commission.rate');
+        $rate = (string) config('marketplace.platform_fee_rate');
         abort_unless(preg_match('/^0(\.\d{1,4})?$/D', $rate) === 1 && bccomp($rate, '0.5', 4) <= 0, 500, 'Invalid commission rate.');
 
         return bcadd($rate, '0', 4);
@@ -47,18 +52,62 @@ class CommissionService
     /**
      * Tính doanh thu, hoa hồng và số tiền phải trả của một phần đơn.
      *
-     * The settlement figures of one shop order part, given its refunded amount.
+     * The settlement figures of one shop order part, given its refunded amount. `$feeBasis` is the part of the
+     * revenue that pays the fee (all of it when null), `$rate` the rate applied (the configured one when null).
      */
-    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds): array
+    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds, ?string $feeBasis = null, ?string $rate = null): array
     {
-        $rate = self::rate();
+        $rate ??= self::rate();
         $gross = bcsub((string) $part->subtotal, (string) $part->discount_shop, 2);
-        $revenue = bccomp($refunds, $gross, 2) >= 0 ? '0.00' : bcsub($gross, $refunds, 2);
-        $commission = bcadd(bcmul($revenue, $rate, 0), '0', 2);
+        $revenue = self::revenue($gross, $refunds);
+        $basis = $feeBasis === null || bccomp($feeBasis, $revenue, 2) > 0 ? $revenue : $feeBasis;
+        $commission = bcadd(bcmul($basis, $rate, 0), '0', 2);
         $subsidy = bcadd((string) $part->discount_platform, '0', 2);
         $amount = $method === PaymentMethod::ZALOPAY ? bcsub($revenue, $commission, 2) : bcsub($subsidy, $commission, 2);
 
         return ['gross' => $gross, 'refunds' => $refunds, 'platform_subsidy' => $subsidy, 'commission_rate' => $rate, 'commission' => $commission, 'amount' => $amount];
+    }
+
+    /** Doanh thu thực: tiền hàng trừ phần đã hoàn, không âm. */
+    private static function revenue(string $gross, string $refunds): string
+    {
+        return bccomp($refunds, $gross, 2) >= 0 ? '0.00' : bcsub($gross, $refunds, 2);
+    }
+
+    /** Ngưỡng doanh thu tháng được miễn phí. */
+    public static function freeThreshold(): string
+    {
+        $threshold = (string) config('marketplace.fee_free_monthly_threshold');
+        abort_unless(preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $threshold) === 1, 500, 'Invalid fee-free threshold.');
+
+        return bcadd($threshold, '0', 2);
+    }
+
+    /**
+     * Tỷ lệ và phần doanh thu chịu phí của một đơn sắp chốt.
+     *
+     * The rate and the part of `$revenue` that pays the fee, for an order of `$shop` settled now. Called with the
+     * shop row locked, so two orders of one shop settled at once cannot both use the same free threshold.
+     *
+     * @return array{0: string, 1: string} rate, fee basis
+     */
+    private static function feeBasis(Shop $shop, ShopOrder $part, string $revenue): array
+    {
+        $months = max(0, (int) config('marketplace.fee_new_shop_free_months'));
+        if ($months > 0 && $shop->created_at !== null && ($part->completed_at ?? now())->lessThan($shop->created_at->copy()->addMonthsNoOverflow($months))) {
+            return ['0.0000', '0.00'];
+        }
+        $threshold = self::freeThreshold();
+        if (bccomp($threshold, '0', 2) <= 0) {
+            return [self::rate(), $revenue];
+        }
+        $monthStart = CarbonImmutable::now(SellerReportRange::TIMEZONE)->startOfMonth()->utc()->format('Y-m-d H:i:s.u');
+        $before = bcadd((string) SellerLedgerEntry::where('shop_id', $shop->id)->where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $monthStart)
+            ->selectRaw('COALESCE(SUM(GREATEST(gross - refunds, 0)), 0) AS revenue')->value('revenue'), '0', 2);
+        $after = bcadd($before, $revenue, 2);
+        $free = bccomp($before, $threshold, 2) > 0 ? $before : $threshold;
+
+        return [self::rate(), bccomp($after, $free, 2) > 0 ? bcsub($after, $free, 2) : '0.00'];
     }
 
     /**
@@ -82,9 +131,14 @@ class CommissionService
             }
             try {
                 DB::transaction(function () use ($part, $method): void {
+                    // Shop order, then shop: the order of ShopOrderService and ReturnService.
                     $locked = ShopOrder::whereKey($part->id)->lockForUpdate()->firstOrFail();
-                    $refunds = (string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount');
-                    SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value, ...self::figures($locked, $method, bcadd($refunds, '0', 2))]);
+                    $shop = Shop::withTrashed()->whereKey($locked->shop_id)->lockForUpdate()->firstOrFail();
+                    $refunds = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount'), '0', 2);
+                    $revenue = self::revenue(bcsub((string) $locked->subtotal, (string) $locked->discount_shop, 2), $refunds);
+                    [$rate, $basis] = self::feeBasis($shop, $locked, $revenue);
+                    SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
+                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, $basis, $rate)]);
                 });
                 $settled++;
             } catch (UniqueConstraintViolationException) {
@@ -118,10 +172,13 @@ class CommissionService
         return ['payout' => $payout, 'fee' => $fee, 'balance' => bcsub($payout, $fee, 2)];
     }
 
-    /** Per ledger row: PAYMENT rows with a negative amount paid the shop, positive ones paid the fee. */
-    public const PAYOUT_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' THEN amount + commission WHEN amount < 0 THEN amount ELSE 0 END), 0)";
+    /**
+     * Per ledger row: PAYMENT rows with a negative amount paid the shop, positive ones paid the fee. An ORDER row
+     * whose fee was withheld owes no fee; its amount (revenue − fee) is what the platform pays.
+     */
+    public const PAYOUT_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' AND fee_withheld = 1 THEN amount WHEN type = 'ORDER' THEN amount + commission WHEN amount < 0 THEN amount ELSE 0 END), 0)";
 
-    public const FEE_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' THEN commission WHEN amount > 0 THEN -amount ELSE 0 END), 0)";
+    public const FEE_SQL = "COALESCE(SUM(CASE WHEN type = 'ORDER' AND fee_withheld = 1 THEN 0 WHEN type = 'ORDER' THEN commission WHEN amount > 0 THEN -amount ELSE 0 END), 0)";
 
     /**
      * Ghi nhận một khoản chuyển khoản giữa sàn và gian hàng.

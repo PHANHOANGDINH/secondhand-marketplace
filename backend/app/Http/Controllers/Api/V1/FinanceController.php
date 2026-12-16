@@ -44,7 +44,15 @@ class FinanceController extends Controller
             'overdue_fee' => PlatformFeeService::overdue($shop->id),
             'next_due' => PlatformFeeService::nextDue($shop->id, $position['fee']),
             'due_day' => PlatformFeeService::dueDay(),
-            'shop' => ['id' => (string) $shop->id, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null],
+            'shop' => ['id' => (string) $shop->id, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null,
+                'listing_blocked' => $shop->fee_listing_blocked_at !== null, 'hidden' => $shop->fee_hidden_at !== null, 'is_trusted' => $shop->trusted_at !== null],
+            'overdue_days' => PlatformFeeService::overdueDays($shop->id),
+            'policy' => [
+                'free_monthly_threshold' => CommissionService::freeThreshold(),
+                'new_shop_free_months' => max(0, (int) config('marketplace.fee_new_shop_free_months')),
+                'new_shop_free_until' => $shop->created_at?->copy()->addMonthsNoOverflow(max(0, (int) config('marketplace.fee_new_shop_free_months')))->toISOString(),
+                'overdue_steps' => PlatformFeeService::steps(),
+            ],
             'payment' => [
                 'qr_url' => $qr !== '' && Storage::disk('local')->exists($qr) ? '/api/v1/seller/finance/fee-qr' : null,
                 'transfer_content' => trim(config('commission.transfer_prefix').' '.$shop->id),

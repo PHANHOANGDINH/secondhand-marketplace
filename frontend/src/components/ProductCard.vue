@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import ProductPhoto from './ProductPhoto.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import AppIcon from './ui/AppIcon.vue'
+import TrustedShopBadge from './ui/TrustedShopBadge.vue'
 import {
   formatPrice,
   conditionLabel,
@@ -121,6 +122,7 @@ const lowStock = computed(() => {
             product.review_count
           }})</span
         >
+        <TrustedShopBadge v-if="product.shop?.is_trusted" compact />
         <RouterLink
           v-if="product.shop"
           class="product-card-shop"

@@ -36,7 +36,7 @@ class OrderLocks
     /** Gian hàng, chủ gian hàng và danh mục có đang cho phép bán không. */
     public function eligible(Shop $shop, User $owner, Collection $categories, int $categoryId): bool
     {
-        if ($shop->trashed() || $shop->status !== ShopStatus::ACTIVE || $owner->trashed() || $owner->status !== UserStatus::ACTIVE) {
+        if ($shop->trashed() || $shop->status !== ShopStatus::ACTIVE || $shop->fee_hidden_at !== null || $owner->trashed() || $owner->status !== UserStatus::ACTIVE) {
             return false;
         }
         $seen = [];

@@ -13,6 +13,8 @@ export async function mutate(method, path, data = {}, options = {}) {
 /** Đổi lỗi từ API sang câu tiếng Việt. */
 export function domainError(error) {
   const status = error.response?.status
+  if (error.response?.data?.code === 'FEE_LISTING_BLOCKED')
+    return 'Gian hàng đang bị chặn đăng tin mới vì phí sàn quá hạn. Thanh toán ở trang Thu nhập để mở lại.'
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   if (status === 403)
     return 'Bạn không có quyền thực hiện thao tác này hoặc tài khoản/gian hàng đang bị khóa.'

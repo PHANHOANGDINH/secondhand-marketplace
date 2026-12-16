@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\ShopOrderStatus;
 use App\Enums\ShopStatus;
+use App\Models\Category;
 use App\Models\FeePaymentClaim;
 use App\Models\Order;
 use App\Models\Payment;
@@ -39,6 +40,8 @@ class PlatformFeeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Flat rate on every order here; the free threshold and the new-shop exemption: PlatformFeePolicyTest.
+        config(['marketplace.fee_free_monthly_threshold' => '0', 'marketplace.fee_new_shop_free_months' => 0]);
         $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
         $this->seller = User::factory()->create();
         $this->shop = Shop::factory()->create(['owner_id' => $this->seller->id, 'status' => ShopStatus::ACTIVE]);
@@ -69,25 +72,27 @@ class PlatformFeeTest extends TestCase
         return $user->notifications()->where('type', $type)->count();
     }
 
-    public function test_zalopay_shops_get_their_full_revenue_and_owe_the_fee_like_cod_shops(): void
+    public function test_the_zalopay_fee_is_withheld_at_once_and_only_the_cod_fee_is_owed(): void
     {
         $this->settled('500000.00');
         $this->settled('1000000.00', PaymentMethod::ZALOPAY);
-        $this->assertSame(['payout' => '1000000.00', 'fee' => '45000.00', 'balance' => '955000.00'], CommissionService::position($this->shop->id));
+        $this->assertSame(['payout' => '970000.00', 'fee' => '15000.00', 'balance' => '955000.00'], CommissionService::position($this->shop->id));
+        $this->assertTrue(SellerLedgerEntry::where('payment_method', 'ZALOPAY')->value('fee_withheld'));
 
         $this->login($this->seller);
-        $this->getJson('/api/v1/seller/finance')->assertOk()->assertJsonPath('data.fee_owed', '45000.00')->assertJsonPath('data.payout_owed', '1000000.00')
-            ->assertJsonPath('data.balance', '955000.00')->assertJsonPath('data.overdue_fee', '0.00')->assertJsonPath('data.due_day', 10)
-            ->assertJsonPath('data.payment.transfer_content', 'PASSDI PHI '.$this->shop->id)->assertJsonPath('data.shop.fee_locked', false);
+        $this->getJson('/api/v1/seller/finance')->assertOk()->assertJsonPath('data.fee_owed', '15000.00')->assertJsonPath('data.payout_owed', '970000.00')
+            ->assertJsonPath('data.balance', '955000.00')->assertJsonPath('data.overdue_fee', '0.00')->assertJsonPath('data.overdue_days', null)->assertJsonPath('data.due_day', 10)
+            ->assertJsonPath('data.payment.transfer_content', 'PASSDI PHI '.$this->shop->id)->assertJsonPath('data.shop.fee_locked', false)
+            ->assertJsonPath('data.policy.overdue_steps', ['remind' => 0, 'block_listing' => 7, 'hide_shop' => 15, 'lock' => 30]);
 
-        // The platform pays the full ZaloPay revenue; the fee is paid separately.
+        // The platform pays the ZaloPay revenue less its fee; the COD fee is paid separately.
         $this->login($this->admin);
         $url = '/api/v1/admin/finance/shops/'.$this->shop->id.'/payments';
-        $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000000.01', 'reference' => 'CK1'])->assertConflict();
-        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '45000.01', 'reference' => 'CK1'])->assertConflict();
-        $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000000.00', 'reference' => 'CK-ZLP'])->assertCreated()
-            ->assertJsonPath('payout_owed', '0.00')->assertJsonPath('fee_owed', '45000.00')->assertJsonMissingPath('balance');
-        $this->getJson('/api/v1/admin/finance')->assertOk()->assertJsonPath('data.shops.0.fee_owed', '45000.00')->assertJsonPath('data.shops.0.payout_owed', '0.00')
+        $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '970000.01', 'reference' => 'CK1'])->assertConflict();
+        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '15000.01', 'reference' => 'CK1'])->assertConflict();
+        $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '970000.00', 'reference' => 'CK-ZLP'])->assertCreated()
+            ->assertJsonPath('payout_owed', '0.00')->assertJsonPath('fee_owed', '15000.00')->assertJsonMissingPath('balance');
+        $this->getJson('/api/v1/admin/finance')->assertOk()->assertJsonPath('data.shops.0.fee_owed', '15000.00')->assertJsonPath('data.shops.0.payout_owed', '0.00')
             ->assertJsonMissingPath('data.shops.0.balance');
     }
 
@@ -143,64 +148,100 @@ class PlatformFeeTest extends TestCase
             ->assertJsonPath('data.claims.1.status', 'REJECTED')->assertJsonPath('data.claims.1.review_reason', 'Không thấy khoản FT1 trong sao kê.');
     }
 
-    public function test_the_fee_is_due_by_the_tenth_of_next_month_then_the_shop_is_suspended_until_it_pays(): void
+    /** Every count of one scheduled run, the given ones non-zero. */
+    private function counts(array $counts = []): array
     {
-        // Settled in October (Vietnam time): due by 10 November.
+        return [...['offset' => 0, 'reminded' => 0, 'blocked' => 0, 'hidden' => 0, 'locked' => 0, 'trusted' => 0], ...$counts];
+    }
+
+    public function test_an_overdue_fee_goes_through_each_step_once_and_paying_it_lifts_them_all(): void
+    {
+        // Settled in October (Vietnam time): due by 10 November, overdue from 11 November.
         $this->travelTo('2026-10-15 03:00:00');
         $this->settled('500000.00');
-        $this->settled('1000000.00', PaymentMethod::ZALOPAY);
         $fees = app(PlatformFeeService::class);
 
         $this->travelTo('2026-11-06 03:00:00');
-        $this->assertSame(['locked' => 0, 'reminded' => 0], $fees->enforce());
-        $this->assertSame(['date' => '2026-11-10', 'amount' => '45000.00'], PlatformFeeService::nextDue($this->shop->id, '45000.00'));
+        $this->assertSame($this->counts(), $fees->enforce());
+        $this->assertSame(['date' => '2026-11-10', 'amount' => '15000.00'], PlatformFeeService::nextDue($this->shop->id, '15000.00'));
 
         // Reminded from the 7th, once a month.
         $this->travelTo('2026-11-07 03:00:00');
-        $this->assertSame(['locked' => 0, 'reminded' => 1], $fees->enforce());
-        $this->assertSame(['locked' => 0, 'reminded' => 0], $fees->enforce());
+        $this->assertSame($this->counts(['reminded' => 1]), $fees->enforce());
+        $this->assertSame($this->counts(), $fees->enforce());
         $this->assertStringContainsString('10/11/2026', $this->seller->notifications()->where('type', 'FEE_DUE')->first()->data['message']);
 
-        // 23:59 on the 10th in Vietnam is still in time; one minute later the shop is suspended.
+        // 23:59 on the 10th in Vietnam is still in time; one minute later the fee is overdue: reminded, nothing more.
         $this->travelTo('2026-11-10 16:59:00');
-        $this->assertSame(0, $fees->enforce()['locked']);
+        $this->assertSame($this->counts(), $fees->enforce());
         $this->travelTo('2026-11-10 17:00:00');
-        $this->settled('2000000.00');
-        $this->assertSame('45000.00', PlatformFeeService::overdue($this->shop->id));
-        $this->artisan('fees:enforce')->expectsOutputToContain('1 suspended')->assertSuccessful();
+        $this->assertSame(0, PlatformFeeService::overdueDays($this->shop->id));
+        $this->artisan('fees:enforce')->expectsOutputToContain('1 reminded, 0 blocked, 0 hidden, 0 suspended')->assertSuccessful();
+        $this->assertSame($this->counts(), $fees->enforce());
+        $this->assertSame(1, $this->notifications($this->seller, 'FEE_OVERDUE'));
+        $this->assertSame(ShopStatus::ACTIVE, $this->shop->fresh()->status);
+
+        // Day 7: no new listing, existing ones stay on sale.
+        $this->travelTo('2026-11-17 16:59:00');
+        $this->assertSame($this->counts(), $fees->enforce());
+        $this->travelTo('2026-11-17 17:00:00');
+        $this->assertSame($this->counts(['blocked' => 1]), $fees->enforce());
+        $this->assertSame($this->counts(), $fees->enforce());
+        $this->assertNotNull($this->shop->fresh()->fee_listing_blocked_at);
+        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'entity_type' => 'shops', 'entity_id' => $this->shop->id, 'action' => 'shop.fee_listing_blocked']);
+        $this->assertSame(1, $this->notifications($this->seller, 'FEE_LISTING_BLOCKED'));
+        $this->login($this->seller);
+        $product = ['name' => 'Máy ảnh cũ', 'description' => 'Còn tốt.', 'category_id' => Category::factory()->create()->id, 'price' => '1000000', 'stock_quantity' => 1, 'condition' => 'GOOD'];
+        $this->postJson('/api/v1/seller/products', $product)->assertForbidden()->assertJsonPath('code', 'FEE_LISTING_BLOCKED');
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertOk();
+
+        // Day 15: the shop is hidden from the public.
+        $this->travelTo('2026-11-25 17:00:00');
+        $this->assertSame($this->counts(['hidden' => 1]), $fees->enforce());
+        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'entity_id' => $this->shop->id, 'action' => 'shop.fee_hidden']);
+        $this->assertSame(1, $this->notifications($this->seller, 'FEE_HIDDEN'));
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertNotFound();
+
+        // Day 30: suspended (the owner can still appeal).
+        $this->travelTo('2026-12-10 16:59:00');
+        $this->assertSame($this->counts(), $fees->enforce());
+        $this->travelTo('2026-12-10 17:00:00');
+        $this->assertSame($this->counts(['locked' => 1]), $fees->enforce());
+        $this->assertSame($this->counts(), $fees->enforce());
         $shop = $this->shop->fresh();
         $this->assertSame(ShopStatus::SUSPENDED, $shop->status);
         $this->assertNotNull($shop->fee_locked_at);
-        $this->assertStringContainsString('45.000 ₫', $shop->moderation_reason);
+        $this->assertStringContainsString('30 ngày', $shop->moderation_reason);
+        $this->assertStringContainsString('15.000 ₫', $shop->moderation_reason);
         $this->assertSame(1, $this->notifications($this->seller, 'FEE_LOCKED'));
         $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'entity_type' => 'shops', 'entity_id' => $this->shop->id, 'action' => 'shop.fee_locked']);
-        $this->assertSame(0, $fees->enforce()['locked']);
 
         // The locked seller still sees the finance page and pays; part of the overdue fee is not enough.
         $this->login($this->seller);
-        $this->getJson('/api/v1/seller/finance')->assertOk()->assertJsonPath('data.shop.fee_locked', true)->assertJsonPath('data.overdue_fee', '45000.00')
-            ->assertJsonPath('data.fee_owed', '105000.00')->assertJsonPath('data.next_due', ['date' => '2026-12-10', 'amount' => '105000.00']);
+        $this->getJson('/api/v1/seller/finance')->assertOk()->assertJsonPath('data.shop.fee_locked', true)->assertJsonPath('data.shop.listing_blocked', true)
+            ->assertJsonPath('data.shop.hidden', true)->assertJsonPath('data.overdue_fee', '15000.00')->assertJsonPath('data.overdue_days', 30);
         $this->login($this->admin);
         $url = '/api/v1/admin/finance/shops/'.$this->shop->id.'/payments';
-        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '20000.00', 'reference' => 'CK-A'])->assertCreated();
+        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '5000.00', 'reference' => 'CK-A'])->assertCreated();
         $this->assertSame(ShopStatus::SUSPENDED, $this->shop->fresh()->status);
-        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '25000.00', 'reference' => 'CK-B'])->assertCreated();
+        $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '10000.00', 'reference' => 'CK-B'])->assertCreated();
         $shop = $this->shop->fresh();
         $this->assertSame(ShopStatus::ACTIVE, $shop->status);
         $this->assertNull($shop->fee_locked_at);
+        $this->assertNull($shop->fee_listing_blocked_at);
+        $this->assertNull($shop->fee_hidden_at);
         $this->assertSame(1, $this->notifications($this->seller, 'FEE_UNLOCKED'));
         $this->assertDatabaseHas('audit_logs', ['actor_id' => $this->admin->id, 'action' => 'shop.fee_unlocked']);
-        // November's fee (60.000 ₫) is due by 10 December.
-        $this->assertSame('0.00', PlatformFeeService::overdue($this->shop->id));
-        $this->travelTo('2026-12-10 17:00:00');
-        $this->assertSame(1, $fees->enforce()['locked']);
+        $this->assertDatabaseHas('audit_logs', ['actor_id' => $this->admin->id, 'action' => 'shop.fee_restrictions_lifted']);
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertOk();
+        $this->assertSame($this->counts(), $fees->enforce());
     }
 
     public function test_paying_the_fee_does_not_reopen_a_shop_suspended_by_an_administrator(): void
     {
         $this->travelTo('2026-10-15 03:00:00');
         $this->settled('500000.00');
-        $this->travelTo('2026-11-11 03:00:00');
+        $this->travelTo('2026-12-11 03:00:00');
         app(PlatformFeeService::class)->enforce();
         $this->assertNotNull($this->shop->fresh()->fee_locked_at);
 

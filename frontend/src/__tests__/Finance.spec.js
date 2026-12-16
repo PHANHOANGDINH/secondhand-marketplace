@@ -69,8 +69,8 @@ it('shows the seller the fee to pay with the QR code, and what the platform will
   expect(w.get('[data-fee]').text()).toContain('45.000 ₫')
   expect(w.get('[data-fee-due]').text()).toBe('Cần nộp 45.000 ₫ trước hết ngày 10/12/2026')
   expect(w.get('[data-payout]').text()).toContain('20.000 ₫')
-  expect(w.text()).toContain('kể cả COD và ZaloPay, chịu phí sàn 3%')
-  expect(w.text()).toContain('trước hết ngày 10 tháng sau')
+  expect(w.get('[data-fee-policy]').text()).toContain('Phí sàn 3% doanh thu thực')
+  expect(w.get('[data-fee-policy]').text()).toContain('đến hạn ngày 10 tháng sau')
   expect(w.get('[data-fee-qr]').attributes('src')).toBe(
     'http://localhost:8000/api/v1/seller/finance/fee-qr',
   )

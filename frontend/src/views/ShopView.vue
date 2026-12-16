@@ -12,6 +12,7 @@ import ShopProducts from '../components/ShopProducts.vue'
 import ShopVoucherStrip from '../components/ShopVoucherStrip.vue'
 import ShopReviews from '../components/ShopReviews.vue'
 import StarRating from '../components/ui/StarRating.vue'
+import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
 const route = useRoute(),
   shop = ref(null),
   busy = ref(false),
@@ -48,6 +49,7 @@ watch(() => route.params.slug, load, { immediate: true })
         <UserAvatar class="shop-hero-avatar" :name="shop.name" :url="shop.logo_url || ''" />
         <div class="shop-hero-body">
           <PageHeader :title="shop.name" eyebrow="Gian hàng trên sàn mua bán" />
+          <p v-if="shop.is_trusted" class="shop-hero-trusted"><TrustedShopBadge /></p>
           <a v-if="rating" href="#shop-reviews" class="shop-hero-rating" data-shop-rating>
             <StarRating :value="rating.average || 0" :size="18" />
             <strong>{{ rating.count ? rating.average.toFixed(1) : 'Chưa có' }}</strong>
@@ -96,6 +98,9 @@ watch(() => route.params.slug, load, { immediate: true })
 }
 .shop-hero :deep(.buyer-page-header h1) {
   font-size: clamp(1.5rem, 3vw, 2.1rem);
+}
+.shop-hero-trusted {
+  margin-bottom: var(--space-3);
 }
 .shop-hero-rating {
   display: inline-flex;

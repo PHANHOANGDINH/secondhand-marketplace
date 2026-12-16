@@ -3,11 +3,11 @@
 // Platform commission on each shop's real revenue (items minus the shop's own voucher, minus refunded returns).
 // Platform vouchers are paid by the platform: it makes up the discount to the shop. Settled per shop order once
 // its return window has passed; the rate in force at settlement is stored on the ledger row.
+// The rate, the monthly fee-free threshold, the new-shop exemption and the overdue steps: config/marketplace.php.
 return [
-    'rate' => env('PLATFORM_COMMISSION_RATE', '0.03'),
-    // Every settled order owes the fee, ZaloPay included (the platform pays those shops their full revenue). The fee
-    // of the orders settled in a month is due by this day of the next month (Vietnam time); a shop that still owes
-    // fees past the due day is suspended until it pays. Reminders start on the remind day.
+    // ZaloPay orders: the fee is taken out of the money the platform holds. COD orders: the fee is owed; the fee of
+    // the orders settled in a month is due by this day of the next month (Vietnam time), when it is first offset
+    // against ZaloPay money not yet paid out. Reminders start on the remind day.
     'due_day' => (int) env('PLATFORM_FEE_DUE_DAY', 10),
     'remind_day' => (int) env('PLATFORM_FEE_REMIND_DAY', 7),
     // The platform's bank QR code for paying the fee, a file on the private (local) disk; not in the repository.

@@ -16,13 +16,13 @@ class SellerLedgerEntry extends Model
 
     public const PAYMENT = 'PAYMENT';
 
-    protected $fillable = ['shop_id', 'type', 'shop_order_id', 'payment_method', 'gross', 'refunds', 'platform_subsidy', 'commission_rate', 'commission', 'amount', 'reference', 'note', 'created_by'];
+    protected $fillable = ['shop_id', 'type', 'shop_order_id', 'payment_method', 'gross', 'refunds', 'platform_subsidy', 'commission_rate', 'commission', 'fee_withheld', 'amount', 'reference', 'note', 'created_by'];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
     protected function casts(): array
     {
-        return ['gross' => 'decimal:2', 'refunds' => 'decimal:2', 'platform_subsidy' => 'decimal:2', 'commission_rate' => 'decimal:4', 'commission' => 'decimal:2', 'amount' => 'decimal:2'];
+        return ['gross' => 'decimal:2', 'refunds' => 'decimal:2', 'platform_subsidy' => 'decimal:2', 'commission_rate' => 'decimal:4', 'commission' => 'decimal:2', 'fee_withheld' => 'boolean', 'amount' => 'decimal:2'];
     }
 
     public function shop(): BelongsTo

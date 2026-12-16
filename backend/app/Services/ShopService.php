@@ -21,7 +21,8 @@ class ShopService
     /** Các gian hàng đang hoạt động, hiển thị công khai. */
     public function publicQuery(): Builder
     {
-        return Shop::where('status', ShopStatus::ACTIVE)->whereHas('owner', fn (Builder $q) => $q->where('status', UserStatus::ACTIVE));
+        // A shop hidden for an overdue platform fee is not public (PlatformFeeService).
+        return Shop::where('status', ShopStatus::ACTIVE)->whereNull('fee_hidden_at')->whereHas('owner', fn (Builder $q) => $q->where('status', UserStatus::ACTIVE));
     }
 
     /** Mở gian hàng (mỗi người một gian hàng). */

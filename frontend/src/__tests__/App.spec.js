@@ -8,7 +8,7 @@ const mountHome = () =>
   mount(HomeView, {
     global: {
       plugins: [createPinia()],
-      stubs: { RouterLink: true, HomeHero: true, HomeTabs: true },
+      stubs: { RouterLink: true, HomeHero: true, HomeTabs: true, ForYouSuggestions: true },
     },
   })
 
@@ -28,6 +28,7 @@ describe('Home page API connection', () => {
     ).toEqual(['/products', '/shops'])
     expect(wrapper.findComponent({ name: 'HomeHero' }).exists()).toBe(true)
     expect(wrapper.findComponent({ name: 'HomeTabs' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'ForYouSuggestions' }).exists()).toBe(true)
     await flushPromises()
     expect(api.get).toHaveBeenCalledWith('/api/v1/health')
     expect(wrapper.get('[role="status"]').text()).toContain('Kết nối cửa hàng: hoạt động')

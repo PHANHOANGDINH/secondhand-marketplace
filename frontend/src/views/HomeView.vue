@@ -4,6 +4,7 @@ import { onMounted, ref } from 'vue'
 import api from '../api/axios'
 import HomeHero from '../components/home/HomeHero.vue'
 import HomeTabs from '../components/home/HomeTabs.vue'
+import ForYouSuggestions from '../components/ForYouSuggestions.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import { useFirstTime } from '../composables/useFirstTime'
 import { areaPickerOpen } from '../composables/useArea'
@@ -53,6 +54,7 @@ onMounted(() => {
   <h1 class="visually-hidden">{{ brandLine }}</h1>
   <HomeHero />
   <HomeTabs />
+  <ForYouSuggestions />
   <section class="marketplace-entry" aria-labelledby="marketplace-entry-title">
     <div class="marketplace-entry-copy">
       <h2 id="marketplace-entry-title">Tìm món đồ dành cho bạn.</h2>

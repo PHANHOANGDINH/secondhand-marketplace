@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ActivitySuggestionController;
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\AdminActionCenterController;
 use App\Http\Controllers\Api\V1\AdminAuctionController;
@@ -119,6 +120,7 @@ Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/products/{slug}', [PublicProductController::class, 'show']);
     Route::get('/products/{slug}/similar', [RecommendationController::class, 'similar']);
     Route::get('/recommendations', [RecommendationController::class, 'index']);
+    Route::get('/suggestions/for-you', [ActivitySuggestionController::class, 'index']);
 });
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
     Route::prefix('seller')->group(function (): void {

@@ -23,6 +23,7 @@ import FavoriteButton from '../components/FavoriteButton.vue'
 import ChatSellerButton from '../components/chat/ChatSellerButton.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import ProductSuggestions from '../components/ProductSuggestions.vue'
+import ForYouSuggestions from '../components/ForYouSuggestions.vue'
 import ShopMoreListings from '../components/ShopMoreListings.vue'
 import { usePurchaseFold } from '../composables/usePurchaseFold'
 const route = useRoute(),
@@ -198,6 +199,7 @@ const joined = computed(() => {
       :fill-to="product.category ? { path: '/products', query: { category: product.category.id } } : '/products'"
       :fill-label="product.category ? `Xem thêm ${product.category.name}` : 'Xem thêm sản phẩm'"
     />
+    <ForYouSuggestions v-if="product" :exclude="product.slug" :reload-key="product.id" />
   </section>
 </template>
 <style scoped>

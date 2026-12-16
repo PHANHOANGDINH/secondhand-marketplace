@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain;
 use App\Http\Resources\ShopResource;
 use App\Services\ShopService;
+use App\Services\UserActivityService;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /** API gian hàng công khai. */
 class PublicShopController extends Controller
 {
-    public function __construct(private ShopService $service) {}
+    public function __construct(private ShopService $service, private UserActivityService $activities) {}
 
     /** Danh sách gian hàng. */
     public function index(Domain\ShopListRequest $request): AnonymousResourceCollection
@@ -28,6 +29,9 @@ class PublicShopController extends Controller
     /** Chi tiết gian hàng. */
     public function show(string $slug): ShopResource
     {
-        return new ShopResource($this->service->publicQuery()->where('slug', $slug)->firstOrFail());
+        $shop = $this->service->publicQuery()->where('slug', $slug)->firstOrFail();
+        $this->activities->viewedShop(request()->user('sanctum'), $shop);
+
+        return new ShopResource($shop);
     }
 }

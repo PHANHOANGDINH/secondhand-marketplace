@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserActivityAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain;
 use App\Http\Resources\ProductResource;
@@ -9,19 +10,21 @@ use App\Models\Category;
 use App\Models\Shop;
 use App\Services\ProductQuery;
 use App\Services\RecommendationSignals;
+use App\Services\UserActivityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /** API sản phẩm công khai. */
 class PublicProductController extends Controller
 {
-    public function __construct(private ProductQuery $query, private RecommendationSignals $signals) {}
+    public function __construct(private ProductQuery $query, private RecommendationSignals $signals, private UserActivityService $activities) {}
 
     /** Tìm kiếm và lọc sản phẩm. */
     public function index(Domain\PublicProductListRequest $request): AnonymousResourceCollection
     {
         if ($request->integer('page', 1) === 1) {
             $this->signals->recordSearch($request->user('sanctum'), $request->validated('q'));
+            $this->activities->record($request->user('sanctum'), UserActivityAction::SEARCH, keyword: $request->validated('q'));
         }
 
         return ProductResource::collection($this->query->apply($this->query->publicVisible(), $request->validated(), true)->paginate($request->integer('per_page', 20))->withQueryString());
@@ -32,6 +35,7 @@ class PublicProductController extends Controller
     {
         $product = $this->query->related($this->query->publicVisible())->where('slug', $slug)->firstOrFail();
         $this->signals->recordView(request()->user('sanctum'), $product);
+        $this->activities->viewedProduct(request()->user('sanctum'), $product);
 
         return new ProductResource($product);
     }

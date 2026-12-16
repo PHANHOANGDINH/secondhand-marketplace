@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserActivityAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain\DomainRequest;
 use App\Http\Requests\Domain\StoreCartItemRequest;
@@ -10,13 +11,14 @@ use App\Http\Resources\CartItemResource;
 use App\Http\Resources\CartResource;
 use App\Models\CartItem;
 use App\Services\CartService;
+use App\Services\UserActivityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
 /** API giỏ hàng. */
 class CartController extends Controller
 {
-    public function __construct(private CartService $service) {}
+    public function __construct(private CartService $service, private UserActivityService $activities) {}
 
     /** Xem giỏ hàng. */
     public function show(DomainRequest $request): CartResource
@@ -28,6 +30,7 @@ class CartController extends Controller
     public function store(StoreCartItemRequest $request): JsonResponse
     {
         $result = $this->service->add($request->user(), $request->integer('product_id'), $request->integer('quantity'));
+        $this->activities->record($request->user(), UserActivityAction::ADD_TO_CART, $request->integer('product_id'));
 
         return (new CartItemResource($result['item']))->response()->setStatusCode($result['created'] ? 201 : 200);
     }

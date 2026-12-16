@@ -147,7 +147,6 @@ const homePage = computed(() => (route?.path || '/') === '/')
 // The home header has no search box (the hero carries it), so the middle holds the main places of the site.
 // "extra" ones step aside on a narrow desktop where the account icons need the room.
 const directoryLinks = [
-  { to: '/', label: 'Trang chủ', icon: 'home', current: true },
   { to: '/products', label: 'Sản phẩm', icon: 'grid', extra: true },
   { to: '/auctions', label: 'Đấu giá', icon: 'gavel' },
   { to: '/?discovery=video#home-discovery', label: 'Video', icon: 'play' },
@@ -203,8 +202,7 @@ function closeAccountMenu(event) {
             v-for="link in directoryLinks"
             :key="link.label"
             :to="link.to"
-            :class="{ 'is-current': link.current, 'is-extra': link.extra, 'is-passi': link.passi }"
-            :aria-current="link.current ? 'page' : undefined"
+            :class="{ 'is-extra': link.extra, 'is-passi': link.passi }"
             ><AppIcon :name="link.icon" :size="16" />{{ link.label }}</RouterLink
           ></span
         >
@@ -415,10 +413,6 @@ function closeAccountMenu(event) {
 .marketplace-directory a:hover {
   background: var(--surface-2);
   color: var(--band-ink);
-}
-.marketplace-directory a.is-current {
-  color: var(--on-primary);
-  background: var(--primary);
 }
 /* Passi, the chatbot, has a page of its own: its link carries the brand colour. */
 .marketplace-directory a.is-passi {

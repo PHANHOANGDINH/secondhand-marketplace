@@ -143,19 +143,31 @@ it('tells a seller whose shop is locked for an overdue fee how to reopen it', as
   expect(w.find('[data-fee-claim]').exists()).toBe(true)
 })
 
+// What the admin API returns: the platform's side only, without the shops' revenue or balance.
+const adminEntry = (over = {}) => ({
+  id: '1',
+  type: 'ORDER',
+  payment_method: 'COD',
+  order_code: 'SHM-1',
+  commission_rate: '0.0300',
+  commission: '25000.00',
+  platform_subsidy: '0.00',
+  amount: null,
+  reference: null,
+  note: null,
+  created_at: '2026-11-25T10:00:00Z',
+  ...over,
+})
 const summary = (over = {}) => ({
   month: '2026-11',
   commission_rate: '0.0300',
   orders: 2,
-  gross: '1500000.00',
-  refunds: '0.00',
   commission: '75000.00',
   platform_subsidy: '0.00',
   net: '75000.00',
   shops: [
     {
       shop: { id: '9', name: 'Shop A', fee_locked: true },
-      balance: '925000.00',
       fee_owed: '75000.00',
       payout_owed: '1000000.00',
     },
@@ -167,7 +179,21 @@ function adminApi(data) {
   api.get.mockImplementation((url) =>
     Promise.resolve({
       data: url.includes('/shops/9')
-        ? { data: { shop: { id: '9' }, entries: [entry()] } }
+        ? {
+            data: {
+              shop: { id: '9' },
+              entries: [
+                adminEntry({
+                  id: '2',
+                  type: 'PAYMENT',
+                  commission: null,
+                  amount: '-1000000.00',
+                  reference: 'CK-0',
+                }),
+                adminEntry(),
+              ],
+            },
+          }
         : url.includes('csrf')
           ? {}
           : { data },
@@ -181,17 +207,21 @@ it('lets an administrator record the fee a shop paid, or money paid to the shop'
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
   expect(w.get('[data-net]').text()).toContain('75.000')
+  expect(w.text()).not.toContain('Doanh thu gian hàng')
   const row = w.get('[data-shop-balance="9"]')
   expect(row.text()).toContain('Khóa vì nợ phí')
   expect(row.text()).toContain('Nợ phí sàn 75.000 ₫')
   expect(row.text()).toContain('Sàn cần chuyển 1.000.000 ₫')
   await row.get('button').trigger('click')
   await flushPromises()
-  // The fee comes first; the form says what is owed, and the ledger shows the negative change instead of "—".
+  // The fee comes first; the form says what is owed. The ledger shows the fee per order and the transfers, no revenue.
   expect(w.get('[data-direction="FROM_SHOP"]').attributes('aria-pressed')).toBe('true')
   expect(w.get('[data-pay-hint]').text()).toContain('Gian hàng còn nợ phí sàn 75.000 ₫')
   expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 75.000 ₫')
-  expect(w.get('[data-ledger-amount]').text()).toBe('−25.000 ₫')
+  expect(w.get('[data-ledger-fee]').text()).toBe('25.000 ₫')
+  expect(w.get('[data-ledger="2"] [data-ledger-amount]').text()).toBe('−1.000.000 ₫')
+  expect(w.findAll('[data-ledger-amount]')).toHaveLength(1)
+  expect(w.get('[data-shop-ledger] thead').text()).not.toContain('Doanh thu')
   // "38.100" would be 38,1 ₫: the form refuses it instead of recording a wrong amount.
   await w.get('#pay-amount').setValue('38.100')
   expect(w.get('[data-pay-preview]').text()).toContain('không dùng dấu chấm')
@@ -264,8 +294,6 @@ it('asks for this month in local time and for the month the administrator picks'
         month: '2026-12',
         commission_rate: '0.0300',
         orders: 0,
-        gross: '0.00',
-        refunds: '0.00',
         commission: '0.00',
         platform_subsidy: '0.00',
         net: '0.00',

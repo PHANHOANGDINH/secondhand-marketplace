@@ -5,7 +5,13 @@ import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip }
 import { formatPrice } from '../composables/productPresentation'
 import { cssVar, useTheme } from '../composables/useTheme'
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip)
-const props = defineProps({ series: { type: Array, required: true } })
+// The labels name what the amounts are: merchandise revenue for a shop, the platform's fee for an administrator.
+const props = defineProps({
+  series: { type: Array, required: true },
+  amountLabel: { type: String, default: 'Doanh thu' },
+  countLabel: { type: String, default: 'Đơn hoàn tất' },
+  chartLabel: { type: String, default: 'Biểu đồ doanh thu hàng hóa theo kỳ' },
+})
 const canvas = ref(null)
 let chart = null
 const { theme } = useTheme()
@@ -45,7 +51,7 @@ function draw() {
       labels,
       datasets: [
         {
-          label: 'Doanh thu',
+          label: props.amountLabel,
           data: values,
           backgroundColor: cssVar('--primary', '#c2410c'),
           borderRadius: 5,
@@ -103,18 +109,18 @@ onBeforeUnmount(() => {
     <canvas
       ref="canvas"
       role="img"
-      aria-label="Biểu đồ doanh thu hàng hóa theo kỳ. Số tiền chi tiết nằm trong bảng bên dưới."
+      :aria-label="`${chartLabel}. Số tiền chi tiết nằm trong bảng bên dưới.`"
     />
   </div>
   <details class="mt-3">
-    <summary>Xem số liệu doanh thu</summary>
+    <summary>Xem số liệu {{ amountLabel.toLowerCase() }}</summary>
     <div class="table-responsive">
       <table class="table">
         <thead>
           <tr>
             <th>Kỳ</th>
-            <th>Đơn hoàn tất</th>
-            <th>Doanh thu</th>
+            <th>{{ countLabel }}</th>
+            <th>{{ amountLabel }}</th>
           </tr>
         </thead>
         <tbody>

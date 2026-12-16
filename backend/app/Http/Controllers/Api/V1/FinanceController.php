@@ -9,6 +9,7 @@ use App\Http\Requests\Domain\FeeClaimActionRequest;
 use App\Http\Requests\Domain\FeeClaimRequest;
 use App\Http\Requests\Domain\FinanceMonthRequest;
 use App\Http\Requests\Domain\LedgerPaymentRequest;
+use App\Http\Resources\AdminLedgerEntryResource;
 use App\Http\Resources\FeePaymentClaimResource;
 use App\Http\Resources\LedgerEntryResource;
 use App\Models\FeePaymentClaim;
@@ -104,8 +105,9 @@ class FinanceController extends Controller
         $from = $month.'-01 00:00:00';
         $to = now()->parse($from)->addMonth()->format('Y-m-d H:i:s');
         $totals = SellerLedgerEntry::where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $from)->where('created_at', '<', $to)
-            ->selectRaw('COUNT(*) AS orders, COALESCE(SUM(gross),0) AS gross, COALESCE(SUM(refunds),0) AS refunds, COALESCE(SUM(commission),0) AS commission, COALESCE(SUM(platform_subsidy),0) AS subsidy')->first();
-        $positions = SellerLedgerEntry::select('shop_id')->selectRaw('SUM(amount) AS balance, '.CommissionService::FEE_SQL.' AS fee, '.CommissionService::PAYOUT_SQL.' AS payout')
+            ->selectRaw('COUNT(*) AS orders, COALESCE(SUM(commission),0) AS commission, COALESCE(SUM(platform_subsidy),0) AS subsidy')->first();
+        // Only the platform's side: what each shop owes in fees or is owed in payouts, never its revenue or balance.
+        $positions = SellerLedgerEntry::select('shop_id')->selectRaw(CommissionService::FEE_SQL.' AS fee, '.CommissionService::PAYOUT_SQL.' AS payout')
             ->groupBy('shop_id')->havingRaw('fee <> 0 OR payout <> 0')->orderByRaw('fee + payout DESC')->limit(200)->get();
         $shops = Shop::withTrashed()->whereIn('id', $positions->pluck('shop_id'))->get(['id', 'name', 'slug', 'status', 'fee_locked_at'])->keyBy('id');
 
@@ -113,14 +115,11 @@ class FinanceController extends Controller
             'month' => $month,
             'commission_rate' => CommissionService::rate(),
             'orders' => (int) $totals->orders,
-            'gross' => bcadd((string) $totals->gross, '0', 2),
-            'refunds' => bcadd((string) $totals->refunds, '0', 2),
             'commission' => bcadd((string) $totals->commission, '0', 2),
             'platform_subsidy' => bcadd((string) $totals->subsidy, '0', 2),
             'net' => bcsub((string) $totals->commission, (string) $totals->subsidy, 2),
             'shops' => $positions->map(fn ($row): array => [
                 'shop' => ['id' => (string) $row->shop_id, 'name' => $shops[$row->shop_id]->name ?? '—', 'slug' => $shops[$row->shop_id]->slug ?? null, 'fee_locked' => isset($shops[$row->shop_id]) && $shops[$row->shop_id]->fee_locked_at !== null],
-                'balance' => bcadd((string) $row->balance, '0', 2),
                 'fee_owed' => bcadd((string) $row->fee, '0', 2),
                 'payout_owed' => bcadd((string) $row->payout, '0', 2),
             ])->all(),
@@ -132,8 +131,8 @@ class FinanceController extends Controller
     public function adminShop(DomainRequest $request, Shop $shop): array
     {
         return ['data' => ['shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null],
-            ...$this->position($shop), 'overdue_fee' => PlatformFeeService::overdue($shop->id),
-            'entries' => LedgerEntryResource::collection(SellerLedgerEntry::where('shop_id', $shop->id)->with('shopOrder.order:id,order_code')->latest('id')->limit(200)->get())]];
+            ...$this->platformPosition($shop), 'overdue_fee' => PlatformFeeService::overdue($shop->id),
+            'entries' => AdminLedgerEntryResource::collection(SellerLedgerEntry::where('shop_id', $shop->id)->with('shopOrder.order:id,order_code')->latest('id')->limit(200)->get())]];
     }
 
     /** Ghi nhận một khoản chuyển khoản. */
@@ -141,7 +140,7 @@ class FinanceController extends Controller
     {
         $entry = $commission->recordPayment($request->user(), $shop, $request->validated());
 
-        return response()->json(['data' => new LedgerEntryResource($entry), ...$this->position($shop)], 201);
+        return response()->json(['data' => new AdminLedgerEntryResource($entry->load('shopOrder.order:id,order_code')), ...$this->platformPosition($shop)], 201);
     }
 
     /** Xác nhận hoặc từ chối báo chuyển khoản. */
@@ -160,14 +159,14 @@ class FinanceController extends Controller
     }
 
     /**
-     * Số dư, phí còn nợ và tiền sàn phải trả của gian hàng.
+     * Công nợ một gian hàng khi quản trị viên xem: phí cần thu và tiền cần chuyển, không có số dư.
      *
-     * @return array{balance: string, fee_owed: string, payout_owed: string}
+     * @return array{fee_owed: string, payout_owed: string}
      */
-    private function position(Shop $shop): array
+    private function platformPosition(Shop $shop): array
     {
         $position = CommissionService::position($shop->id);
 
-        return ['balance' => $position['balance'], 'fee_owed' => $position['fee'], 'payout_owed' => $position['payout']];
+        return ['fee_owed' => $position['fee'], 'payout_owed' => $position['payout']];
     }
 }

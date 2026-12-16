@@ -1,5 +1,6 @@
 <!-- Khung trang người bán. -->
 <script setup>
+import DesignCredit from '../layout/DesignCredit.vue'
 import { brand } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'
 import ThemeToggle from '../ui/ThemeToggle.vue'
@@ -95,7 +96,10 @@ function close() {
         </div>
         <RouterLink class="seller-account-link" to="/account">Hồ sơ &amp; địa chỉ →</RouterLink>
       </aside>
-      <main class="seller-content"><slot /></main>
+      <main class="seller-content">
+        <slot />
+        <DesignCredit class="workspace-credit" />
+      </main>
     </div>
   </div>
 </template>

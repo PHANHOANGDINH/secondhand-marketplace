@@ -1,5 +1,6 @@
 <!-- Khung trang quản trị. -->
 <script setup>
+import DesignCredit from '../layout/DesignCredit.vue'
 import { brand } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'
 import ThemeToggle from '../ui/ThemeToggle.vue'
@@ -94,7 +95,10 @@ function close() {
           <RouterLink to="/account">Tài khoản của tôi →</RouterLink>
         </div>
       </aside>
-      <main class="admin-content"><slot /></main>
+      <main class="admin-content">
+        <slot />
+        <DesignCredit class="workspace-credit" />
+      </main>
     </div>
   </div>
 </template>

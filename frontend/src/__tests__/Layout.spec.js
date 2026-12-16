@@ -76,8 +76,8 @@ afterEach(() => {
 it('home header shows page links; other pages show the compact search with the area button', async () => {
   const home = await setup()
   const places = home.wrapper.findAll('.marketplace-directory a')
+  // The logo already leads home, so the row starts with the places to visit.
   expect(places.map((a) => a.text())).toEqual([
-    'Trang chủ',
     'Sản phẩm',
     'Đấu giá',
     'Video',
@@ -85,14 +85,12 @@ it('home header shows page links; other pages show the compact search with the a
     'Gian hàng',
   ])
   expect(places.map((a) => a.attributes('href'))).toEqual([
-    '/',
     '/products',
     '/auctions',
     '/?discovery=video#home-discovery',
     '/passi',
     '/shops',
   ])
-  expect(places[0].attributes('aria-current')).toBe('page')
   expect(home.wrapper.find('.marketplace-compact').exists()).toBe(false)
   expect(home.wrapper.find('.mode-switcher').exists()).toBe(false)
   const list = await setup({ path: '/products' })
@@ -235,6 +233,7 @@ it('footer has four columns whose links all lead to real pages, and the static p
   const { wrapper, router } = await setup()
   const footer = wrapper.get('footer.site-footer')
   expect(footer.findAll('h2').map((h) => h.text())).toEqual(['Hỗ trợ', 'Về chúng tôi', 'Tài khoản', 'Liên kết'])
+  expect(footer.get('[data-design-credit]').text()).toBe('Designed by PHAN HOANG DINH')
   const links = footer.findAll('a').map((a) => a.attributes('href'))
   expect(links).toEqual(
     expect.arrayContaining(['/help', '/safety', '/contact', '/about', '/terms', '/privacy', '/login', '/register', '/products', '/shops', '/auctions']),

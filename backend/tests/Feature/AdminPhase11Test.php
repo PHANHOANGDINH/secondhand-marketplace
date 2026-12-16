@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Review;
+use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
@@ -105,23 +106,24 @@ class AdminPhase11Test extends TestCase
         ShopOrder::factory()->create(['order_id' => $done->id, 'shop_id' => $sb->id, 'status' => 'COMPLETED', 'subtotal' => '999999.99', 'shipping_fee' => '55.00']);
         Payment::factory()->for($done)->create(['attempt_number' => 1, 'status' => 'CANCELLED']);
         Payment::factory()->for($done)->paid()->create(['attempt_number' => 2]);
-        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.total_users', 5)->assertJsonPath('data.active_users', 4)->assertJsonPath('data.total_shops', 2)->assertJsonPath('data.active_shops', 1)->assertJsonPath('data.pending_shops', 1)->assertJsonPath('data.total_products', 4)->assertJsonPath('data.active_products', 2)->assertJsonPath('data.pending_products', 1)->assertJsonPath('data.total_orders', 4)->assertJsonPath('data.completed_orders', 1)->assertJsonPath('data.cancelled_orders', 1)->assertJsonPath('data.total_revenue', '1000000.19');
+        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.total_users', 5)->assertJsonPath('data.active_users', 4)->assertJsonPath('data.total_shops', 2)->assertJsonPath('data.active_shops', 1)->assertJsonPath('data.pending_shops', 1)->assertJsonPath('data.total_products', 4)->assertJsonPath('data.active_products', 2)->assertJsonPath('data.pending_products', 1)->assertJsonPath('data.total_orders', 4)->assertJsonPath('data.completed_orders', 1)->assertJsonPath('data.cancelled_orders', 1)
+            // Completed merchandise belongs to the shops: the admin sees only the platform's fee.
+            ->assertJsonPath('data.platform_fee', '0.00')->assertJsonMissingPath('data.total_revenue')->assertJsonMissingPath('data.revenue_by_month');
     }
 
-    public function test_dashboard_empty_values_and_large_decimal_sum_are_exact(): void
+    public function test_dashboard_empty_values_and_large_decimal_fee_sum_are_exact(): void
     {
         $this->admin();
-        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.total_orders', 0)->assertJsonPath('data.total_revenue', '0.00')->assertJsonPath('data.recent_orders', []);
-        foreach (['9999999999999.99', '9999999999999.99', '0.10'] as $value) {
-            ShopOrder::factory()->completed()->create(['subtotal' => $value]);
+        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.total_orders', 0)->assertJsonPath('data.platform_fee', '0.00')->assertJsonPath('data.recent_orders', []);
+        foreach (['9999999999999.99', '9999999999999.99', '0.10'] as $fee) {
+            $this->ledger(SellerLedgerEntry::ORDER, $fee, now());
         }
-        foreach (['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'CANCELLED'] as $status) {
-            ShopOrder::factory()->create(['status' => $status, 'subtotal' => '999999.99']);
-        }
-        $this->getJson('/api/v1/admin/dashboard')->assertJsonPath('data.total_revenue', '20000000000000.08');
+        // A transfer between the platform and a shop is not income.
+        $this->ledger(SellerLedgerEntry::PAYMENT, '0.00', now(), '999999.99');
+        $this->getJson('/api/v1/admin/dashboard')->assertJsonPath('data.platform_fee', '20000000000000.08');
     }
 
-    public function test_dashboard_revenue_by_month_uses_vietnam_months_and_keeps_empty_ones(): void
+    public function test_dashboard_fee_by_month_uses_vietnam_months_and_keeps_empty_ones(): void
     {
         $this->admin();
         // 00:30 on 1 December in Vietnam, still November in UTC.
@@ -132,11 +134,11 @@ class AdminPhase11Test extends TestCase
             ['2026-11-30 16:59:59', '100000.05'],
             ['2026-11-30 16:00:00', '99999.95'],
             ['2026-11-30 17:00:00', '0.20'],
-        ] as [$completedAt, $subtotal]) {
-            ShopOrder::factory()->completed()->create(['completed_at' => $completedAt, 'subtotal' => $subtotal]);
+        ] as [$bookedAt, $fee]) {
+            $this->ledger(SellerLedgerEntry::ORDER, $fee, $bookedAt);
         }
-        ShopOrder::factory()->create(['status' => 'SHIPPING', 'completed_at' => '2026-11-10 00:00:00', 'subtotal' => '777.00']);
-        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.revenue_by_month', [
+        $this->ledger(SellerLedgerEntry::PAYMENT, '0.00', '2026-11-10 00:00:00', '777.00');
+        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.platform_fee_by_month', [
             ['period' => '2026-07', 'revenue' => '10.10', 'completed_orders' => 1],
             ['period' => '2026-08', 'revenue' => '0.00', 'completed_orders' => 0],
             ['period' => '2026-09', 'revenue' => '0.00', 'completed_orders' => 0],
@@ -144,6 +146,15 @@ class AdminPhase11Test extends TestCase
             ['period' => '2026-11', 'revenue' => '200000.00', 'completed_orders' => 2],
             ['period' => '2026-12', 'revenue' => '0.20', 'completed_orders' => 1],
         ]);
+    }
+
+    /** Một dòng sổ công nợ với thời điểm ghi chọn sẵn. */
+    private function ledger(string $type, string $commission, mixed $at, string $amount = '0.00'): void
+    {
+        $shop = Shop::factory()->create();
+        $order = $type === SellerLedgerEntry::ORDER;
+        SellerLedgerEntry::query()->insert(['shop_id' => $shop->id, 'type' => $type, 'shop_order_id' => $order ? ShopOrder::factory()->create(['shop_id' => $shop->id])->id : null,
+            'reference' => $order ? null : 'CK-TEST', 'commission' => $commission, 'amount' => $amount, 'created_at' => $at, 'updated_at' => $at]);
     }
 
     public function test_recent_records_are_limited_sorted_and_redacted(): void

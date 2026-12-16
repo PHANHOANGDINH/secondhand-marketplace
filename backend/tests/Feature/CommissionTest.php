@@ -109,7 +109,9 @@ class CommissionTest extends TestCase
         $admin = User::factory()->admin()->create();
         $this->login($admin);
         $this->getJson('/api/v1/admin/finance')->assertOk()->assertJsonPath('data.orders', 2)->assertJsonPath('data.commission', '45000.00')
-            ->assertJsonPath('data.net', '45000.00')->assertJsonPath('data.shops.0.balance', '-45000.00')->assertJsonPath('data.shops.0.shop.id', (string) $this->shop->id);
+            ->assertJsonPath('data.net', '45000.00')->assertJsonPath('data.shops.0.fee_owed', '45000.00')->assertJsonPath('data.shops.0.shop.id', (string) $this->shop->id)
+            // Shops' revenue is theirs: no merchandise totals and no balance for the admin.
+            ->assertJsonMissingPath('data.gross')->assertJsonMissingPath('data.refunds')->assertJsonMissingPath('data.shops.0.balance');
         // The month picker sends ?month=YYYY-MM: this month counts the orders, another month has none.
         $this->getJson('/api/v1/admin/finance?month='.now()->format('Y-m'))->assertOk()->assertJsonPath('data.orders', 2);
         $this->getJson('/api/v1/admin/finance?month='.now()->subMonthNoOverflow()->format('Y-m'))->assertOk()
@@ -120,8 +122,11 @@ class CommissionTest extends TestCase
         $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000.00', 'reference' => 'CK1'])->assertConflict();
         $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '80000.00', 'reference' => 'CK1'])->assertConflict();
         $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '30000.00', 'reference' => 'CK-2211'])->assertCreated()
-            ->assertJsonPath('data.amount', '30000.00')->assertJsonPath('balance', '-15000.00');
-        $this->getJson('/api/v1/admin/finance/shops/'.$this->shop->id)->assertOk()->assertJsonPath('data.balance', '-15000.00')->assertJsonPath('data.entries.0.type', 'PAYMENT');
+            ->assertJsonPath('data.amount', '30000.00')->assertJsonPath('fee_owed', '15000.00')->assertJsonMissingPath('balance');
+        $this->getJson('/api/v1/admin/finance/shops/'.$this->shop->id)->assertOk()->assertJsonPath('data.fee_owed', '15000.00')->assertJsonMissingPath('data.balance')
+            ->assertJsonPath('data.entries.0.type', 'PAYMENT')->assertJsonPath('data.entries.0.amount', '30000.00')
+            // An order row shows the fee charged, not the shop's takings or what they did to its balance.
+            ->assertJsonPath('data.entries.1.type', 'ORDER')->assertJsonPath('data.entries.1.amount', null)->assertJsonMissingPath('data.entries.1.gross')->assertJsonMissingPath('data.entries.1.refunds');
         $this->assertDatabaseHas('audit_logs', ['actor_id' => $admin->id, 'action' => 'ledger.payment_from_shop']);
         $this->assertStringContainsString('CK-2211', $this->seller->notifications()->firstOrFail()->data['message']);
     }

@@ -3,7 +3,8 @@
 import { formatPrice, formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 
 // Ledger rows: settled orders (revenue, commission) and payments between the platform and the shop.
-defineProps({ entries: { type: Array, default: () => [] }, seller: Boolean })
+// For an administrator (admin) an order row has no revenue: only the fee the platform charged.
+defineProps({ entries: { type: Array, default: () => [] }, seller: Boolean, admin: Boolean })
 const day = (value) => new Date(value).toLocaleDateString('vi-VN')
 </script>
 <template>
@@ -13,9 +14,9 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
         <tr>
           <th scope="col">Ngày</th>
           <th scope="col">Nội dung</th>
-          <th scope="col" class="text-end">Doanh thu</th>
+          <th v-if="!admin" scope="col" class="text-end">Doanh thu</th>
           <th scope="col" class="text-end">Phí sàn</th>
-          <th scope="col" class="text-end">Số dư thay đổi</th>
+          <th scope="col" class="text-end">{{ admin ? 'Chuyển khoản' : 'Số dư thay đổi' }}</th>
         </tr>
       </thead>
       <tbody>
@@ -55,13 +56,15 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
               >
             </template>
           </td>
-          <td class="text-end">
+          <td v-if="!admin" class="text-end">
             {{ row.type === 'ORDER' ? formatPrice(subtractPrice(row.gross, row.refunds)) : '' }}
           </td>
-          <td class="text-end">
-            {{ row.type === 'ORDER' ? '−' + formatPrice(row.commission) : '' }}
+          <td class="text-end" :data-ledger-fee="row.type === 'ORDER' ? '' : undefined">
+            {{ row.type === 'ORDER' ? (admin ? '' : '−') + formatPrice(row.commission) : '' }}
           </td>
+          <td v-if="admin && row.type === 'ORDER'" class="text-end"></td>
           <td
+            v-else
             class="text-end"
             :class="Number(row.amount) >= 0 ? 'text-success' : 'text-danger'"
             data-ledger-amount

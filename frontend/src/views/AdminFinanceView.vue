@@ -9,7 +9,7 @@ import {
   recordLedgerPayment,
 } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
-import { formatPrice, formatSignedPrice, subtractPrice } from '../composables/productPresentation'
+import { formatPrice, formatSignedPrice } from '../composables/productPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import LedgerTable from '../components/LedgerTable.vue'
@@ -116,12 +116,6 @@ onMounted(load)
     <template v-if="data">
       <div class="finance-kpis">
         <LteSmallBox :value="data.orders" label="Đơn đã tính phí" icon="receipt" tone="dark" />
-        <LteSmallBox
-          :value="formatPrice(subtractPrice(data.gross, data.refunds))"
-          label="Doanh thu gian hàng"
-          icon="store"
-          tone="primary"
-        />
         <LteSmallBox
           :value="formatPrice(data.commission)"
           :label="`Phí sàn (${Number(data.commission_rate) * 100}%)`"
@@ -317,12 +311,12 @@ onMounted(load)
           Ghi nhận thanh toán
         </button>
       </form>
-      <h3 class="h6 mt-4">Lịch sử số dư</h3>
+      <h3 class="h6 mt-4">Lịch sử phí sàn và chuyển khoản</h3>
       <p class="small text-secondary">
-        Số dư thay đổi là phần chênh lệch sau khi trừ phí: dấu + là sàn nợ thêm gian hàng, dấu − là
-        gian hàng nợ thêm sàn.
+        Chỉ gồm phần của sàn: phí tính trên từng đơn và các lần chuyển khoản. Doanh thu của gian
+        hàng thuộc về gian hàng nên không hiển thị ở đây.
       </p>
-      <LedgerTable v-if="ledger" :entries="ledger.entries" />
+      <LedgerTable v-if="ledger" :entries="ledger.entries" admin />
     </section>
   </section>
 </template>

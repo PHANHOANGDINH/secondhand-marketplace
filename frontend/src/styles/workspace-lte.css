@@ -50,3 +50,10 @@
     --panel-pad: 1rem;
   }
 }
+/* "Designed by" closes every admin and seller page, under the content. */
+:is(.admin-content, .seller-content) .workspace-credit {
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  text-align: center;
+  border-top: 1px solid var(--border);
+}

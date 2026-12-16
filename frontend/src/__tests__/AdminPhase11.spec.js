@@ -88,8 +88,8 @@ const metrics = {
 }
 const dashboard = {
   ...metrics,
-  total_revenue: '20000000000000.08',
-  revenue_by_month: [
+  platform_fee: '20000000000000.08',
+  platform_fee_by_month: [
     { period: '2026-09', revenue: '1590000.50', completed_orders: 3 },
     { period: '2026-10', revenue: '0.00', completed_orders: 0 },
   ],
@@ -142,39 +142,45 @@ afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount())
   instances.splice(0).forEach(disposePinia)
 })
-it('dashboard loads exact metrics, decimal merchandise revenue and recent records', async () => {
+it('dashboard loads exact metrics, the decimal platform fee and recent records', async () => {
   const { wrapper } = await setup(AdminDashboardView)
   for (const [key, value] of Object.entries(metrics))
     expect(wrapper.get(`[data-metric="${key}"]`).text()).toBe(String(value))
-  expect(wrapper.get('[data-total-revenue]').text()).toBe(formatPrice(dashboard.total_revenue))
+  // The platform's own income only; the shops' merchandise revenue is not shown to the administrator.
+  expect(wrapper.get('[data-platform-fee]').text()).toBe(formatPrice(dashboard.platform_fee))
+  expect(wrapper.find('[data-total-revenue]').exists()).toBe(false)
   expect(wrapper.text()).toContain('toàn thời gian')
-  expect(wrapper.text()).toContain('không phải doanh thu hoa hồng')
+  expect(wrapper.text()).toContain('Phí sàn thu được')
+  expect(wrapper.text()).not.toContain('Doanh thu hàng hóa đã hoàn tất')
+  expect(wrapper.get('a[href="/admin/finance"]').text()).toContain('Xem Doanh thu sàn')
   expect(wrapper.get('[data-recent-order] a').attributes('href')).toBe('/admin/orders?order=12')
   expect(wrapper.get('[data-recent-user]').text()).toContain('Buyer')
 })
-it('dashboard charts monthly revenue with Vietnamese labels and exact amounts in the table', async () => {
+it('dashboard charts the monthly platform fee with Vietnamese labels and exact amounts in the table', async () => {
   charts.length = 0
   const { wrapper } = await setup(AdminDashboardView)
   expect(charts[0].data.labels).toEqual(['T9/2026', 'T10/2026'])
   expect(charts[0].data.datasets[0].data).toEqual([1590000.5, 0])
+  expect(charts[0].data.datasets[0].label).toBe('Phí sàn')
   expect(wrapper.get('details').text()).toContain(formatPrice('1590000.50'))
+  expect(wrapper.get('details').text()).toContain('Đơn đã tính phí')
   expect(wrapper.find('[data-no-recent-revenue]').exists()).toBe(false)
   api.getAdminDashboard.mockResolvedValue({
     ...dashboard,
-    revenue_by_month: [{ period: '2026-10', revenue: '0.00', completed_orders: 0 }],
+    platform_fee_by_month: [{ period: '2026-10', revenue: '0.00', completed_orders: 0 }],
   })
   await button(wrapper, 'Tải lại').trigger('click')
   await flushPromises()
-  expect(wrapper.get('[data-no-recent-revenue]').text()).toContain('Chưa có đơn hoàn tất')
+  expect(wrapper.get('[data-no-recent-revenue]').text()).toContain('Chưa có phí sàn')
 })
 it('dashboard empty state and API error support retry without stale totals', async () => {
   api.getAdminDashboard.mockRejectedValueOnce(new Error('Offline'))
   const { wrapper } = await setup(AdminDashboardView)
   expect(wrapper.text()).toContain('Không thể kết nối')
-  expect(wrapper.find('[data-total-revenue]').exists()).toBe(false)
+  expect(wrapper.find('[data-platform-fee]').exists()).toBe(false)
   api.getAdminDashboard.mockResolvedValue({
     ...dashboard,
-    total_revenue: '0.00',
+    platform_fee: '0.00',
     recent_users: [],
     recent_orders: [],
   })
@@ -182,7 +188,7 @@ it('dashboard empty state and API error support retry without stale totals', asy
   await flushPromises()
   expect(wrapper.text()).toContain('Chưa có đơn hàng')
   expect(wrapper.text()).toContain('Chưa có người dùng')
-  expect(wrapper.get('[data-total-revenue]').text()).toBe('0 ₫')
+  expect(wrapper.get('[data-platform-fee]').text()).toBe('0 ₫')
 })
 it('user search/status/role filters and pagination call the server', async () => {
   api.listAdminUsers.mockResolvedValue(collection([user], { last_page: 2, total: 21 }))

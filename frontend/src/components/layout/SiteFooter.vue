@@ -1,5 +1,6 @@
 <!-- Chân trang. -->
 <script setup>
+import DesignCredit from './DesignCredit.vue'
 import { useAuthStore } from '../../stores/auth'
 import { brandLine } from '../../config/brand'
 import BrandLogo from '../ui/BrandLogo.vue'
@@ -44,6 +45,7 @@ const auth = useAuthStore()
     <div class="container site-footer-bottom">
       <BrandLogo compact />
       <p>© {{ year }} {{ brandLine }}</p>
+      <DesignCredit class="site-footer-credit" />
     </div>
   </footer>
 </template>
@@ -99,6 +101,9 @@ const auth = useAuthStore()
   margin: 0;
   color: var(--muted);
   font-size: 0.8rem;
+}
+.site-footer-credit {
+  margin-left: auto;
 }
 @media (max-width: 767px) {
   .site-footer-grid {

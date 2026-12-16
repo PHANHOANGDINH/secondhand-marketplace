@@ -86,9 +86,9 @@ class PlatformFeeTest extends TestCase
         $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000000.01', 'reference' => 'CK1'])->assertConflict();
         $this->postJson($url, ['direction' => 'FROM_SHOP', 'amount' => '45000.01', 'reference' => 'CK1'])->assertConflict();
         $this->postJson($url, ['direction' => 'TO_SHOP', 'amount' => '1000000.00', 'reference' => 'CK-ZLP'])->assertCreated()
-            ->assertJsonPath('payout_owed', '0.00')->assertJsonPath('fee_owed', '45000.00')->assertJsonPath('balance', '-45000.00');
+            ->assertJsonPath('payout_owed', '0.00')->assertJsonPath('fee_owed', '45000.00')->assertJsonMissingPath('balance');
         $this->getJson('/api/v1/admin/finance')->assertOk()->assertJsonPath('data.shops.0.fee_owed', '45000.00')->assertJsonPath('data.shops.0.payout_owed', '0.00')
-            ->assertJsonPath('data.shops.0.balance', '-45000.00');
+            ->assertJsonMissingPath('data.shops.0.balance');
     }
 
     public function test_the_seller_reports_a_transfer_with_the_qr_code_and_an_administrator_confirms_or_rejects_it(): void

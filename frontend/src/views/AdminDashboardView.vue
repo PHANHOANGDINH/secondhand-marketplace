@@ -41,7 +41,7 @@ const reviews = [
 ]
 const share = (part, whole) => (Number(whole) ? (Number(part) / Number(whole)) * 100 : 0)
 const revenueSeries = computed(() =>
-  (data.value?.revenue_by_month ?? []).map((row) => {
+  (data.value?.platform_fee_by_month ?? []).map((row) => {
     const [year, month] = row.period.split('-')
     return { ...row, period: `T${Number(month)}/${year}` }
   }),
@@ -87,24 +87,31 @@ onMounted(load)
       <div class="lte-grid">
         <div class="lte-stack">
           <LteCard
-            title="Doanh thu hàng hóa đã hoàn tất"
-            subtitle="Theo tháng hoàn tất, 6 tháng gần nhất (giờ Việt Nam)"
+            title="Phí sàn thu được"
+            subtitle="Theo tháng ghi nhận phí, 6 tháng gần nhất (giờ Việt Nam)"
             class="admin-revenue"
           >
             <p class="admin-revenue-total">
-              <strong data-total-revenue>{{ formatPrice(data.total_revenue) }}</strong>
+              <strong data-platform-fee>{{ formatPrice(data.platform_fee) }}</strong>
               <span>toàn thời gian</span>
             </p>
             <p v-if="!hasRecentRevenue" class="alert alert-info" data-no-recent-revenue>
-              Chưa có đơn hoàn tất trong 6 tháng gần nhất.
+              Chưa có phí sàn nào trong 6 tháng gần nhất.
             </p>
-            <RevenueChart :series="revenueSeries" />
+            <RevenueChart
+              :series="revenueSeries"
+              amount-label="Phí sàn"
+              count-label="Đơn đã tính phí"
+              chart-label="Biểu đồ phí sàn theo tháng"
+            />
             <template #footer>
               <p class="admin-note">
-                Tổng tiền hàng của các phần đơn đã hoàn thành, không gồm phí giao hàng hoặc các lần
-                thanh toán. Đây không phải doanh thu hoa hồng của nền tảng. Đơn hoàn tất một phần
-                vẫn đóng góp tiền hàng của phần đã hoàn thành.
+                Phí sàn tính trên các đơn đã qua hạn trả hàng. Doanh thu hàng hóa thuộc về từng gian
+                hàng nên không hiển thị cho quản trị viên.
               </p>
+              <RouterLink to="/admin/finance" class="lte-footer-link"
+                >Xem Doanh thu sàn <AppIcon name="arrow-right" :size="14"
+              /></RouterLink>
             </template>
           </LteCard>
           <LteCard title="5 đơn mới nhất" tone="dark" flush>
@@ -235,7 +242,7 @@ onMounted(load)
   font-size: var(--font-size-small);
   color: var(--muted);
 }
-.admin-dash .admin-revenue-total [data-total-revenue] {
+.admin-dash .admin-revenue-total [data-platform-fee] {
   font-family: var(--font-money);
   font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.2rem);
   letter-spacing: normal;
@@ -244,6 +251,9 @@ onMounted(load)
   margin: 0;
   font-size: var(--font-size-small);
   color: var(--muted);
+}
+.admin-note + .lte-footer-link {
+  margin-top: var(--space-2);
 }
 .admin-order-code {
   font-family: var(--font-money);

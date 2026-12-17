@@ -320,7 +320,7 @@ function closeAccountMenu(event) {
   />
   <OutbidToasts v-if="auth.isAuthenticated" /><ChatDrawer v-if="auth.isAuthenticated" />
   <AdvisorChat
-    v-if="auth.isAuthenticated && !adminPage && !authPage && !passiPage"
+    v-if="!adminPage && !authPage && !passiPage"
     :above-tabbar="!sellerPage"
   />
   <AdminShell v-if="adminPage"><slot /></AdminShell>

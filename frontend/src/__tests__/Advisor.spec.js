@@ -7,6 +7,7 @@ import AdvisorChat from '../components/advisor/AdvisorChat.vue'
 import PassiView from '../views/PassiView.vue'
 import { providePassi } from '../composables/usePassi'
 import { resetAssistantNudges } from '../composables/useAssistantNudges'
+import { useAuthStore } from '../stores/auth'
 
 const router = () =>
   createRouter({
@@ -77,8 +78,9 @@ URL.revokeObjectURL ??= () => {}
 
 beforeEach(() => {
   vi.restoreAllMocks()
-  // The chat reads the account for Passi's proactive suggestions (signed out here: none).
+  // Chatting needs an account; proactive suggestions are switched off here (AssistantNudges.spec covers them).
   setActivePinia(createPinia())
+  useAuthStore().user = { id: 1, name: 'An', proactive_suggestions: false }
   resetAssistantNudges()
   vi.spyOn(api, 'get').mockResolvedValue({ data: {} })
   vi.spyOn(api, 'request')

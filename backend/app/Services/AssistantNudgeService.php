@@ -3,36 +3,64 @@
 namespace App\Services;
 
 use App\Enums\AssistantNudgeType as Type;
+use App\Enums\AuctionStatus;
 use App\Enums\ProductStatus;
+use App\Enums\ShopStatus;
 use App\Enums\UserActivityAction;
 use App\Enums\UserStatus;
 use App\Events\AssistantNudgeCreated;
 use App\Models\AssistantNudge;
 use App\Models\Auction;
+use App\Models\AuctionWatcher;
 use App\Models\Bid;
+use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
+use App\Models\UserActivity;
+use App\Models\Voucher;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Gợi ý chủ động của Passi.
+ * Lời chào và gợi ý chủ động của Passi.
  *
- * A nudge is a short bubble by the chat button with one or two quick replies; only a click opens the chat with the
- * question filled in (and only then is Gemini asked). Never for an account with the switch off; a type the user
- * closed or put off rests for 24 hours; the same event is never sent twice. Server-side nudges are broadcast on the
- * user's private channel after the transaction commits. Important events (outbid, fee owed) still go through the
- * normal notifications too. The per-visit limits are browser rules.
+ * A nudge is a short bubble by the chat button with quick replies; a reply opens a page, sets "Nhắc tôi" or opens
+ * the chat with a question filled in (only then is Gemini asked). The words come from config/assistant_messages.php.
+ * A greeting when a visit starts (one a browser session), simple-rule nudges the browser asks for (three a session),
+ * and server nudges broadcast on the user's private channel after the transaction commits. Never for an account
+ * with the switch off; a type the user (or guest key) closed or put off rests for 24 hours; the same event is never
+ * sent twice; listings of shops that are demoted or owe an overdue fee are never offered. Reminders asked for with
+ * "Nhắc tôi" skip the rests and limits. Important events still go through the normal notifications too.
  */
 class AssistantNudgeService
 {
-    /** Gợi ý có được gửi cho người này không (công tắc, tài khoản, thời gian nghỉ). */
-    public function allowed(User $user, Type $type): bool
+    /**
+     * Có được gửi loại này cho người dùng (hoặc khách) không: tài khoản, công tắc, thời gian nghỉ.
+     */
+    public function allowed(?User $user, Type $type, ?string $guest = null): bool
     {
-        return $user->status === UserStatus::ACTIVE && ! $user->trashed() && $user->proactive_suggestions !== false
-            && ! AssistantNudge::where('user_id', $user->id)->where('type', $type)->where('dismissed_at', '>=', now()->subHours((int) config('assistant.cooldown_hours')))->exists();
+        $since = now()->subHours((int) config('assistant.cooldown_hours'));
+        if ($user) {
+            return $user->status === UserStatus::ACTIVE && ! $user->trashed() && $user->proactive_suggestions !== false
+                && ($type->asked() || ! AssistantNudge::where('user_id', $user->id)->where('type', $type)->where('dismissed_at', '>=', $since)->exists());
+        }
+
+        return $guest !== null && in_array($type, Type::forGuests(), true)
+            && ! AssistantNudge::where('guest_key', $guest)->whereNull('user_id')->where('type', $type)->where('dismissed_at', '>=', $since)->exists();
+    }
+
+    /**
+     * Gian hàng có được Passi mời chào không: đang mở, không bị hạ hạng, không nợ phí quá hạn.
+     */
+    public static function promotable(int $shopId): bool
+    {
+        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->exists()
+            && ! Shop::demoted()->whereKey($shopId)->exists()
+            && bccomp(PlatformFeeService::overdue($shopId), '0', 2) <= 0;
     }
 
     /**
@@ -52,25 +80,196 @@ class AssistantNudgeService
     }
 
     /**
-     * Gợi ý do trình duyệt xin (luật đơn giản, không gọi Gemini): đã hiển thị ngay.
+     * Lời chào khi vào sàn: một lần mỗi phiên trình duyệt, đã hiển thị ngay.
      *
-     * Returns null when it should not be shown (switch off, resting, nothing useful to say).
+     * A first visit gets the welcome; then, in order: the item seen last is still there, auctions opening today,
+     * customer offers running (with a greeting for the time of day). Null when there is nothing to say.
      */
-    public function fromClient(User $user, Type $type, array $data): ?AssistantNudge
+    public function greeting(?User $user, ?string $guest, string $session): ?AssistantNudge
     {
-        if (! in_array($type, Type::client(), true) || ! $this->allowed($user, $type)) {
+        if ($user === null && $guest === null) {
             return null;
         }
+        $mine = fn (): Builder => $user ? AssistantNudge::where('user_id', $user->id) : AssistantNudge::where('guest_key', $guest)->whereNull('user_id');
+        if ($mine()->where('session_key', $session)->whereIn('type', Type::greetings())->exists()) {
+            return null;
+        }
+        $first = ! $mine()->exists() && ($user === null || ! UserActivity::where('user_id', $user->id)->exists());
+        $candidates = [
+            Type::GREET_NEW->value => fn (): ?array => $first ? ['first' => true] : null,
+            Type::GREET_RETURN->value => fn (): ?array => $user ? $this->returning($user) : null,
+            Type::GREET_AUCTIONS->value => fn (): ?array => $this->openingToday($user),
+            Type::GREET_OFFERS->value => fn (): ?array => $this->offers(),
+        ];
+        foreach (Type::greetings() as $type) {
+            if (! $this->allowed($user, $type, $guest)) {
+                continue;
+            }
+            $payload = $candidates[$type->value]();
+            if ($payload !== null) {
+                return AssistantNudge::create(['user_id' => $user?->id, 'guest_key' => $user ? null : $guest, 'session_key' => $session,
+                    'type' => $type, 'payload' => $payload, 'shown_at' => now()]);
+            }
+        }
+
+        return null;
+    }
+
+    /** Món xem gần nhất vẫn còn bán (không sắp/đang đấu giá: lời chào phiên đấu giá nói thay), và số món cùng danh mục đăng sau lần xem đó. */
+    private function returning(User $user): ?array
+    {
+        $last = UserActivity::where('user_id', $user->id)->where('action', UserActivityAction::VIEW_PRODUCT)->orderByDesc('created_at')->orderByDesc('id')->first();
+        $product = $last ? app(ProductQuery::class)->publicVisible()->whereKey($last->target_id)->first() : null;
+        if (! $product || ! self::promotable((int) $product->shop_id)
+            || Auction::where('product_id', $product->id)->whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->exists()) {
+            return null;
+        }
+        $count = app(ProductQuery::class)->publicVisible()->where('category_id', $product->category_id)->where('products.id', '!=', $product->id)
+            ->where('published_at', '>', $last->created_at->format('Y-m-d H:i:s.u'))->count();
+
+        return [...$this->productPayload($product), 'user' => $user->name, 'count' => $count, ...($count === 0 ? ['variant' => 'alone'] : [])];
+    }
+
+    /** Phiên đấu giá mở trong hôm nay (giờ Việt Nam), ưu tiên món người dùng từng xem rồi danh mục hay xem. */
+    private function openingToday(?User $user): ?array
+    {
+        $now = now();
+        $endOfDay = $now->copy()->setTimezone(SellerReportRange::TIMEZONE)->endOfDay()->utc();
+        $auctions = app(AuctionService::class)->publicQuery()->where('status', AuctionStatus::SCHEDULED)
+            ->where('starts_at', '>', $now->format('Y-m-d H:i:s.u'))->where('starts_at', '<=', $endOfDay->format('Y-m-d H:i:s.u'))
+            ->with('product:id,name,slug,shop_id,category_id')->orderBy('starts_at')->orderBy('id')->limit(50)->get()
+            ->filter(fn (Auction $auction): bool => self::promotable((int) $auction->product->shop_id))->values();
+        if ($auctions->isEmpty()) {
+            return null;
+        }
+        $seen = $user ? UserActivity::where('user_id', $user->id)->where('action', UserActivityAction::VIEW_PRODUCT)->pluck('target_id')->map(fn ($id): int => (int) $id)->all() : [];
+        $categories = $seen === [] ? [] : Product::withTrashed()->whereIn('id', $seen)->pluck('category_id')->map(fn ($id): int => (int) $id)->all();
+        $viewed = $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product_id, $seen, true));
+        $pick = $viewed ?? $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product->category_id, $categories, true)) ?? $auctions->first();
+
+        return ['count' => $auctions->count(), 'auction_id' => (string) $pick->id, 'name' => $pick->product->name, 'time' => $this->clock($pick->starts_at),
+            ...($viewed ? [] : ['variant' => 'any'])];
+    }
+
+    /** Số ưu đãi khách hàng (mã công khai của sàn) còn dùng được hôm nay, kèm lời chào theo buổi. */
+    private function offers(): ?array
+    {
+        $now = now()->format('Y-m-d H:i:s.u');
+        $count = Voucher::where('scope', Voucher::PLATFORM)->where('visibility', Voucher::PUBLIC)->where('status', Voucher::ACTIVE)
+            ->where('starts_at', '<=', $now)->where('ends_at', '>', $now)
+            ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))->count();
+        if ($count === 0) {
+            return null;
+        }
+        $hour = (int) now()->setTimezone(SellerReportRange::TIMEZONE)->format('G');
+
+        return ['count' => $count, 'hello' => match (true) {
+            $hour < 11 => 'morning', $hour < 14 => 'noon', $hour < 18 => 'afternoon', default => 'evening',
+        }];
+    }
+
+    /**
+     * Gợi ý do trình duyệt xin (luật đơn giản, không gọi Gemini): đã hiển thị ngay.
+     *
+     * Returns null when it should not be shown: switch off, resting, three this session already, nothing useful
+     * to say, or a listing Passi does not offer.
+     */
+    public function fromClient(?User $user, ?string $guest, ?string $session, Type $type, array $data): ?AssistantNudge
+    {
+        if (! in_array($type, Type::client(), true) || ! $this->allowed($user, $type, $guest)) {
+            return null;
+        }
+        if ($session !== null) {
+            $owner = $user ? AssistantNudge::where('user_id', $user->id) : AssistantNudge::where('guest_key', $guest)->whereNull('user_id');
+            if ($owner->where('session_key', $session)->whereIn('type', Type::client())->count() >= (int) config('assistant.session_limit')) {
+                return null;
+            }
+        }
+        $product = fn (): ?Product => app(ProductQuery::class)->publicVisible()->where('slug', $data['slug'] ?? '')->first();
         $payload = match ($type) {
-            Type::PRODUCT_DWELL => $this->productPayload(app(ProductQuery::class)->publicVisible()->where('slug', $data['slug'] ?? '')->first()),
+            Type::PRODUCT_DWELL => $this->dwell($product()),
             Type::SEARCH_EMPTY => ['keyword' => mb_substr(trim((string) ($data['keyword'] ?? '')), 0, 100)],
-            Type::PRICE_HINT => $this->priceHint($data),
+            Type::PRICE_HINT => $user ? $this->priceHint($data) : null,
+            Type::AUCTION_UPCOMING => $this->upcoming($product()),
+            Type::CART_COMBINE => $user ? $this->cart($user) : null,
         };
         if ($payload === null || ($payload['keyword'] ?? null) === '') {
             return null;
         }
 
-        return AssistantNudge::create(['user_id' => $user->id, 'type' => $type, 'payload' => $payload, 'shown_at' => now()]);
+        return AssistantNudge::create(['user_id' => $user?->id, 'guest_key' => $user ? null : $guest, 'session_key' => $session,
+            'type' => $type, 'payload' => $payload, 'shown_at' => now()]);
+    }
+
+    /**
+     * Ở lâu trang sản phẩm: đang đấu giá thì mời đặt giá; rẻ hơn giá trung bình thì nói rõ; còn lại mời trả giá.
+     */
+    private function dwell(?Product $product): ?array
+    {
+        if (! $product || ! self::promotable((int) $product->shop_id)) {
+            return null;
+        }
+        $payload = $this->productPayload($product);
+        $live = Auction::where('product_id', $product->id)->where('status', AuctionStatus::LIVE)->first();
+        if ($live) {
+            return [...$payload, 'variant' => 'live', 'auction_id' => (string) $live->id, 'price' => bcadd((string) $live->current_price, '0', 2)];
+        }
+        $similar = app(ProductQuery::class)->publicVisible()->where('category_id', $product->category_id)->where('products.id', '!=', $product->id);
+        $count = (clone $similar)->count();
+        if ($count >= (int) config('assistant.average_min_listings')) {
+            $average = bcdiv(bcadd((string) (clone $similar)->sum('price'), '0', 2), (string) $count, 2);
+            if (bccomp($average, '0', 2) > 0) {
+                $percent = bcdiv(bcmul(bcsub($average, $payload['price'], 2), '100', 2), $average, 0);
+                if (bccomp($percent, (string) config('assistant.cheaper_percent'), 0) >= 0) {
+                    return [...$payload, 'variant' => 'cheaper', 'percent' => $percent];
+                }
+            }
+        }
+
+        return $payload;
+    }
+
+    /** Món sắp lên sàn đấu giá (phiên chưa mở). */
+    private function upcoming(?Product $product): ?array
+    {
+        if (! $product || ! self::promotable((int) $product->shop_id)) {
+            return null;
+        }
+        $auction = Auction::where('product_id', $product->id)->where('status', AuctionStatus::SCHEDULED)
+            ->where('starts_at', '>', now()->format('Y-m-d H:i:s.u'))->orderBy('starts_at')->first();
+
+        return $auction ? ['auction_id' => (string) $auction->id, 'name' => $product->name, 'time' => $this->clock($auction->starts_at),
+            'price' => bcadd((string) $auction->start_price, '0', 2)] : null;
+    }
+
+    /**
+     * Giỏ hàng: gian hàng còn món khác để gộp đơn, và số mã giảm giá dùng được cho giỏ.
+     */
+    private function cart(User $user): ?array
+    {
+        $items = CartItem::whereHas('cart', fn ($cart) => $cart->where('user_id', $user->id))->with('product:id,shop_id')->get();
+        if ($items->isEmpty()) {
+            return null;
+        }
+        $inCart = $items->pluck('product_id')->all();
+        $best = null;
+        foreach ($items->pluck('product.shop_id')->filter()->unique() as $shopId) {
+            if (! self::promotable((int) $shopId)) {
+                continue;
+            }
+            $count = app(ProductQuery::class)->publicVisible()->where('shop_id', $shopId)->whereNotIn('products.id', $inCart)->count();
+            if ($count > 0 && ($best === null || $count > $best['count'])) {
+                $shop = Shop::find($shopId);
+                $best = ['shop' => $shop->name, 'shop_slug' => $shop->slug, 'count' => $count];
+            }
+        }
+        $options = app(VoucherService::class)->options($user, []);
+        $vouchers = collect($options['platform'])->merge(collect((array) $options['shops'])->flatten(1))->where('usable', true)->count();
+        if ($best === null) {
+            return $vouchers > 0 ? ['vouchers' => $vouchers, 'variant' => 'only_vouchers'] : null;
+        }
+
+        return [...$best, ...($vouchers > 0 ? ['vouchers' => $vouchers, 'variant' => 'vouchers'] : [])];
     }
 
     /** Khoảng giá gợi ý cho tin đang đăng; null khi chưa đủ dữ liệu. */
@@ -111,69 +310,84 @@ class AssistantNudgeService
             return collect();
         }
         $since = now()->subHours((int) config('assistant.cooldown_hours'));
-        $resting = AssistantNudge::where('user_id', $user->id)->where('dismissed_at', '>=', $since)->distinct()->pluck('type')->map(fn ($type) => $type instanceof Type ? $type->value : $type)->all();
+        $resting = AssistantNudge::where('user_id', $user->id)->where('dismissed_at', '>=', $since)->distinct()->pluck('type')
+            ->map(fn ($type): Type => $type instanceof Type ? $type : Type::from($type))->reject(fn (Type $type): bool => $type->asked())->map(fn (Type $type): string => $type->value)->all();
 
         return AssistantNudge::where('user_id', $user->id)->whereNull('shown_at')->whereNull('dismissed_at')->where('created_at', '>=', $since)
-            ->whereNotIn('type', $resting)->orderByDesc('created_at')->orderByDesc('id')->limit(2)->get();
+            ->whereNotIn('type', $resting)->orderByDesc('created_at')->orderByDesc('id')->limit(3)->get();
     }
 
     /**
-     * Nội dung hiển thị: câu chào và 1–2 câu trả lời nhanh (câu hỏi điền sẵn cho Passi).
+     * Tỉ lệ bấm của từng loại lời mời trong N ngày gần đây (cho trang quản trị).
      *
-     * @return array{id: string, type: string, message: string, replies: list<array{label: string, question: string}>, created_at: string|null}
+     * @return list<array{type: string, total: int, shown: int, clicked: int, dismissed: int, click_rate: string}>
+     */
+    public static function stats(int $days): array
+    {
+        $rows = AssistantNudge::where('created_at', '>=', now()->subDays($days)->format('Y-m-d H:i:s.u'))
+            ->selectRaw('type, COUNT(*) AS total, COUNT(shown_at) AS shown, COUNT(clicked_at) AS clicked, COUNT(dismissed_at) AS dismissed')
+            ->groupBy('type')->toBase()->get()->keyBy('type');
+
+        return array_map(function (Type $type) use ($rows): array {
+            $row = $rows[$type->value] ?? null;
+            $shown = (int) ($row->shown ?? 0);
+            $clicked = (int) ($row->clicked ?? 0);
+
+            return ['type' => $type->value, 'total' => (int) ($row->total ?? 0), 'shown' => $shown, 'clicked' => $clicked, 'dismissed' => (int) ($row->dismissed ?? 0),
+                'click_rate' => $shown > 0 ? bcdiv(bcmul((string) $clicked, '100', 2), (string) $shown, 1) : '0.0'];
+        }, Type::cases());
+    }
+
+    /**
+     * Nội dung hiển thị từ mẫu câu: lời chào hoặc lời mời và các câu trả lời nhanh.
+     *
+     * A reply carries 'question' (asked to Passi), 'to' (a page of the site) or 'action' "remind" with the auction.
+     *
+     * @return array{id: string, type: string, message: string, replies: list<array<string, string>>, created_at: string|null}
      */
     public function present(AssistantNudge $nudge): array
     {
+        $templates = config('assistant_messages');
         $p = $nudge->payload;
-        $money = fn ($value): string => PlatformFeeService::money((string) $value);
-        $name = fn (): string => '“'.($p['name'] ?? 'món này').'”';
-        [$message, $replies] = match ($nudge->type) {
-            Type::PRODUCT_DWELL => ["Bạn đang cân nhắc {$name()}? Passi so giá với các món tương tự trên sàn giúp bạn nhé.", [
-                ['Giá này có hợp lý không?', "Món {$name()} đang bán {$money($p['price'])}. Giá này có hợp lý không?"],
-                ['Tìm món tương tự', "Tìm giúp mình món tương tự {$name()} với giá tốt hơn."],
-            ]],
-            Type::SEARCH_EMPTY => ['Chưa có kết quả cho “'.$p['keyword'].'”. Để Passi gợi ý cách tìm khác nhé?', [
-                ['Gợi ý từ khóa khác', 'Mình tìm “'.$p['keyword'].'” mà không ra kết quả. Gợi ý giúp mình từ khóa khác hoặc món tương tự đang bán trên sàn.'],
-            ]],
-            Type::PRICE_HINT => ['Món tương tự trên sàn đang bán khoảng '.$money($p['low']).' – '.$money($p['high']).$this->priceNote($p).'.', [
-                ['Hỏi Passi cách định giá', "Mình đang đăng bán {$name()} giá {$money($p['price'])}. Giá này có hợp lý không?"],
-            ]],
-            Type::OUTBID => ["Có người vừa trả giá cao hơn bạn ở {$name()}, giá hiện tại {$money($p['price'])}.", [
-                ['Có nên trả tiếp không?', "Phiên đấu giá {$name()} đang ở {$money($p['price'])}. Mình có nên trả giá tiếp không?"],
-            ]],
-            Type::PRICE_DROP => ["{$name()} bạn quan tâm vừa giảm từ {$money($p['old_price'])} còn {$money($p['price'])}.", [
-                ['Giá mới đã tốt chưa?', "Món {$name()} vừa giảm từ {$money($p['old_price'])} còn {$money($p['price'])}. Giá này đã tốt chưa?"],
-            ]],
-            Type::LOW_STOCK => ["{$name()} bạn quan tâm chỉ còn {$p['stock']} món.", [
-                ['Có nên mua ngay không?', "Món {$name()} giá {$money($p['price'])} chỉ còn {$p['stock']} món. Mình có nên mua ngay không?"],
-            ]],
-            Type::CART_ABANDONED => ['Giỏ hàng của bạn còn '.$p['count'].' món đang chờ.', [
-                ['Món nào đáng mua nhất?', 'Giỏ hàng của mình có: '.implode(', ', $p['names']).'. Món nào đáng mua nhất?'],
-            ]],
-            Type::FEE_DUE => ['Gian hàng còn '.$money($p['amount']).' phí sàn cần nộp trước hết ngày '.$p['deadline'].'.', [
-                ['Nộp phí sàn thế nào?', 'Mình cần nộp '.$money($p['amount']).' phí sàn trước hết ngày '.$p['deadline'].'. Nộp thế nào cho nhanh?'],
-            ]],
-            Type::FEE_THRESHOLD => ['Doanh thu tháng này của gian hàng đã đạt '.$money($p['revenue']).', sắp chạm '.$money($p['threshold']).' để thành gian hàng chính thức.', [
-                ['Gian hàng chính thức là gì?', 'Doanh thu tháng này của mình là '.$money($p['revenue']).'. Khi đạt '.$money($p['threshold']).' và thành gian hàng chính thức thì phí sàn và ký quỹ '.$money($p['deposit'] ?? '0').' thế nào?'],
-            ]],
-            Type::NEW_IN_CATEGORY => ['Có tin mới trong “'.$p['category'].'”: '.$name().', '.$money($p['price']).'.', [
-                ['Món này giá ổn không?', "Món {$name()} vừa đăng giá {$money($p['price'])}. Giá này ổn không?"],
-            ]],
-        };
+        $entry = $templates[$nudge->type->value.(isset($p['variant']) ? '.'.$p['variant'] : '')] ?? $templates[$nudge->type->value];
+        $vars = [];
+        foreach ($p as $key => $value) {
+            $vars[':'.$key] = match (true) {
+                is_array($value) => implode(', ', $value),
+                in_array($key, ['price', 'old_price', 'low', 'high', 'amount', 'revenue', 'threshold', 'deposit'], true) => PlatformFeeService::money((string) $value),
+                $key === 'name' => '“'.$value.'”',
+                default => (string) $value,
+            };
+        }
+        if (isset($p['hello'])) {
+            $vars[':hello'] = $templates['hello'][$p['hello']] ?? $templates['hello']['morning'];
+        }
+        if ($nudge->type === Type::PRICE_HINT) {
+            $side = bccomp($p['price'], (string) $p['high'], 2) > 0 ? 'high' : (bccomp($p['price'], (string) $p['low'], 2) < 0 ? 'low' : 'within');
+            $vars[':note'] = strtr($templates['price_hint.notes'][$side], $vars);
+        }
+        $replies = [];
+        foreach ($entry['replies'] as $reply) {
+            if (($reply['users'] ?? false) && $nudge->user_id === null) {
+                continue;
+            }
+            $replies[] = ['label' => $reply['label'], ...match (true) {
+                isset($reply['ask']) => ['question' => strtr($reply['ask'], $vars)],
+                isset($reply['to']) => ['to' => strtr($reply['to'], $vars)],
+                default => ['action' => 'remind', 'auction_id' => (string) ($p['auction_id'] ?? '')],
+            }];
+        }
 
-        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => $message,
-            'replies' => array_map(fn (array $reply): array => ['label' => $reply[0], 'question' => $reply[1]], $replies),
-            'created_at' => $nudge->created_at?->toISOString()];
+        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => strtr($entry['message'], $vars),
+            'replies' => $replies, 'created_at' => $nudge->created_at?->toISOString()];
     }
 
-    /** So giá người bán nhập với khoảng gợi ý. */
-    private function priceNote(array $p): string
+    /** Giờ Việt Nam dạng 19:30 hôm nay, hoặc 19:30 25/12 với ngày khác. */
+    private function clock(CarbonInterface $at): string
     {
-        return match (true) {
-            bccomp($p['price'], (string) $p['high'], 2) > 0 => '; giá bạn nhập ('.PlatformFeeService::money($p['price']).') đang cao hơn',
-            bccomp($p['price'], (string) $p['low'], 2) < 0 => '; giá bạn nhập ('.PlatformFeeService::money($p['price']).') đang thấp hơn',
-            default => '; giá bạn nhập nằm trong khoảng này',
-        };
+        $local = $at->copy()->setTimezone(SellerReportRange::TIMEZONE);
+
+        return $local->isSameDay(now()->setTimezone(SellerReportRange::TIMEZONE)) ? $local->format('H:i') : $local->format('H:i d/m');
     }
 
     /** Tên, đường dẫn, giá của một món đang bán. */
@@ -195,7 +409,7 @@ class AssistantNudgeService
      */
     public function productChanged(Product $product, string $oldPrice, int $oldStock): void
     {
-        if ($product->status !== ProductStatus::ACTIVE) {
+        if ($product->status !== ProductStatus::ACTIVE || ! self::promotable((int) $product->shop_id)) {
             return;
         }
         $low = (int) config('assistant.low_stock');
@@ -233,6 +447,9 @@ class AssistantNudgeService
     /** Tin mới trong danh mục người dùng hay xem (từ 10 thao tác gần nhất: ít nhất 2 món cùng danh mục). */
     public function published(Product $product): void
     {
+        if (! self::promotable((int) $product->shop_id)) {
+            return;
+        }
         $owner = Shop::withTrashed()->whereKey($product->shop_id)->value('owner_id');
         $category = Category::whereKey($product->category_id)->value('name');
         $users = DB::table('user_activities')->join('products', 'products.id', '=', 'user_activities.target_id')
@@ -268,6 +485,48 @@ class AssistantNudgeService
     public function feeDue(Shop $shop, string $amount, string $deadline, string $period): void
     {
         $this->push((int) $shop->owner_id, Type::FEE_DUE, ['amount' => $amount, 'deadline' => $deadline], 'fee-due:'.$shop->id.':'.$period);
+    }
+
+    /** Ký quỹ gian hàng chính thức còn thiếu (cùng lúc với thông báo yêu cầu nộp bù). */
+    public function depositLow(Shop $shop, string $shortfall, CarbonInterface $due): void
+    {
+        $this->push((int) $shop->owner_id, Type::DEPOSIT_LOW, ['amount' => $shortfall, 'deadline' => $this->clock($due)], 'deposit-low:'.$shop->id.':'.$due->format('YmdHis'));
+    }
+
+    /**
+     * Phiên đấu giá người dùng quan tâm sắp kết thúc: người đã trả giá, người theo dõi, người vừa xem món.
+     */
+    public function auctionsEnding(int $limit = 200): int
+    {
+        $now = now();
+        $auctions = Auction::where('status', AuctionStatus::LIVE)->where('ends_at', '>', $now->format('Y-m-d H:i:s.u'))
+            ->where('ends_at', '<=', $now->copy()->addMinutes((int) config('assistant.auction_ending_minutes'))->format('Y-m-d H:i:s.u'))
+            ->with('product:id,name,shop_id')->orderBy('ends_at')->orderBy('id')->limit($limit)->get();
+        $sent = 0;
+        foreach ($auctions as $auction) {
+            if (! $auction->product || ! self::promotable((int) $auction->product->shop_id)) {
+                continue;
+            }
+            $people = Bid::where('auction_id', $auction->id)->pluck('user_id')
+                ->merge(AuctionWatcher::where('auction_id', $auction->id)->pluck('user_id'))
+                ->merge(UserActivity::where('action', UserActivityAction::VIEW_PRODUCT)->where('target_id', $auction->product_id)->pluck('user_id'))
+                ->map(fn ($id): int => (int) $id)->unique()->reject(fn (int $id): bool => $id === (int) $auction->seller_id)
+                ->take((int) config('assistant.audience_limit'));
+            $payload = ['auction_id' => (string) $auction->id, 'name' => $auction->product->name, 'time' => $this->clock($auction->ends_at), 'price' => bcadd((string) $auction->current_price, '0', 2)];
+            foreach ($people as $userId) {
+                $sent += $this->push($userId, Type::AUCTION_ENDING, $payload, 'ending:'.$auction->id) ? 1 : 0;
+            }
+        }
+
+        return $sent;
+    }
+
+    /** Lời nhắc người dùng đã bấm "Nhắc tôi": 15 phút trước giờ mở, hoặc lúc phiên vừa mở. */
+    public function reminder(int $userId, Auction $auction, bool $opened): ?AssistantNudge
+    {
+        $payload = ['auction_id' => (string) $auction->id, 'name' => $auction->product->name, 'time' => $this->clock($auction->starts_at), 'price' => bcadd((string) $auction->start_price, '0', 2)];
+
+        return $this->push($userId, $opened ? Type::AUCTION_OPENED : Type::AUCTION_REMINDER, $payload, ($opened ? 'opened:' : 'remind:').$auction->id);
     }
 
     /** Doanh thu tháng vừa chạm mức cảnh báo của ngưỡng miễn phí (một lần mỗi tháng). */

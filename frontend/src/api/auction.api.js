@@ -38,3 +38,10 @@ export const watchAuction = async (id) =>
   (await mutate('post', `auctions/${encodeURIComponent(id)}/watch`)).data
 export const unwatchAuction = async (id) =>
   (await mutate('delete', `auctions/${encodeURIComponent(id)}/watch`)).data
+// "Nhắc tôi": reminded 15 minutes before an auction opens and when it opens.
+export const getAuctionReminder = async (id) =>
+  (await read(`auctions/${encodeURIComponent(id)}/reminder`)).data
+export const remindAuction = async (id) =>
+  (await mutate('post', `auctions/${encodeURIComponent(id)}/reminder`)).data
+export const unremindAuction = async (id) =>
+  (await mutate('delete', `auctions/${encodeURIComponent(id)}/reminder`)).data

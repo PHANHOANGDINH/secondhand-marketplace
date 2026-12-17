@@ -259,6 +259,7 @@ onUnmounted(() => {
         :auction-id="String(auction.id)"
         :title="auction.product?.name || ''"
         :own="String(auth.user?.id || '') === String(auction.seller_id || '')"
+        :scheduled="auction.status === 'SCHEDULED'"
       />
       <p v-if="!seller && auction.status === 'LIVE'" class="small text-secondary">
         Có người trả giá trong phút cuối thì phiên được gia hạn thêm 1 phút để mọi người kịp trả giá.

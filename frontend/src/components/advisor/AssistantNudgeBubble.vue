@@ -2,8 +2,9 @@
 <script setup>
 import AppIcon from '../ui/AppIcon.vue'
 
-// One short message and one or two quick replies. A reply opens the chat with the question filled in; "Để sau"
-// and × put this kind of suggestion to rest for a day.
+// One short message and up to three quick replies. A reply opens a page, sets "Nhắc tôi" or opens the chat with
+// the question filled in; "Để sau" and × put this kind of suggestion to rest for a day. A notice of Passi's own
+// (no id) only has ×.
 defineProps({ nudge: { type: Object, required: true } })
 const emit = defineEmits(['reply', 'dismiss'])
 </script>
@@ -12,7 +13,7 @@ const emit = defineEmits(['reply', 'dismiss'])
     <p class="assistant-nudge-text">{{ nudge.message }}</p>
     <div class="assistant-nudge-actions">
       <button
-        v-for="answer in nudge.replies.slice(0, 2)"
+        v-for="answer in nudge.replies.slice(0, 3)"
         :key="answer.label"
         type="button"
         class="btn btn-sm btn-primary assistant-nudge-reply"
@@ -22,6 +23,7 @@ const emit = defineEmits(['reply', 'dismiss'])
         {{ answer.label }}
       </button>
       <button
+        v-if="nudge.id"
         type="button"
         class="btn btn-sm btn-link assistant-nudge-later"
         data-assistant-nudge-later

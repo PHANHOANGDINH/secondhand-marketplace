@@ -18,6 +18,7 @@ const ACTION_LABELS = {
   ORDER_STATUS_CHANGED: 'Xem đơn hàng',
   RETURN_UPDATED: 'Xem đơn hàng',
   AUCTION_CHECKOUT_UNAVAILABLE: 'Xem các phiên khác',
+  AUCTION_OPENED: 'Vào đặt giá',
   OFFER_UPDATED: 'Xem thỏa thuận giá',
   LEDGER_PAYMENT: 'Xem tài chính',
   FEE_DUE: 'Thanh toán phí sàn',

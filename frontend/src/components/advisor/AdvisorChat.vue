@@ -6,8 +6,11 @@ import AdvisorMascot from './AdvisorMascot.vue'
 import AdvisorConversation from './AdvisorConversation.vue'
 import AssistantNudgeBubble from './AssistantNudgeBubble.vue'
 import { useAssistantNudges } from '../../composables/useAssistantNudges'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PASSI_HIDDEN, usePassi } from '../../composables/usePassi'
+import { useAuthStore } from '../../stores/auth'
+import { remindAuction } from '../../api/auction.api'
+import { domainError } from '../../api/domain.api'
 
 // "Tư vấn giá" with Passi, the robot: a chatbot that answers from items sold on the marketplace, listings on sale now and upcoming or
 // running auctions (Gemini, RAG on the server). A question may come with a photo of the item (not stored on the server).
@@ -63,17 +66,36 @@ onUnmounted(() => {
 // details show in the chat at once, read from the public product page. A photo file from the computer is
 // attached like the photo button does. Dropping on the robot while the chat is closed opens it first.
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
-// Proactive suggestions: one bubble a page, two a visit; the hello bubble waits while one is up.
+// Greeting and proactive suggestions: one greeting a visit, three invitations a visit, one bubble a page; the
+// hello bubble waits while one is up.
 const nudges = useAssistantNudges()
 const nudge = nudges.current
 watch(() => route.path, nudges.pageChanged, { immediate: true })
-// A quick reply opens the chat and asks Passi the question it carries (only now is Gemini asked).
+// Guests see Passi's greeting and invitations; chatting needs an account.
+const toLogin = () => router.push({ path: '/login', query: { redirect: route.fullPath || '/' } })
+// A quick reply opens a page, sets "Nhắc tôi", or opens the chat and asks Passi the question it carries (only
+// then is Gemini asked).
 async function replyNudge(answer) {
-  const question = nudges.reply(answer)
-  if (!question) return
+  const chosen = nudges.reply(answer)
+  if (!chosen) return
+  if (chosen.to) return router.push(chosen.to)
+  if (chosen.action === 'remind') {
+    if (!auth.user) return toLogin()
+    try {
+      await remindAuction(chosen.auction_id)
+      nudges.notice('Mình sẽ nhắc bạn 15 phút trước giờ mở và lúc phiên mở nhé.')
+    } catch (failure) {
+      nudges.notice(domainError(failure))
+    }
+    return
+  }
+  if (!chosen.question) return
+  if (!auth.user) return toLogin()
   if (!open.value) await toggle()
-  passi.send(question)
+  passi.send(chosen.question)
 }
 const dropping = ref(false)
 let draggedSlug = ''
@@ -114,6 +136,7 @@ function dragLeave(event) {
 async function dropOn(event) {
   event.preventDefault()
   dropping.value = false
+  if (!auth.user) return toLogin()
   const data = event.dataTransfer
   const link = (data?.getData('text/uri-list') || '')
     .split(/\r?\n/)
@@ -383,6 +406,7 @@ onUnmounted(() => {
   stopViewing?.()
 })
 async function toggle() {
+  if (!open.value && !auth.user) return toLogin()
   open.value = !open.value
   bubble.value = false
   if (open.value) {

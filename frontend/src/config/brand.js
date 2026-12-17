@@ -80,6 +80,7 @@ export const pageNames = {
   'admin-orders': 'Tổng quan đơn hàng',
   'admin-returns': 'Trả hàng',
   'admin-finance': 'Doanh thu sàn',
+  'admin-assistant': 'Lời mời của trợ lý',
   'admin-shop-appeals': 'Kháng nghị gian hàng',
   'admin-payments': 'Đối soát thanh toán',
   'admin-auctions': 'Giám sát đấu giá',

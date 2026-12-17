@@ -1,18 +1,27 @@
-// Gợi ý chủ động của Passi: hàng đợi, giới hạn mỗi phiên/mỗi trang, thời gian nghỉ 24 giờ.
+// Lời chào và gợi ý chủ động của Passi: hàng đợi, giới hạn mỗi phiên/mỗi trang, thời gian nghỉ 24 giờ.
 import { ref, watch } from 'vue'
-import { markNudge, pendingNudges, requestNudge } from '../api/assistant.api'
+import { fetchGreeting, markNudge, pendingNudges, requestNudge } from '../api/assistant.api'
 import { useAuthStore } from '../stores/auth'
 
-// A nudge is a short bubble by the chat button; only a click on a quick reply opens the chat and asks Passi.
-// At most two bubbles a visit (browser session) and one a page. A type the user closed or put off rests for 24
-// hours (the server keeps the same rule; this copy saves asking). The account switch turns all of it off.
-export const SESSION_LIMIT = 2
+// A nudge is a short bubble by the chat button with quick replies (a page to open, "Nhắc tôi", or a question for
+// Passi: only that one asks Gemini). Passi greets once a visit (browser session), then makes at most three
+// invitations a visit and one a page; never on the payment pages. A type the visitor closed or put off rests for
+// 24 hours (the server keeps the same rules; this copy saves asking). Guests are greeted too (the server knows
+// them by a key kept in the browser). Reminders asked for with "Nhắc tôi" always show. The account switch turns
+// all of it off.
+export const SESSION_LIMIT = 3
 export const DWELL_MS = 20_000
 export const PRICE_PAUSE_MS = 1_500
+export const CART_PAUSE_MS = 3_000
 export const REST_MS = 24 * 60 * 60 * 1000
 const SHOWN_KEY = 'passi-nudges-shown'
+const GREETED_KEY = 'passi-greeted'
 const REST_KEY = 'passi-nudge-rest'
 const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
+// Paying: no bubble at all (it waits for the next page).
+const PAYING_PATH = /^\/(?:checkout|auctions\/[^/]+\/checkout)\/?$/
+// Asked for with "Nhắc tôi": not counted, not resting.
+const ASKED = ['auction_reminder', 'auction_opened']
 
 let instance = null
 
@@ -33,58 +42,92 @@ function createNudges() {
   const queue = []
   let path = ''
   let shownOn = null
+  let greeting = false
   let dwellTimer = null
   let priceTimer = null
+  let cartTimer = null
   let release = () => {}
 
-  const enabled = () => !!auth.user && auth.user.proactive_suggestions !== false
-  const resting = (type) => (restingTypes()[type] || 0) > Date.now()
-  // A bubble may show now on this page (none before the first page is known).
-  const free = () =>
-    enabled() && !!path && !current.value && shownOn !== path && shownCount() < SESSION_LIMIT
+  // Signed in with the switch on, or a guest once the session check is done.
+  const enabled = () => (auth.user ? auth.user.proactive_suggestions !== false : !!auth.initialized)
+  const resting = (type) => !ASKED.includes(type) && (restingTypes()[type] || 0) > Date.now()
+  const paying = () => PAYING_PATH.test(path)
+  // A bubble may show now on this page (none before the first page is known, none while paying).
+  const room = () => enabled() && !!path && !paying() && !current.value && shownOn !== path
+  const free = (type) => room() && (ASKED.includes(type) || shownCount() < SESSION_LIMIT)
 
-  function show(nudge, alreadyShown) {
+  function show(nudge, alreadyShown, counted = true) {
     current.value = nudge
     shownOn = path
-    sessionStorage.setItem(SHOWN_KEY, String(shownCount() + 1))
-    if (!alreadyShown) markNudge(nudge.id, 'shown').catch(() => {})
+    if (counted && !ASKED.includes(nudge.type))
+      sessionStorage.setItem(SHOWN_KEY, String(shownCount() + 1))
+    if (!alreadyShown && nudge.id) markNudge(nudge.id, 'shown').catch(() => {})
   }
   // Server nudges wait in line for a page with room for a bubble.
   function offer(nudge) {
     if (!enabled() || resting(nudge.type)) return
-    if (free()) show(nudge, false)
+    if (free(nudge.type)) show(nudge, false)
     else if (!queue.some((row) => row.id === nudge.id)) queue.push(nudge)
   }
   function next() {
-    while (queue.length && free()) {
-      const nudge = queue.shift()
-      if (!resting(nudge.type)) show(nudge, false)
+    for (let i = 0; i < queue.length && room();) {
+      const nudge = queue[i]
+      if (resting(nudge.type)) queue.splice(i, 1)
+      else if (free(nudge.type)) {
+        queue.splice(i, 1)
+        show(nudge, false)
+      } else i++
     }
   }
   // The browser's own rules: asked for only when a bubble could show and the type is not resting.
   async function ask(type, data, from = path) {
-    if (!free() || resting(type)) return null
+    if (!free(type) || resting(type)) return null
     try {
       const nudge = await requestNudge({ type, ...data })
-      if (nudge && from === path && free()) show(nudge, true)
+      if (nudge && from === path && free(type)) show(nudge, true)
       return nudge
     } catch {
       return null
     }
   }
-  function pageChanged(to) {
+  // Once a visit, on the first page where a bubble may show (not counted in the three invitations).
+  async function greet(from) {
+    if (greeting || sessionStorage.getItem(GREETED_KEY) || !room()) return false
+    greeting = true
+    try {
+      const nudge = await fetchGreeting()
+      sessionStorage.setItem(GREETED_KEY, '1')
+      if (nudge && from === path && room() && !resting(nudge.type)) {
+        show(nudge, true, false)
+        return true
+      }
+    } catch {
+      // Without a greeting the site works the same; try again on the next page.
+    } finally {
+      greeting = false
+    }
+    return false
+  }
+  async function pageChanged(to) {
     path = to
     clearTimeout(dwellTimer)
     clearTimeout(priceTimer)
+    clearTimeout(cartTimer)
     // A bubble belongs to its page: leaving hides it without counting as "dismissed".
     current.value = null
+    if (await greet(to)) return
+    if (path !== to) return
+    next()
     const slug = PRODUCT_PATH.exec(to)?.[1]
-    if (slug)
+    if (slug) {
+      const product = decodeURIComponent(slug)
+      ask('auction_upcoming', { slug: product }, to)
       dwellTimer = setTimeout(() => {
         if (path === to && document.visibilityState !== 'hidden')
-          ask('product_dwell', { slug: decodeURIComponent(slug) }, to)
+          ask('product_dwell', { slug: product }, to)
       }, DWELL_MS)
-    next()
+    } else if (to === '/cart' && auth.user)
+      cartTimer = setTimeout(() => path === to && ask('cart_combine', {}, to), CART_PAUSE_MS)
   }
   const searchedEmpty = (keyword) =>
     keyword?.trim() ? ask('search_empty', { keyword: keyword.trim() }) : null
@@ -100,21 +143,26 @@ function createNudges() {
     rows[type] = Date.now() + REST_MS
     localStorage.setItem(REST_KEY, JSON.stringify(rows))
   }
-  // × or "Để sau": this type rests for 24 hours.
+  // × or "Để sau": this type rests for 24 hours. A notice of Passi's own just closes.
   function dismiss() {
     const nudge = current.value
     if (!nudge) return
     current.value = null
+    if (!nudge.id) return
     rest(nudge.type)
     markNudge(nudge.id, 'dismissed').catch(() => {})
   }
-  // A quick reply: returns the question to ask Passi.
+  // A quick reply: recorded as clicked; the caller opens the page, sets the reminder or asks Passi.
   function reply(answer) {
     const nudge = current.value
-    if (!nudge) return ''
+    if (!nudge) return null
     current.value = null
-    markNudge(nudge.id, 'clicked').catch(() => {})
-    return answer.question
+    if (nudge.id) markNudge(nudge.id, 'clicked').catch(() => {})
+    return answer
+  }
+  // A short line from Passi after a quick reply (for example "Đã đặt nhắc"), on the same page.
+  function notice(message) {
+    current.value = { id: null, type: 'notice', message, replies: [] }
   }
   // Signed in: listen on the user's private channel and fetch what arrived while away.
   watch(
@@ -124,7 +172,7 @@ function createNudges() {
       release = () => {}
       queue.length = 0
       if (!id || on === false) {
-        current.value = null
+        if (on === false) current.value = null
         return
       }
       try {
@@ -138,7 +186,12 @@ function createNudges() {
     },
     { immediate: true },
   )
-  return { current, pageChanged, searchedEmpty, priceEntered, dismiss, reply, offer }
+  // A guest's first page may come before the session check: greet once it is done.
+  watch(
+    () => auth.initialized,
+    (ready) => ready && path && !current.value && greet(path),
+  )
+  return { current, pageChanged, searchedEmpty, priceEntered, dismiss, reply, offer, notice }
 }
 
 /** Shared by the chat bubble and the pages that trigger nudges. */

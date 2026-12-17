@@ -27,6 +27,9 @@ Schedule::command('assistant:nudge-carts --limit=200')->hourly()->withoutOverlap
 // Followers hear about an auction shortly before it starts and before it ends.
 Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withoutOverlapping();
 
+// "Nhắc tôi": 15 minutes before an auction opens and when it opens; Passi invites people to auctions about to end.
+Schedule::command('assistant:auctions --limit=500')->everyMinute()->withoutOverlapping();
+
 // Price negotiations past their deadline release the units they held (checks never wait for this).
 Schedule::command('offers:expire --limit=500')->everyMinute()->withoutOverlapping();
 Schedule::command('advisor:index --limit=200')->everyTenMinutes()->withoutOverlapping();

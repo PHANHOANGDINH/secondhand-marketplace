@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** Loại gợi ý chủ động của Passi: ba loại do trình duyệt kích hoạt, còn lại do máy chủ. */
+/** Loại gợi ý chủ động của Passi: lời chào, loại do trình duyệt xin theo luật đơn giản, còn lại do máy chủ đẩy. */
 enum AssistantNudgeType: string
 {
     case PRODUCT_DWELL = 'product_dwell';
@@ -15,10 +15,38 @@ enum AssistantNudgeType: string
     case FEE_DUE = 'fee_due';
     case FEE_THRESHOLD = 'fee_threshold';
     case NEW_IN_CATEGORY = 'new_in_category';
+    case GREET_NEW = 'greet_new';
+    case GREET_RETURN = 'greet_return';
+    case GREET_OFFERS = 'greet_offers';
+    case GREET_AUCTIONS = 'greet_auctions';
+    case AUCTION_UPCOMING = 'auction_upcoming';
+    case AUCTION_ENDING = 'auction_ending';
+    case AUCTION_REMINDER = 'auction_reminder';
+    case AUCTION_OPENED = 'auction_opened';
+    case CART_COMBINE = 'cart_combine';
+    case DEPOSIT_LOW = 'deposit_low';
 
     /** @return list<self> the types the browser may ask for (simple rules, no Gemini) */
     public static function client(): array
     {
-        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::PRICE_HINT];
+        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::PRICE_HINT, self::AUCTION_UPCOMING, self::CART_COMBINE];
+    }
+
+    /** @return list<self> what a visitor who is not signed in may be shown */
+    public static function forGuests(): array
+    {
+        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::AUCTION_UPCOMING, ...self::greetings()];
+    }
+
+    /** @return list<self> the greeting when a visit starts (one a browser session) */
+    public static function greetings(): array
+    {
+        return [self::GREET_NEW, self::GREET_RETURN, self::GREET_OFFERS, self::GREET_AUCTIONS];
+    }
+
+    /** Lời nhắc người dùng tự bấm "Nhắc tôi": luôn gửi, không tính vào giới hạn và thời gian nghỉ. */
+    public function asked(): bool
+    {
+        return in_array($this, [self::AUCTION_REMINDER, self::AUCTION_OPENED], true);
     }
 }

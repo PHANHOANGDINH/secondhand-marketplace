@@ -216,6 +216,7 @@ class ShopDepositService
         $deadline = $shop->deposit_due_at->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('H:i d/m/Y');
         $this->notifyShop($shop, 'DEPOSIT_REQUIRED', 'deposit-required|'.$shop->id.'|'.$shop->deposit_due_at->format('Y-m-d H:i:s.u'),
             "Gian hàng \"{$shop->name}\" cần nộp thêm ".PlatformFeeService::money($missing)." ký quỹ qua ZaloPay trước {$deadline}. Quá hạn gian hàng chỉ nhận đơn thanh toán ZaloPay (không bị khóa).");
+        app(AssistantNudgeService::class)->depositLow($shop, $missing, $shop->deposit_due_at);
 
         return true;
     }

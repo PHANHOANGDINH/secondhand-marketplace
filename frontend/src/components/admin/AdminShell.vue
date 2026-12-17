@@ -31,6 +31,7 @@ const links = [
   ['/admin/reviews', 'Đánh giá', 'star'],
   ['/admin/reports', 'Báo cáo vi phạm', 'flag'],
   ['/admin/vouchers', 'Mã giảm giá', 'ticket'],
+  ['/admin/assistant', 'Lời mời của trợ lý', 'bot'],
 ]
 provide(workspaceKey, 'Quản trị')
 const active = (path) => route.path === path || route.path.startsWith(`${path}/`)

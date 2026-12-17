@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\AdvisorController;
 use App\Http\Controllers\Api\V1\AssistantNudgeController;
 use App\Http\Controllers\Api\V1\AuctionCheckoutController;
 use App\Http\Controllers\Api\V1\AuctionController;
+use App\Http\Controllers\Api\V1\AuctionReminderController;
 use App\Http\Controllers\Api\V1\AuctionWatchController;
 use App\Http\Controllers\Api\V1\Auth\AccountPasswordController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
@@ -95,8 +96,6 @@ Route::middleware('throttle:public-read')->group(function (): void {
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
     Route::get('/profile', [ProfileController::class, 'show']);
     Route::get('/assistant/nudges/pending', [AssistantNudgeController::class, 'pending']);
-    Route::post('/assistant/nudges', [AssistantNudgeController::class, 'store']);
-    Route::patch('/assistant/nudges/{nudge}', [AssistantNudgeController::class, 'mark']);
     Route::patch('/profile', [ProfileController::class, 'update']);
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->middleware('throttle:upload');
     Route::delete('/profile/avatar', [ProfileController::class, 'removeAvatar'])->middleware('throttle:upload');
@@ -126,6 +125,10 @@ Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/products/{slug}/similar', [RecommendationController::class, 'similar']);
     Route::get('/recommendations', [RecommendationController::class, 'index']);
     Route::get('/suggestions/for-you', [ActivitySuggestionController::class, 'index']);
+    // Passi greets and invites guests too (X-Guest-Key); a signed-in visitor is read from the session.
+    Route::get('/assistant/greeting', [AssistantNudgeController::class, 'greeting']);
+    Route::post('/assistant/nudges', [AssistantNudgeController::class, 'store']);
+    Route::patch('/assistant/nudges/{nudge}', [AssistantNudgeController::class, 'mark'])->whereNumber('nudge');
 });
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
     Route::prefix('seller')->group(function (): void {
@@ -225,6 +228,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
         Route::post('/finance/fee-claims/{feePaymentClaim}/decide', [FinanceController::class, 'decideFeeClaim']);
         Route::get('/deposits/refunds', [ShopDepositController::class, 'refunds']);
+        Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);
         Route::post('/deposits/{shop}/refund', [ShopDepositController::class, 'refund'])->withTrashed();
     });
 });
@@ -277,10 +281,13 @@ Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/auctions/{auction}', [AuctionController::class, 'show']);
     Route::get('/auctions/{auction}/bids', [AuctionController::class, 'bids']);
     Route::get('/auctions/{auction}/watch', [AuctionWatchController::class, 'show'])->whereNumber('auction');
+    Route::get('/auctions/{auction}/reminder', [AuctionReminderController::class, 'show'])->whereNumber('auction');
 });
 Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
     Route::post('/auctions/{auction}/watch', [AuctionWatchController::class, 'store'])->whereNumber('auction');
     Route::delete('/auctions/{auction}/watch', [AuctionWatchController::class, 'destroy']);
+    Route::post('/auctions/{auction}/reminder', [AuctionReminderController::class, 'store'])->whereNumber('auction');
+    Route::delete('/auctions/{auction}/reminder', [AuctionReminderController::class, 'destroy'])->whereNumber('auction');
     Route::get('/seller/auctions', [AuctionController::class, 'sellerIndex']);
     Route::post('/seller/auctions', [AuctionController::class, 'store']);
     Route::get('/seller/auctions/{auction}', [AuctionController::class, 'sellerShow']);

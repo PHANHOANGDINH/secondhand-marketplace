@@ -5,12 +5,12 @@ namespace App\Models;
 use App\Enums\AssistantNudgeType;
 use Illuminate\Database\Eloquent\Model;
 
-/** Một gợi ý chủ động của Passi cho một người dùng. */
+/** Một gợi ý chủ động của Passi cho một người dùng hoặc một khách (guest_key). */
 class AssistantNudge extends Model
 {
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['user_id', 'type', 'payload', 'dedupe_key', 'shown_at'];
+    protected $fillable = ['user_id', 'guest_key', 'session_key', 'type', 'payload', 'dedupe_key', 'shown_at'];
 
     protected function casts(): array
     {

@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Products: the category and price range of the item seen last, and the keywords searched last; never an item the
  * user has seen or put in the cart, only listings on sale, never the user's own shop. Shops: the ones that come up
- * most in the ten actions, then shops selling in the same categories. Trusted shops get a light boost. Guests and
- * users without any action: best sellers of the last days, then the newest listings.
+ * most in the ten actions, then shops selling in the same categories. Trusted shops get a light boost; demoted shops
+ * (Shop::demoted) come after all the others. Guests and users without any action: best sellers of the last days,
+ * then the newest listings.
  */
 class ActivitySuggestionService
 {
@@ -69,8 +70,8 @@ class ActivitySuggestionService
         $ids = $this->rank($scores, $limit);
         if (count($ids) < $limit) {
             $ids = [...$ids, ...array_values(array_diff($this->fallback($base, $limit * 2), $ids))];
-            $ids = array_slice($ids, 0, $limit);
         }
+        $ids = array_slice($this->demotedLast($ids), 0, $limit);
         $products = $this->products->related(Product::query()->whereIn('products.id', $ids))->get()->sortBy(fn (Product $product): int => array_search($product->id, $ids, true))->values();
 
         return ['products' => $products, 'shops' => $this->shopsFor($activities, $seen, $categories, $ownShops, $products, $shopLimit), 'personalized' => $personalized || $activities->isNotEmpty()];
@@ -95,6 +96,22 @@ class ActivitySuggestionService
 
             return [$score($b), (string) $b->published_at, $b->id] <=> [$score($a), (string) $a->published_at, $a->id];
         })->take($limit)->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+    }
+
+    /**
+     * Đưa tin của gian hàng bị hạ hạng xuống cuối, giữ nguyên thứ tự còn lại.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function demotedLast(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $demoted = Product::whereIn('id', $ids)->whereIn('shop_id', Shop::withTrashed()->demoted()->select('id'))->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        return [...array_values(array_diff($ids, $demoted)), ...array_values(array_intersect($ids, $demoted))];
     }
 
     /**
@@ -148,8 +165,10 @@ class ActivitySuggestionService
             return collect();
         }
 
+        $demoted = Shop::demoted()->whereIn('id', array_keys($scores))->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $key = fn (Shop $shop): array => [! in_array($shop->id, $demoted, true), $scores[$shop->id] + ($shop->trusted_at !== null ? self::TRUSTED_BOOST : 0), $shop->id];
+
         return $this->shops->publicQuery()->whereIn('id', array_keys($scores))->get()
-            ->sort(fn (Shop $a, Shop $b): int => [$scores[$b->id] + ($b->trusted_at !== null ? self::TRUSTED_BOOST : 0), $b->id] <=> [$scores[$a->id] + ($a->trusted_at !== null ? self::TRUSTED_BOOST : 0), $a->id])
-            ->take($limit)->values();
+            ->sort(fn (Shop $a, Shop $b): int => $key($b) <=> $key($a))->take($limit)->values();
     }
 }

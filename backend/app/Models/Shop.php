@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ShopStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,6 +48,16 @@ class Shop extends Model
     public function codAvailable(): bool
     {
         return $this->deposit_cod_blocked_at === null && $this->fee_cod_blocked_at === null;
+    }
+
+    /**
+     * Gian hàng đang bị hạ hạng trong gợi ý và lời mời của trợ lý.
+     *
+     * A fee overdue to the "lower visibility" step. Shops here are ranked after the others, never left out.
+     */
+    public function scopeDemoted(Builder $query): Builder
+    {
+        return $query->whereNotNull('fee_demoted_at');
     }
 
     public function owner(): BelongsTo

@@ -43,6 +43,8 @@ function createNudges() {
   let path = ''
   let shownOn = null
   let greeting = false
+  // The chat panel is open: the person is reading or typing, so no bubble interrupts them.
+  let chatting = false
   let dwellTimer = null
   let priceTimer = null
   let cartTimer = null
@@ -52,8 +54,10 @@ function createNudges() {
   const enabled = () => (auth.user ? auth.user.proactive_suggestions !== false : !!auth.initialized)
   const resting = (type) => !ASKED.includes(type) && (restingTypes()[type] || 0) > Date.now()
   const paying = () => PAYING_PATH.test(path)
-  // A bubble may show now on this page (none before the first page is known, none while paying).
-  const room = () => enabled() && !!path && !paying() && !current.value && shownOn !== path
+  // A bubble may show now on this page (none before the first page is known, none while paying, none while
+  // the chat is open).
+  const room = () =>
+    enabled() && !!path && !paying() && !chatting && !current.value && shownOn !== path
   const free = (type) => room() && (ASKED.includes(type) || shownCount() < SESSION_LIMIT)
 
   function show(nudge, alreadyShown, counted = true) {
@@ -160,6 +164,17 @@ function createNudges() {
     if (nudge.id) markNudge(nudge.id, 'clicked').catch(() => {})
     return answer
   }
+  // Opening the chat hides the bubble (not counted as "dismissed"); closing it lets the greeting or a waiting
+  // invitation come, on a page that has not had one.
+  function chatChanged(open) {
+    chatting = open
+    if (open) {
+      if (current.value?.type !== 'notice') current.value = null
+      return
+    }
+    if (path && !sessionStorage.getItem(GREETED_KEY)) greet(path)
+    else next()
+  }
   // A short line from Passi after a quick reply (for example "Đã đặt nhắc"), on the same page.
   function notice(message) {
     current.value = { id: null, type: 'notice', message, replies: [] }
@@ -191,7 +206,17 @@ function createNudges() {
     () => auth.initialized,
     (ready) => ready && path && !current.value && greet(path),
   )
-  return { current, pageChanged, searchedEmpty, priceEntered, dismiss, reply, offer, notice }
+  return {
+    current,
+    pageChanged,
+    searchedEmpty,
+    priceEntered,
+    dismiss,
+    reply,
+    offer,
+    notice,
+    chatChanged,
+  }
 }
 
 /** Shared by the chat bubble and the pages that trigger nudges. */

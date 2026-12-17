@@ -30,6 +30,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /** Gợi ý chủ động của Passi: kích hoạt, chống làm phiền, công tắc, phát sau commit. */
@@ -252,5 +253,12 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame(1, $this->seller->notifications()->where('type', 'FEE_DUE')->count());
         $fees->enforce();
         $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
+    }
+
+    public function test_shown_invitations_are_looked_up_by_person_or_guest_kind_and_time(): void
+    {
+        $indexes = collect(Schema::getIndexes('assistant_nudges'))->keyBy('name');
+        $this->assertSame(['user_id', 'type', 'shown_at'], $indexes['assistant_nudges_user_type_shown_index']['columns']);
+        $this->assertSame(['guest_key', 'type', 'shown_at'], $indexes['assistant_nudges_guest_type_shown_index']['columns']);
     }
 }

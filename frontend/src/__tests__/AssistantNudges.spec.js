@@ -300,6 +300,26 @@ it('shows nothing while paying; what came waits for the next page', async () => 
   expect(nudges.current.value.id).toBe('31')
 })
 
+it('shows nothing while the chat is open, and what came shows once it is closed', async () => {
+  const nudges = await signIn()
+  sessionStorage.setItem('passi-greeted', '1')
+  await nudges.pageChanged('/orders')
+  realtime.handlers.AssistantNudgeCreated(nudge(41))
+  expect(nudges.current.value.id).toBe('41')
+  // Opening the chat hides the bubble without counting it as dismissed.
+  nudges.chatChanged(true)
+  expect(nudges.current.value).toBe(null)
+  expect(calls('patch').filter((c) => c.data?.event === 'dismissed')).toHaveLength(0)
+  realtime.handlers.AssistantNudgeCreated(nudge(42))
+  await nudges.searchedEmpty('đèn')
+  expect(nudges.current.value).toBe(null)
+  expect(calls('post')).toHaveLength(0)
+  await nudges.pageChanged('/cart')
+  expect(nudges.current.value).toBe(null)
+  nudges.chatChanged(false)
+  expect(nudges.current.value.id).toBe('42')
+})
+
 it('"Nhắc tôi" sets the reminder for the auction and Passi says so', async () => {
   const nudges = await signIn()
   sessionStorage.setItem('passi-greeted', '1')

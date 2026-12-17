@@ -74,6 +74,7 @@ const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
 const nudges = useAssistantNudges()
 const nudge = nudges.current
 watch(() => route.path, nudges.pageChanged, { immediate: true })
+watch(open, nudges.chatChanged)
 // Guests see Passi's greeting and invitations; chatting needs an account.
 const toLogin = () => router.push({ path: '/login', query: { redirect: route.fullPath || '/' } })
 // A quick reply opens a page, sets "Nhắc tôi", or opens the chat and asks Passi the question it carries (only

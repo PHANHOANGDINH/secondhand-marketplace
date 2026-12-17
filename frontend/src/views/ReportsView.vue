@@ -21,6 +21,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import CollectionPager from '../components/CollectionPager.vue'
 import FilterSheet from '../components/ui/FilterSheet.vue'
 import DetailSheet from '../components/ui/DetailSheet.vue'
+import ShopReportDecision from '../components/reports/ShopReportDecision.vue'
 const props = defineProps({ admin: Boolean })
 const auth = useAuthStore(),
   route = useRoute(),
@@ -150,6 +151,11 @@ async function processReport() {
   } finally {
     if (!disposed) actionBusy.value = false
   }
+}
+async function decided(result) {
+  selected.value = result
+  success.value = 'Đã lưu quyết định và báo cho hai bên.'
+  await load(meta.value?.current_page || 1)
 }
 async function hideComment() {
   if (!canHide.value || actionBusy.value) return
@@ -427,7 +433,17 @@ function closeDetail() {
               Báo cáo này nhắm vào nội dung của chính bạn nên bạn không thể xử lý. Một quản trị viên
               khác sẽ tiếp nhận.
             </p>
-            <form v-if="canModerate" class="border-top pt-3" @submit.prevent="processReport">
+            <!-- A report about a shop ends with a decision: dismissed, or a sanction. -->
+            <ShopReportDecision
+              v-if="canModerate && selected.target.type === 'SHOP'"
+              :report="selected"
+              @decided="decided"
+            />
+            <form
+              v-else-if="canModerate"
+              class="border-top pt-3"
+              @submit.prevent="processReport"
+            >
               <label for="report-next-status" class="form-label">Bước xử lý tiếp theo</label
               ><select
                 id="report-next-status"

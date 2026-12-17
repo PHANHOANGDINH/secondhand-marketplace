@@ -9,7 +9,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Kháng nghị mở lại gian hàng. */
 class ShopAppeal extends Model
 {
-    protected $fillable = ['shop_id', 'owner_id', 'status', 'message'];
+    protected $fillable = ['shop_id', 'owner_id', 'sanction_id', 'status', 'message'];
+
+    /** Chế tài được kháng nghị (null: kháng nghị mở lại gian hàng bị khóa trước khi có chế tài). */
+    public function sanction(): BelongsTo
+    {
+        return $this->belongsTo(ShopSanction::class, 'sanction_id');
+    }
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 

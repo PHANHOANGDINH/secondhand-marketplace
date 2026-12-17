@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Dữ liệu yêu cầu trả hàng.
  *
- * A return as one side sees it. `role` (buyer, seller, admin) decides the offered actions and whether the
- * buyer's refund account (cash-on-delivery orders) is shown: only to the seller who pays it and to admins.
+ * A return as one side sees it. `role` (buyer, seller, admin) decides the offered actions (none for admins, who
+ * only look) and whether the buyer's refund account is shown: only to the seller who pays it and to admins.
+ * The older dispute fields stay for requests from before the change.
  */
 class ReturnRequestResource extends JsonResource
 {
@@ -64,6 +65,7 @@ class ReturnRequestResource extends JsonResource
             'return_carrier' => $this->return_carrier,
             'return_tracking_code' => $this->return_tracking_code,
             'refund_reference' => $this->refund_reference,
+            'refund_paid_by' => $this->refund_paid_by,
             'actions' => ReturnService::actionsFor($this->resource, $this->role, $order),
             'created_at' => $this->created_at?->toISOString(),
             'responded_at' => $this->responded_at?->toISOString(),

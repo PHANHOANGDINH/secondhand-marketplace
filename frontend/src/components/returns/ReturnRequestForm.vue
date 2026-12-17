@@ -44,7 +44,7 @@ async function submit() {
   data.append('quantity', String(form.quantity))
   data.append('reason', form.reason)
   data.append('description', form.description)
-  if (props.paymentMethod !== 'ZALOPAY') data.append('refund_account', form.refund_account)
+  data.append('refund_account', form.refund_account)
   images.value.forEach((file) => data.append('images[]', file))
   await run(async () => emit('created', await requestReturn(props.item.id, data)))
 }
@@ -113,7 +113,7 @@ async function submit() {
         Tối đa {{ MAX_IMAGES }} ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Nên chụp lúc mở hộp.
       </p>
     </div>
-    <div v-if="paymentMethod !== 'ZALOPAY'" class="mb-2">
+    <div class="mb-2">
       <label class="form-label" :for="`return-account-${item.id}`">Tài khoản nhận hoàn tiền</label>
       <input
         :id="`return-account-${item.id}`"
@@ -124,15 +124,15 @@ async function submit() {
         placeholder="Ngân hàng · số tài khoản · tên chủ tài khoản"
       />
       <p class="form-text">
-        Đơn thanh toán khi nhận hàng: người bán chuyển khoản hoàn tiền vào tài khoản này.
+        Người bán chuyển khoản hoàn tiền vào tài khoản này, kể cả đơn đã thanh toán ZaloPay.
       </p>
     </div>
 
     <div v-if="form.reason" class="return-request-quote" role="status">
       <template v-if="sellerFault">
-        <strong>Miễn phí trả hàng</strong> khi người bán hoặc quản trị viên xác nhận lỗi. Hoàn
-        {{ whole ? formatPrice(quote.paid_amount) : 'theo số lượng trả' }}. Nếu kết luận không phải
-        lỗi người bán, phí trả hàng {{ formatPrice(quote.buyer_fee) }} sẽ được trừ.
+        <strong>Miễn phí trả hàng</strong> khi người bán đồng ý. Hoàn
+        {{ whole ? formatPrice(quote.paid_amount) : 'theo số lượng trả' }}. Nếu người bán từ chối mà
+        bạn không đồng ý, bạn có thể tố cáo gian hàng.
       </template>
       <template v-else>
         Phí trả hàng (người mua đổi ý): <strong>{{ formatPrice(quote.buyer_fee) }}</strong

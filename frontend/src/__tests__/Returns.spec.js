@@ -95,8 +95,8 @@ it('limits auction lines to seller-fault reasons and hides lines outside the win
     .then(() => {
       const options = w.findAll('[data-return-form="11"] option').map((o) => o.attributes('value'))
       expect(options).not.toContain('CHANGED_MIND')
-      // Online payments refund to ZaloPay: no bank account field.
-      expect(w.find('[data-return-form="11"] input[maxlength="255"]').exists()).toBe(false)
+      // The seller transfers the refund, ZaloPay orders too: the buyer gives a bank account.
+      expect(w.find('[data-return-form="11"] input[maxlength="255"]').exists()).toBe(true)
     })
 })
 
@@ -117,38 +117,47 @@ it('asks the seller for a reason before rejecting and sends the expected status'
   expect(w.emitted('updated')[0][0].status).toBe('REJECTED')
 })
 
-it('makes the administrator choose who pays the fee when approving a dispute', async () => {
-  api.request.mockResolvedValue({ data: { data: ret({ status: 'APPROVED', actions: [] }) } })
+it('shows an administrator a return without any step to take', () => {
   const w = mountWith(ReturnCard, {
-    ret: ret({ status: 'DISPUTED', actions: ['approve', 'reject'], dispute_reason: 'Máy nứt' }),
+    ret: ret({ status: 'DISPUTED', actions: [], dispute_reason: 'Máy nứt' }),
     role: 'admin',
     showOrder: true,
   })
+  // An older dispute keeps its text; the request is back with the seller.
   expect(w.text()).toContain('Khiếu nại: Máy nứt')
-  await w.get('[data-return-action="approve"]').trigger('click')
-  await w.get('input[value="SELLER"]').setValue()
-  await w.get('textarea').setValue('Ảnh cho thấy lỗi người bán')
+  expect(w.find('[data-return-action]').exists()).toBe(false)
+  expect(w.text()).not.toContain('Ai chịu phí')
+})
+
+it('lets the seller confirm the refund of an online payment with a reference', async () => {
+  api.request.mockResolvedValue({ data: { data: ret({ status: 'REFUNDED', actions: [] }) } })
+  const w = mountWith(ReturnCard, {
+    ret: ret({ status: 'RECEIVED', payment_method: 'ZALOPAY', actions: ['refund'] }),
+    role: 'seller',
+  })
+  expect(w.text()).toContain('sàn trả lại số tiền này')
+  await w.get('[data-return-action="refund"]').trigger('click')
+  await w.get('input[maxlength="100"]').setValue('CK-1')
   await w.get('form').trigger('submit')
   await flushPromises()
   expect(api.request.mock.calls[0][0]).toMatchObject({
-    url: '/api/v1/admin/returns/7/actions',
-    data: {
-      action: 'approve',
-      expected_status: 'DISPUTED',
-      fee_payer: 'SELLER',
-      reason: 'Ảnh cho thấy lỗi người bán',
-    },
+    url: '/api/v1/seller/returns/7/actions',
+    data: { action: 'refund', expected_status: 'RECEIVED', reference: 'CK-1' },
   })
 })
 
-it('opens the admin list on disputes', async () => {
+it('opens the admin list on every status, to look only', async () => {
   api.get.mockResolvedValue({
-    data: { data: [ret({ status: 'DISPUTED' })], meta: { current_page: 1, last_page: 1 } },
+    data: {
+      data: [ret({ status: 'DISPUTED', actions: [] })],
+      meta: { current_page: 1, last_page: 1 },
+    },
   })
   const w = mountWith(ReturnsView, { admin: true })
   await flushPromises()
   expect(api.get).toHaveBeenCalledWith('/api/v1/admin/returns', {
-    params: { page: 1, per_page: 20, status: 'DISPUTED' },
+    params: { page: 1, per_page: 20 },
   })
   expect(w.findAll('[data-return]')).toHaveLength(1)
+  expect(w.text()).toContain('tố cáo gian hàng')
 })

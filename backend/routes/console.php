@@ -30,6 +30,9 @@ Schedule::command('auctions:remind-watchers --limit=500')->everyMinute()->withou
 // "Nhắc tôi": 15 minutes before an auction opens and when it opens; Passi invites people to auctions about to end.
 Schedule::command('assistant:auctions --limit=500')->everyMinute()->withoutOverlapping();
 
+// Shop sanctions whose days are over are lifted (the shop is shown again, ranked again; the badge returns at the next trust refresh).
+Schedule::command('sanctions:lift --limit=500')->everyFiveMinutes()->withoutOverlapping();
+
 // Price negotiations past their deadline release the units they held (checks never wait for this).
 Schedule::command('offers:expire --limit=500')->everyMinute()->withoutOverlapping();
 Schedule::command('advisor:index --limit=200')->everyTenMinutes()->withoutOverlapping();

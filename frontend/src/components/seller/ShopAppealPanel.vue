@@ -81,6 +81,12 @@ onMounted(load)
           <AppIcon name="send" :size="16" />Gửi yêu cầu mở lại
         </button>
       </form>
+      <p
+        v-else-if="info.sanctions?.some((s) => s.type === 'LOCK' && s.in_force)"
+        class="alert alert-secondary mb-2"
+      >
+        Gian hàng bị khóa theo một chế tài: hãy kháng nghị ở mục “Chế tài của gian hàng”.
+      </p>
       <p v-else-if="info.appeals[0]?.status === 'PENDING'" class="alert alert-info mb-2">
         Yêu cầu của bạn đang chờ quản trị viên xem xét.
       </p>

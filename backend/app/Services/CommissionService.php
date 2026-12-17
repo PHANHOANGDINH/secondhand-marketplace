@@ -24,7 +24,9 @@ use Illuminate\Support\Str;
  *  commission = rate × revenue, whole VND rounded down; the rate is 0 for a personal seller, for orders completed
  *               before the shop became official and in its first months as an official shop (config/marketplace.php).
  *  ZaloPay: the platform holds the money → it owes the shop revenue − commission; the fee is taken at once
- *           (fee_withheld), it is never a debt.
+ *           (fee_withheld), it is never a debt. A return the seller refunded from their own account
+ *           (refund_paid_by SELLER) is added back: the platform still holds that money. Older returns refunded by an
+ *           administrator (refund_paid_by null) left the platform's hands and are not.
  *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission,
  *       which the shop owes (due monthly, offset against the deposit, then unpaid ZaloPay money: PlatformFeeService).
  * A shop order is settled once, after its return window, when no return is still open.
@@ -51,16 +53,16 @@ class CommissionService
      * Tính doanh thu, hoa hồng và số tiền phải trả của một phần đơn.
      *
      * The settlement figures of one shop order part, given its refunded amount; `$rate` is the rate applied (the
-     * configured one when null).
+     * configured one when null); `$sellerRefunds` is the part of the refunds the seller paid themselves.
      */
-    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds, ?string $rate = null): array
+    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds, ?string $rate = null, string $sellerRefunds = '0.00'): array
     {
         $rate ??= self::rate();
         $gross = bcsub((string) $part->subtotal, (string) $part->discount_shop, 2);
         $revenue = self::revenue($gross, $refunds);
         $commission = bcadd(bcmul($revenue, $rate, 0), '0', 2);
         $subsidy = bcadd((string) $part->discount_platform, '0', 2);
-        $amount = $method === PaymentMethod::ZALOPAY ? bcsub($revenue, $commission, 2) : bcsub($subsidy, $commission, 2);
+        $amount = $method === PaymentMethod::ZALOPAY ? bcadd(bcsub($revenue, $commission, 2), $sellerRefunds, 2) : bcsub($subsidy, $commission, 2);
 
         return ['gross' => $gross, 'refunds' => $refunds, 'platform_subsidy' => $subsidy, 'commission_rate' => $rate, 'commission' => $commission, 'amount' => $amount];
     }
@@ -113,8 +115,9 @@ class CommissionService
                     $locked = ShopOrder::whereKey($part->id)->lockForUpdate()->firstOrFail();
                     $shop = Shop::withTrashed()->whereKey($locked->shop_id)->lockForUpdate()->firstOrFail();
                     $refunds = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount'), '0', 2);
+                    $bySeller = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->where('refund_paid_by', 'SELLER')->sum('refund_amount'), '0', 2);
                     SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
-                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, self::feeRate($shop, $locked))]);
+                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, self::feeRate($shop, $locked), $bySeller)]);
                 });
                 $settled++;
             } catch (UniqueConstraintViolationException) {

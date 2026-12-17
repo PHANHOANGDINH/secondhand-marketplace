@@ -51,16 +51,10 @@ class ReturnController extends Controller
         return $this->act($request, $returnRequest, $service, 'seller');
     }
 
-    /** Yêu cầu trả hàng của toàn sàn. */
+    /** Yêu cầu trả hàng của toàn sàn (chỉ xem: người mua và người bán tự giải quyết). */
     public function adminIndex(ReturnListRequest $request): array
     {
         return $this->page($request, ReturnRequest::query(), 'admin');
-    }
-
-    /** Thao tác của quản trị viên. */
-    public function adminAction(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service): ReturnRequestResource
-    {
-        return $this->act($request, $returnRequest, $service, 'admin');
     }
 
     /**
@@ -77,7 +71,7 @@ class ReturnController extends Controller
         return Storage::disk(ReturnService::DISK)->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    /** Phần chung của ba loại thao tác trả hàng. */
+    /** Phần chung của thao tác trả hàng của người mua và người bán. */
     private function act(ReturnActionRequest $request, ReturnRequest $returnRequest, ReturnService $service, string $role): ReturnRequestResource
     {
         $data = $request->validated();

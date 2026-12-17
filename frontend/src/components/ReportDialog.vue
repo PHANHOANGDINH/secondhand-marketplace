@@ -11,7 +11,11 @@ const props = defineProps({
   targetType: { type: String, required: true },
   targetId: { type: [String, Number], required: true },
   label: { type: String, default: 'Báo cáo nội dung' },
+  // A report about a shop may carry the reporter's own order there, or a return of it (the API checks both).
+  shopOrderId: { type: [String, Number], default: null },
+  returnRequestId: { type: [String, Number], default: null },
 })
+const MAX_IMAGES = 4
 const emit = defineEmits(['submitted'])
 const auth = useAuthStore(),
   route = useRoute(),
@@ -25,13 +29,35 @@ const opened = ref(false),
   busy = ref(false),
   error = ref(''),
   errors = ref({}),
+  images = ref([]),
   success = ref(false)
+const isShop = () => props.targetType === 'SHOP'
+function pick(event) {
+  images.value = [...(event.target.files || [])].slice(0, MAX_IMAGES)
+}
+/** JSON, or FormData when photos go with it. */
+function payload() {
+  const data = {
+    target_type: props.targetType,
+    target_id: props.targetId,
+    reason: reason.value,
+    description: description.value.trim() || null,
+  }
+  if (isShop() && props.shopOrderId) data.shop_order_id = props.shopOrderId
+  if (isShop() && props.returnRequestId) data.return_request_id = props.returnRequestId
+  if (!images.value.length) return data
+  const form = new FormData()
+  for (const [key, value] of Object.entries(data)) if (value !== null) form.append(key, value)
+  images.value.forEach((file) => form.append('images[]', file))
+  return form
+}
 let disposed = false
 async function open() {
   if (!auth.isAuthenticated)
     return router.push({ name: 'login', query: { redirect: route.fullPath } })
   reason.value = description.value = error.value = ''
   errors.value = {}
+  images.value = []
   success.value = false
   opened.value = true
   await nextTick()
@@ -69,12 +95,7 @@ async function submit() {
   error.value = ''
   errors.value = {}
   try {
-    const report = await createReport({
-      target_type: props.targetType,
-      target_id: props.targetId,
-      reason: reason.value,
-      description: description.value.trim() || null,
-    })
+    const report = await createReport(payload())
     if (!disposed && auth.user?.id === owner) {
       success.value = true
       emit('submitted', report)
@@ -133,7 +154,12 @@ onUnmounted(() => {
           Đóng
         </button>
       </header>
-      <p :id="`${id}-help`" class="text-muted">Báo cáo sẽ được gửi đến quản trị viên để xem xét.</p>
+      <p :id="`${id}-help`" class="text-muted">
+        Báo cáo sẽ được gửi đến quản trị viên để xem xét.<template v-if="shopOrderId">
+          Đơn hàng của bạn được đính kèm để quản trị viên xem nhật ký đơn và tin nhắn hai
+          bên.</template
+        >
+      </p>
       <div v-if="success" role="status">
         <p class="alert alert-success">
           Đã gửi báo cáo. Cảm ơn bạn đã giúp sàn mua bán an toàn hơn.
@@ -183,6 +209,30 @@ onUnmounted(() => {
         <p :id="`${id}-description-error`" class="text-danger small mt-2">
           {{ errors.description?.length ? 'Vui lòng nhập mô tả hợp lệ, tối đa 1.000 ký tự.' : '' }}
         </p>
+        <template v-if="isShop()">
+          <label :for="`${id}-images`" class="form-label"
+            >Ảnh bằng chứng (tối đa {{ MAX_IMAGES }} ảnh, không bắt buộc)</label
+          >
+          <input
+            :id="`${id}-images`"
+            type="file"
+            class="form-control"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            :disabled="busy"
+            @change="pick"
+          />
+          <p class="text-danger small mt-2">
+            {{
+              Object.keys(errors).some((key) => key.startsWith('images'))
+                ? 'Ảnh phải là JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB.'
+                : ''
+            }}
+          </p>
+          <p v-if="errors.shop_order_id || errors.return_request_id" class="text-danger small">
+            Chỉ đính kèm được đơn hàng của bạn tại gian hàng này.
+          </p>
+        </template>
         <div class="d-flex justify-content-end gap-2 mt-3">
           <button type="button" class="btn btn-outline-secondary" :disabled="busy" @click="close">
             Hủy</button

@@ -39,6 +39,13 @@ async function decide(appeal, decision) {
 }
 watch(status, () => load())
 onMounted(() => load())
+// An appeal may be about one sanction (approving lifts it) or, as before, about reopening a suspended shop.
+const sanctionLabels = {
+  DEMOTE: 'Giảm đề xuất',
+  REMOVE_BADGE: 'Gỡ huy hiệu uy tín',
+  HIDE: 'Tạm ẩn gian hàng',
+  LOCK: 'Khóa gian hàng',
+}
 </script>
 <template>
   <section>
@@ -78,7 +85,11 @@ onMounted(() => load())
           Chủ gian hàng: {{ appeal.owner.name }} ({{ appeal.owner.email }}) · Gửi lúc
           {{ date(appeal.created_at) }}
         </p>
-        <p v-if="appeal.shop.moderation_reason" class="mb-2">
+        <p v-if="appeal.sanction" class="mb-2" data-appeal-sanction>
+          <strong>Kháng nghị chế tài:</strong> {{ sanctionLabels[appeal.sanction.type] }} ·
+          {{ appeal.sanction.reason }}
+        </p>
+        <p v-else-if="appeal.shop.moderation_reason" class="mb-2">
           <strong>Lý do đang khóa:</strong> {{ appeal.shop.moderation_reason }}
         </p>
         <p class="appeal-message"><AppIcon name="message" :size="15" /> {{ appeal.message }}</p>

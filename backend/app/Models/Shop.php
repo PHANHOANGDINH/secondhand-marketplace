@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -41,6 +42,7 @@ class Shop extends Model
             'fee_cod_blocked_at' => 'datetime',
             'closed_at' => 'datetime',
             'deposit_refund_due_at' => 'datetime',
+            'sanction_hidden_at' => 'datetime',
         ];
     }
 
@@ -53,11 +55,18 @@ class Shop extends Model
     /**
      * Gian hàng đang bị hạ hạng trong gợi ý và lời mời của trợ lý.
      *
-     * A fee overdue to the "lower visibility" step. Shops here are ranked after the others, never left out.
+     * A fee overdue to the "lower visibility" step, or a "Giảm đề xuất" sanction in force. Shops here are ranked
+     * after the others in suggestions, never left out, and Passi does not offer them.
      */
     public function scopeDemoted(Builder $query): Builder
     {
-        return $query->whereNotNull('fee_demoted_at');
+        return $query->where(fn (Builder $q) => $q->whereNotNull('fee_demoted_at')
+            ->orWhereIn('id', ShopSanction::inForce()->where('type', ShopSanctionType::DEMOTE->value)->select('shop_id')));
+    }
+
+    public function sanctions(): HasMany
+    {
+        return $this->hasMany(ShopSanction::class);
     }
 
     public function owner(): BelongsTo

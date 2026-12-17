@@ -7,6 +7,6 @@ class StoreShopAppealRequest extends DomainRequest
 {
     public function rules(): array
     {
-        return ['message' => ['required', 'string', 'min:20', 'max:2000']];
+        return ['message' => ['required', 'string', 'min:20', 'max:2000'], 'sanction_id' => ['nullable', 'integer', 'min:1']];
     }
 }

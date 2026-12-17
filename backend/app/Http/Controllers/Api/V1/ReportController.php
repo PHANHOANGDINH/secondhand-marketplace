@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domain;
 use App\Http\Resources\ReportResource;
 use App\Models\Report;
 use App\Services\ReportService;
+use App\Services\ShopSanctionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** API báo cáo vi phạm (người dùng và quản trị viên). */
 class ReportController extends Controller
@@ -20,7 +24,7 @@ class ReportController extends Controller
     /** Gửi báo cáo. */
     public function store(Domain\StoreReportRequest $request): JsonResponse
     {
-        $report = $this->service->create($request->user(), $request->validated());
+        $report = $this->service->create($request->user(), $request->safe()->except('images'), $request->file('images', []));
         $this->service->decorate(collect([$report]), false);
 
         return (new ReportResource($report))->response()->setStatusCode(201);
@@ -71,6 +75,33 @@ class ReportController extends Controller
         $this->service->decorate(collect([$report]), $admin);
 
         return new ReportResource($report);
+    }
+
+    /** Ảnh bằng chứng: người gửi hoặc quản trị viên. */
+    public function evidence(Domain\DomainRequest $request, Report $report, int $index): StreamedResponse
+    {
+        $user = $request->user();
+        abort_unless($report->reporter_user_id === $user->id || $user->role === UserRole::ADMIN, 404);
+        $path = ($report->evidence ?? [])[$index] ?? null;
+        abort_unless(is_string($path) && Storage::disk(ReportService::DISK)->exists($path), 404);
+
+        return Storage::disk(ReportService::DISK)->response($path, null, ['Cache-Control' => 'private, max-age=300', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Bối cảnh tố cáo gian hàng để quản trị viên quyết định. */
+    public function context(Domain\DomainRequest $request, Report $report, ShopSanctionService $sanctions): JsonResponse
+    {
+        Gate::authorize('viewAdmin', Report::class);
+
+        return response()->json(['data' => $sanctions->context($report)]);
+    }
+
+    /** Quyết định tố cáo gian hàng: bác hoặc chọn chế tài. */
+    public function decide(Domain\DecideReportRequest $request, Report $report, ShopSanctionService $sanctions): ReportResource
+    {
+        $report = $sanctions->decide($request->user(), $report, $request->validated());
+
+        return $this->show($request, $report);
     }
 
     /** Quản trị viên xử lý báo cáo. */

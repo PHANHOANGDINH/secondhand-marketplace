@@ -190,7 +190,6 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::post('/seller/returns/{returnRequest}/actions', [ReturnController::class, 'sellerAction']);
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
         Route::get('/returns', [ReturnController::class, 'adminIndex']);
-        Route::post('/returns/{returnRequest}/actions', [ReturnController::class, 'adminAction']);
     });
 });
 
@@ -333,10 +332,13 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:reports');
     Route::get('/my-reports', [ReportController::class, 'index']);
     Route::get('/my-reports/{report}', [ReportController::class, 'show'])->whereNumber('report');
+    Route::get('/reports/{report}/evidence/{index}', [ReportController::class, 'evidence'])->whereNumber(['report', 'index']);
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
         Route::get('/reports', [ReportController::class, 'index']);
         Route::get('/reports/{report}', [ReportController::class, 'show'])->whereNumber('report');
         Route::patch('/reports/{report}/status', [ReportController::class, 'updateStatus'])->whereNumber('report');
+        Route::get('/reports/{report}/context', [ReportController::class, 'context'])->whereNumber('report');
+        Route::post('/reports/{report}/decide', [ReportController::class, 'decide'])->whereNumber('report');
     });
 });
 

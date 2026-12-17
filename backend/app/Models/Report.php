@@ -18,7 +18,7 @@ class Report extends Model
 
     protected function casts(): array
     {
-        return ['target_type' => ReportTargetType::class, 'reason' => ReportReason::class, 'status' => ReportStatus::class, 'handled_at' => 'datetime'];
+        return ['target_type' => ReportTargetType::class, 'reason' => ReportReason::class, 'status' => ReportStatus::class, 'handled_at' => 'datetime', 'evidence' => 'array'];
     }
 
     public function reporter(): BelongsTo

@@ -22,6 +22,10 @@ export function domainError(error) {
     return 'Bạn cần thanh toán hết phí sàn còn nợ trước khi mở lại gian hàng.'
   if (code === 'DEPOSIT_REQUIRED')
     return 'Bạn cần nộp đủ ký quỹ trước khi mở lại gian hàng.'
+  if (code === 'REPORT_DAILY_LIMIT')
+    return 'Bạn đã gửi đủ số tố cáo cho hôm nay. Vui lòng quay lại vào ngày mai.'
+  if (code === 'REPORTS_LIMITED')
+    return 'Nhiều tố cáo của bạn gần đây không đúng nên tạm thời bạn chưa gửi thêm được.'
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   if (status === 403)
     return 'Bạn không có quyền thực hiện thao tác này hoặc tài khoản/gian hàng đang bị khóa.'

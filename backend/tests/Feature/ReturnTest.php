@@ -13,9 +13,11 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ReturnRequest;
+use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
+use App\Services\CommissionService;
 use App\Services\ReturnService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -167,7 +169,8 @@ class ReturnTest extends TestCase
 
         $messages = $this->buyer->notifications()->pluck('data')->pluck('message')->implode(' | ');
         $this->assertStringContainsString('đồng ý cho trả', $messages);
-        $this->assertStringContainsString('Đã hoàn 450.000 ₫', $messages);
+        $this->assertStringContainsString('đã chuyển hoàn 450.000 ₫', $messages);
+        $this->assertSame('SELLER', ReturnRequest::findOrFail($id)->refund_paid_by);
         foreach (['return.approve', 'return.ship', 'return.receive', 'return.refund'] as $action) {
             $this->assertDatabaseHas('audit_logs', ['entity_type' => 'return_requests', 'entity_id' => $id, 'action' => $action]);
         }
@@ -179,7 +182,8 @@ class ReturnTest extends TestCase
         $this->login($this->buyer);
         $id = $this->ask($this->item($part))->json('data.id');
         $this->act('seller/', $id, 'approve', 'REQUESTED')->assertNotFound();
-        $this->act('admin/', $id, 'approve', 'REQUESTED', ['reason' => 'x', 'fee_payer' => 'SELLER'])->assertForbidden();
+        // Administrators no longer act on returns: the route is gone.
+        $this->act('admin/', $id, 'approve', 'REQUESTED', ['reason' => 'x', 'fee_payer' => 'SELLER'])->assertNotFound();
         $this->act('', $id, 'approve', 'REQUESTED')->assertStatus(422);
         $this->login(User::factory()->create());
         $this->act('', $id, 'cancel', 'REQUESTED')->assertNotFound();
@@ -209,7 +213,7 @@ class ReturnTest extends TestCase
         $this->assertDatabaseCount('return_requests', 1);
     }
 
-    public function test_rejection_goes_to_an_administrator_who_decides_the_fee(): void
+    public function test_a_rejection_stays_between_buyer_and_seller(): void
     {
         $part = $this->delivered();
         $this->login($this->buyer);
@@ -217,63 +221,74 @@ class ReturnTest extends TestCase
         $this->login($this->seller);
         $this->act('seller/', $id, 'reject', 'REQUESTED')->assertUnprocessable()->assertJsonValidationErrors(['reason']);
         $this->act('seller/', $id, 'reject', 'REQUESTED', ['reason' => 'Hàng đúng mô tả'])->assertOk()->assertJsonPath('data.status', 'REJECTED');
+        $this->assertStringContainsString('tố cáo gian hàng', $this->buyer->notifications()->get()->pluck('data.message')->implode(' | '));
 
         $admin = User::factory()->admin()->create();
         $this->login($this->buyer);
-        $this->act('', $id, 'dispute', 'REJECTED', ['reason' => 'Máy có vết nứt không ghi trong mô tả'])->assertOk()->assertJsonPath('data.status', 'DISPUTED');
-        // The dispute is new work for the administrators.
-        $this->assertSame('/admin/returns', $admin->notifications()->where('type', 'ADMIN_RETURN_DISPUTE')->sole()->data['target_route']);
+        // No more appeal to an administrator: the buyer may cancel, or report the shop.
+        $this->getJson('/api/v1/orders/'.$part->order_id)->assertJsonPath('data.shop_orders.0.returns.0.actions', ['cancel']);
+        $this->act('', $id, 'dispute', 'REJECTED', ['reason' => 'Máy có vết nứt'])->assertUnprocessable()->assertJsonValidationErrors(['action']);
+        $this->assertSame(0, $admin->notifications()->count());
 
         $this->login($admin);
-        $this->getJson('/api/v1/admin/returns?status=DISPUTED')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.actions', ['approve', 'reject']);
-        $this->act('admin/', $id, 'approve', 'DISPUTED', ['reason' => 'Ảnh cho thấy lỗi của người bán'])->assertUnprocessable()->assertJsonValidationErrors(['fee_payer']);
-        $this->act('admin/', $id, 'approve', 'DISPUTED', ['reason' => 'Ảnh cho thấy lỗi của người bán', 'fee_payer' => 'SELLER'])->assertOk()
-            ->assertJsonPath('data.status', 'APPROVED')->assertJsonPath('data.fee_payer', 'SELLER')
-            ->assertJsonPath('data.fee_amount', '0.00')->assertJsonPath('data.refund_amount', '500000.00')->assertJsonPath('data.admin_decided', true);
-        // Several notices can share a timestamp, so look through all of them.
-        $this->assertStringContainsString('Quản trị viên chấp nhận', $this->seller->notifications()->get()->pluck('data.message')->implode(' | '));
+        $this->getJson('/api/v1/admin/returns?status=REJECTED')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.actions', []);
+        $this->act('admin/', $id, 'approve', 'REJECTED', ['reason' => 'Ảnh cho thấy lỗi', 'fee_payer' => 'SELLER'])->assertNotFound();
+        $this->assertSame('REJECTED', ReturnRequest::findOrFail($id)->status->value);
     }
 
-    public function test_an_administrator_rejection_is_final(): void
+    public function test_an_older_disputed_return_is_back_with_the_seller(): void
     {
         $part = $this->delivered();
         $this->login($this->buyer);
         $id = $this->ask($this->item($part))->json('data.id');
+        ReturnRequest::whereKey($id)->update(['status' => 'DISPUTED', 'dispute_reason' => 'Người bán im lặng', 'disputed_at' => now()]);
+        $this->getJson('/api/v1/orders/'.$part->order_id)->assertJsonPath('data.shop_orders.0.returns.0.actions', ['cancel']);
+
         $this->login($this->seller);
-        $this->act('seller/', $id, 'reject', 'REQUESTED', ['reason' => 'Không'])->assertOk();
-        $this->login($this->buyer);
-        $this->act('', $id, 'dispute', 'REJECTED', ['reason' => 'Xin xem lại'])->assertOk();
-        $this->login(User::factory()->admin()->create());
-        $this->act('admin/', $id, 'reject', 'DISPUTED', ['reason' => 'Không đủ bằng chứng'])->assertOk()->assertJsonPath('data.status', 'REJECTED');
-        $this->login($this->buyer);
-        $this->act('', $id, 'dispute', 'REJECTED', ['reason' => 'Lần nữa'])->assertConflict();
+        $this->getJson('/api/v1/seller/returns')->assertJsonPath('data.0.actions', ['approve', 'reject']);
+        $this->act('seller/', $id, 'approve', 'DISPUTED')->assertOk()->assertJsonPath('data.status', 'APPROVED')
+            ->assertJsonPath('data.dispute_reason', 'Người bán im lặng');
+        $this->act('seller/', $id, 'reject', 'DISPUTED', ['reason' => 'x'])->assertConflict();
     }
 
-    public function test_an_unanswered_request_can_be_disputed_only_after_the_deadline(): void
-    {
-        $part = $this->delivered();
-        $this->login($this->buyer);
-        $id = $this->ask($this->item($part))->assertJsonPath('data.actions', ['cancel'])->json('data.id');
-        $this->act('', $id, 'dispute', 'REQUESTED', ['reason' => 'Người bán im lặng'])->assertConflict();
-        $this->travel(49)->hours();
-        $this->getJson('/api/v1/orders/'.$part->order_id)->assertJsonPath('data.shop_orders.0.returns.0.actions', ['cancel', 'dispute']);
-        $this->act('', $id, 'dispute', 'REQUESTED', ['reason' => 'Người bán im lặng'])->assertOk()->assertJsonPath('data.status', 'DISPUTED');
-    }
-
-    public function test_online_payments_are_refunded_by_an_administrator(): void
+    public function test_the_seller_refunds_an_online_payment_and_is_paid_the_item_money_back(): void
     {
         $part = $this->delivered(method: PaymentMethod::ZALOPAY);
         $this->login($this->buyer);
-        $id = $this->ask($this->item($part), ['refund_account' => null])->assertCreated()->json('data.id');
-        $return = ReturnRequest::findOrFail($id);
-        $this->assertNull($return->refund_account);
-        $return->forceFill(['status' => 'RECEIVED'])->save();
+        // The seller transfers the refund, so the buyer gives an account for online payments too.
+        $this->ask($this->item($part), ['refund_account' => ''])->assertUnprocessable()->assertJsonValidationErrors(['refund_account']);
+        $id = $this->ask($this->item($part))->assertCreated()->json('data.id');
+        $this->assertSame('VCB 0123456789 NGUYEN VAN A', ReturnRequest::findOrFail($id)->refund_account);
+        ReturnRequest::whereKey($id)->update(['status' => 'RECEIVED']);
+
+        $this->login(User::factory()->admin()->create());
+        $this->act('admin/', $id, 'refund', 'RECEIVED', ['reference' => 'ZP-REFUND-1'])->assertNotFound();
+        $this->assertSame('RECEIVED', ReturnRequest::findOrFail($id)->status->value);
 
         $this->login($this->seller);
-        $this->getJson('/api/v1/seller/returns')->assertJsonPath('data.0.actions', []);
-        $this->act('seller/', $id, 'refund', 'RECEIVED', ['reference' => 'X'])->assertConflict();
-        $this->login(User::factory()->admin()->create());
-        $this->act('admin/', $id, 'refund', 'RECEIVED', ['reference' => 'ZP-REFUND-1'])->assertOk()->assertJsonPath('data.status', 'REFUNDED');
+        $this->getJson('/api/v1/seller/returns')->assertJsonPath('data.0.actions', ['refund']);
+        $this->act('seller/', $id, 'refund', 'RECEIVED', ['reference' => 'CK-1'])->assertOk()->assertJsonPath('data.status', 'REFUNDED')
+            ->assertJsonPath('data.refund_paid_by', 'SELLER');
+
+        // Settlement: the fee is on the revenue after the refund (here none: a personal seller), and the platform,
+        // which still holds the buyer's payment, pays the seller the refunded money back.
+        $this->travel((int) config('returns.window_days') + 1)->days();
+        $this->assertSame(1, app(CommissionService::class)->settleDue());
+        $entry = SellerLedgerEntry::where('shop_order_id', $part->id)->sole();
+        $this->assertSame('450000.00', (string) $entry->refunds);
+        $this->assertSame('500000.00', (string) $entry->amount);
+    }
+
+    public function test_an_older_return_refunded_by_an_administrator_keeps_the_old_settlement(): void
+    {
+        $part = $this->delivered(method: PaymentMethod::ZALOPAY);
+        $this->login($this->buyer);
+        $id = $this->ask($this->item($part))->json('data.id');
+        ReturnRequest::whereKey($id)->update(['status' => 'REFUNDED', 'refunded_at' => now(), 'refund_reference' => 'ZP-OLD']);
+
+        $this->travel((int) config('returns.window_days') + 1)->days();
+        app(CommissionService::class)->settleDue();
+        $this->assertSame('50000.00', (string) SellerLedgerEntry::where('shop_order_id', $part->id)->sole()->amount);
     }
 
     public function test_discounts_are_spread_over_lines_and_auction_items_need_a_seller_fault(): void

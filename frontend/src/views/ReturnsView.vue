@@ -12,11 +12,12 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import IconButton from '../components/ui/IconButton.vue'
 import ReturnCard from '../components/returns/ReturnCard.vue'
 
-// Returns to handle: the seller's own shops, or (admin) every shop. Admins start on the disputes.
+// Returns to handle: the seller's own shops, or (admin, to look only) every shop. Returns are settled between
+// the buyer and the seller; a disagreement comes to the administrators as a report about the shop.
 const props = defineProps({ admin: Boolean })
 const role = props.admin ? 'admin' : 'seller'
 const result = ref(null)
-const status = ref(props.admin ? 'DISPUTED' : '')
+const status = ref('')
 const { busy, error, run } = useFeedback()
 async function load(page = 1) {
   await run(async () => {
@@ -42,8 +43,8 @@ onMounted(() => load())
       :eyebrow="admin ? 'Quản trị' : 'Không gian người bán'"
       :description="
         admin
-          ? 'Xử lý khiếu nại trả hàng và hoàn tiền cho đơn thanh toán ZaloPay.'
-          : 'Yêu cầu trả hàng của người mua: phản hồi trong 48 giờ, nhận lại hàng và hoàn tiền đơn thanh toán khi nhận hàng.'
+          ? 'Xem yêu cầu trả hàng toàn sàn. Người mua và người bán tự giải quyết; bất đồng được gửi thành tố cáo gian hàng.'
+          : 'Yêu cầu trả hàng của người mua: phản hồi trong 48 giờ, nhận lại hàng và tự chuyển khoản hoàn tiền.'
       "
     />
     <WorkspaceCounts

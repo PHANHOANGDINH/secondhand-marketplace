@@ -19,7 +19,7 @@ class StoreReturnRequest extends DomainRequest
             'description' => ['required', 'string', 'min:10', 'max:1000'],
             'images' => [$evidence ? 'required' : 'nullable', 'array', 'max:'.config('returns.max_images')],
             'images.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.config('returns.image_max_kilobytes')],
-            'refund_account' => ['nullable', 'string', 'max:255'],
+            'refund_account' => ['required', 'string', 'max:255'],
         ];
     }
 }

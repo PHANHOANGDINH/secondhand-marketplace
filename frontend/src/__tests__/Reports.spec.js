@@ -375,3 +375,39 @@ it('uses a report-specific notification action and meaningful mark-read label', 
     'Báo cáo của bạn đã được xử lý.',
   )
 })
+
+it('attaches the buyer order and return to a shop report and names the daily limit', async () => {
+  const { wrapper } = await setup(ReportDialog, {
+    targetType: 'SHOP',
+    targetId: '2',
+    shopOrderId: '5',
+    returnRequestId: '7',
+    label: 'Tố cáo gian hàng',
+  })
+  await wrapper.get('.report-trigger').trigger('click')
+  expect(wrapper.text()).toContain('Đơn hàng của bạn được đính kèm')
+  expect(wrapper.find('input[type="file"]').exists()).toBe(true)
+  await wrapper.get('select').setValue('SCAM')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.createReport).toHaveBeenCalledWith({
+    target_type: 'SHOP',
+    target_id: '2',
+    reason: 'SCAM',
+    description: null,
+    shop_order_id: '5',
+    return_request_id: '7',
+  })
+})
+
+it('explains a report limit in Vietnamese', async () => {
+  api.createReport.mockRejectedValue({
+    response: { status: 429, data: { code: 'REPORTS_LIMITED' } },
+  })
+  const { wrapper } = await setup()
+  await wrapper.get('.report-trigger').trigger('click')
+  await wrapper.get('select').setValue('SCAM')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('tạm thời bạn chưa gửi thêm')
+})

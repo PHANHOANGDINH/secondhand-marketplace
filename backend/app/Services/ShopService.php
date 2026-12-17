@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use App\Enums\UserStatus;
 use App\Models\Shop;
+use App\Models\ShopSanction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,7 +23,8 @@ class ShopService
     /** Các gian hàng đang hoạt động, hiển thị công khai. */
     public function publicQuery(): Builder
     {
-        return Shop::where('status', ShopStatus::ACTIVE)->whereHas('owner', fn (Builder $q) => $q->where('status', UserStatus::ACTIVE));
+        // A shop hidden by a sanction ("Tạm ẩn gian hàng") is not public until it ends (ShopSanctionService).
+        return Shop::where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->whereHas('owner', fn (Builder $q) => $q->where('status', UserStatus::ACTIVE));
     }
 
     /** Mở gian hàng (mỗi người một gian hàng). */
@@ -142,6 +145,11 @@ class ShopService
             // An administrator's decision replaces an automatic lock for an overdue platform fee.
             $locked->forceFill(['status' => $data['status'], 'moderation_reason' => $data['reason'], 'fee_locked_at' => null])->save();
             $this->audit->record($accounts[$user->id], 'shops', $locked->id, 'shop.moderated', $from, $data['status'], $data['reason']);
+            if ($from === ShopStatus::SUSPENDED->value) {
+                // Reopening ends a "Khóa gian hàng" sanction, from the shops page or an approved appeal.
+                ShopSanction::inForce()->where('shop_id', $locked->id)->where('type', ShopSanctionType::LOCK->value)
+                    ->update(['lifted_at' => now()->format('Y-m-d H:i:s.u'), 'lifted_by' => $user->id, 'lift_reason' => $data['reason'], 'updated_at' => now()->format('Y-m-d H:i:s.u')]);
+            }
             if ($data['status'] === ShopStatus::SUSPENDED->value) {
                 // Resolved lazily: AuctionService depends on this service through ProductQuery.
                 app(AuctionService::class)->cancelForSuspendedShop($accounts[$user->id], $locked, 'Gian hàng bị tạm đình chỉ');

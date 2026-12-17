@@ -37,7 +37,7 @@ export const productStatusLabels = {
 }
 export const returnStatusLabels = {
   REQUESTED: 'Chờ người bán phản hồi', APPROVED: 'Đã đồng ý trả hàng', REJECTED: 'Bị từ chối',
-  DISPUTED: 'Đang khiếu nại', RETURN_SHIPPING: 'Đang gửi trả', RECEIVED: 'Người bán đã nhận lại',
+  DISPUTED: 'Chờ người bán xem lại', RETURN_SHIPPING: 'Đang gửi trả', RECEIVED: 'Người bán đã nhận lại',
   REFUNDED: 'Đã hoàn tiền', CANCELLED: 'Đã hủy yêu cầu',
 }
 export const returnReasonLabels = {

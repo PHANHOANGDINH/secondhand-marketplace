@@ -80,7 +80,7 @@ class OrderNotificationService
     /**
      * Báo các bước của yêu cầu trả hàng.
      *
-     * A step of a return, told to the other side (an administrator's decision to both).
+     * A step of a return, told to the other side (the buyer and the seller settle it between them).
      * Expects the request with its order item and shop order (order, shop) loaded.
      */
     public function returnChanged(ReturnRequest $return, string $action, string $by = 'buyer'): void
@@ -94,21 +94,15 @@ class OrderNotificationService
         $note = fn (?string $text): string => $text ? ' Lý do: '.Str::limit(trim($text), 120) : '';
         $toBuyer = match ([$by, $action]) {
             ['seller', 'approve'] => $shop.' đồng ý cho trả '.$item.'. Hãy gửi hàng và nhập mã vận đơn.',
-            ['seller', 'reject'] => $shop.' từ chối yêu cầu trả '.$item.'.'.$note($return->seller_note).' Bạn có thể khiếu nại để quản trị viên xem xét.',
-            ['seller', 'receive'], ['admin', 'receive'] => $shop.' đã nhận lại '.$item.'. Số tiền hoàn: '.$money($return->refund_amount).'.',
-            ['seller', 'refund'], ['admin', 'refund'] => 'Đã hoàn '.$money($return->refund_amount).' cho '.$item.' (đơn '.$code.').',
-            ['admin', 'approve'] => 'Quản trị viên chấp nhận yêu cầu trả '.$item.'. Hãy gửi hàng và nhập mã vận đơn.',
-            ['admin', 'reject'] => 'Quản trị viên từ chối yêu cầu trả '.$item.'.'.$note($return->admin_note),
+            ['seller', 'reject'] => $shop.' từ chối yêu cầu trả '.$item.'.'.$note($return->seller_note).' Nếu không đồng ý, bạn có thể tố cáo gian hàng.',
+            ['seller', 'receive'] => $shop.' đã nhận lại '.$item.'. Số tiền hoàn: '.$money($return->refund_amount).'.',
+            ['seller', 'refund'] => $shop.' đã chuyển hoàn '.$money($return->refund_amount).' cho '.$item.' (đơn '.$code.', mã giao dịch '.$return->refund_reference.').',
             default => null,
         };
         $toSeller = match ([$by, $action]) {
             ['buyer', 'requested'] => 'Người mua yêu cầu trả '.$return->quantity.' × '.$item.' (đơn '.$code.'). Hãy phản hồi trước '.$return->respond_by->timezone(config('app.timezone'))->format('H:i d/m').'.',
             ['buyer', 'cancel'] => 'Người mua đã hủy yêu cầu trả '.$item.' (đơn '.$code.').',
             ['buyer', 'ship'] => 'Người mua đã gửi trả '.$item.' ('.$return->return_carrier.' · '.$return->return_tracking_code.').',
-            ['buyer', 'dispute'] => 'Người mua khiếu nại yêu cầu trả '.$item.'. Quản trị viên sẽ xem xét.',
-            ['admin', 'approve'] => 'Quản trị viên chấp nhận yêu cầu trả '.$item.' (đơn '.$code.').',
-            ['admin', 'reject'] => 'Quản trị viên từ chối yêu cầu trả '.$item.' (đơn '.$code.').',
-            ['admin', 'refund'] => 'Quản trị viên đã hoàn tiền cho yêu cầu trả '.$item.' (đơn '.$code.').',
             default => null,
         };
         $key = 'return:'.$return->id.':'.$return->status->value;

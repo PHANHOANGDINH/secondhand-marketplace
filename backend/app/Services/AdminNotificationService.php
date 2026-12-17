@@ -10,7 +10,6 @@ use App\Models\FeePaymentClaim;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Report;
-use App\Models\ReturnRequest;
 use App\Models\Shop;
 use App\Models\ShopAppeal;
 use App\Models\User;
@@ -48,13 +47,7 @@ class AdminNotificationService
     /** Báo có gian hàng gửi kháng nghị. */
     public function shopAppeal(ShopAppeal $appeal, Shop $shop): void
     {
-        $this->send('ADMIN_SHOP_APPEAL', 'appeal:'.$appeal->id, "Gian hàng \"{$shop->name}\" gửi kháng nghị xin mở lại.", '/admin/shop-appeals');
-    }
-
-    /** Báo có yêu cầu trả hàng bị khiếu nại. */
-    public function returnDisputed(ReturnRequest $return): void
-    {
-        $this->send('ADMIN_RETURN_DISPUTE', 'return:'.$return->id.':dispute', "Yêu cầu trả hàng #{$return->id} bị khiếu nại, cần quản trị viên quyết định.", '/admin/returns');
+        $this->send('ADMIN_SHOP_APPEAL', 'appeal:'.$appeal->id, ($appeal->sanction_id ? "Gian hàng \"{$shop->name}\" kháng nghị một chế tài." : "Gian hàng \"{$shop->name}\" gửi kháng nghị xin mở lại."), '/admin/shop-appeals');
     }
 
     /** Báo có thanh toán ZaloPay cần đối soát thủ công. */

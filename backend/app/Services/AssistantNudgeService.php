@@ -58,7 +58,7 @@ class AssistantNudgeService
      */
     public static function promotable(int $shopId): bool
     {
-        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->exists()
+        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->exists()
             && ! Shop::demoted()->whereKey($shopId)->exists()
             && bccomp(PlatformFeeService::overdue($shopId), '0', 2) <= 0;
     }

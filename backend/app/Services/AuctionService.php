@@ -51,7 +51,7 @@ class AuctionService
         $categories = Category::orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $product = Product::withTrashed()->whereKey($productId)->lockForUpdate()->firstOrFail();
         $visible = ! $product->trashed() && $product->status === ProductStatus::ACTIVE && $product->stock_quantity > 0
-            && ! $shop->trashed() && $shop->status === ShopStatus::ACTIVE
+            && ! $shop->trashed() && $shop->status === ShopStatus::ACTIVE && $shop->sanction_hidden_at === null
             && isset($users[$shop->owner_id]) && ! $users[$shop->owner_id]->trashed() && $users[$shop->owner_id]->status === UserStatus::ACTIVE;
         $categoryId = $product->category_id;
         for ($depth = 0; $categoryId !== null && $depth < 3; $depth++) {

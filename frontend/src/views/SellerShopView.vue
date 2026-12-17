@@ -7,6 +7,7 @@ import StatusBadge from '../components/ui/StatusBadge.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as shopsApi from '../api/shop.api'
 import ShopAppealPanel from '../components/seller/ShopAppealPanel.vue'
+import ShopSanctions from '../components/seller/ShopSanctions.vue'
 import { useFeedback } from '../composables/useFeedback'
 import DomainField from '../components/DomainField.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
@@ -136,6 +137,7 @@ useSellerIdentity(() => shop.value)
         khai khi bạn bấm Đăng bán.
       </p>
       <ShopAppealPanel v-if="suspended" class="mt-3" @reopened="load" />
+      <ShopSanctions v-if="shop" class="mt-3" @changed="load" />
       <!-- A new shop fills the form on the page; an existing one edits it in a side panel. -->
       <component
         :is="shop ? DetailSheet : 'div'"

@@ -7,10 +7,12 @@ import ProductPhoto from '../ProductPhoto.vue'
 import { formatPrice } from '../../composables/productPresentation'
 import { useFeedback } from '../../composables/useFeedback'
 import { returnActionFor } from '../../api/return.api'
+import ReportDialog from '../ReportDialog.vue'
 import { getPaymentMethodLabel, returnReasonLabels } from '../../utils/labels'
 
 // One return as the buyer, the seller or an administrator sees it, with the steps that side can take now
-// (the API lists them in `actions` and checks them again).
+// (the API lists them in `actions` and checks them again). The buyer and the seller settle it between them; an
+// administrator only looks. A buyer who disagrees reports the shop, with this order and return attached.
 const props = defineProps({
   ret: { type: Object, required: true },
   role: { type: String, default: 'buyer' },
@@ -20,20 +22,25 @@ const props = defineProps({
 const emit = defineEmits(['updated'])
 const { busy, error, errors, run } = useFeedback()
 const open = ref('')
-const form = reactive({ reason: '', carrier: '', tracking_code: '', reference: '', fee_payer: '' })
+const form = reactive({ reason: '', carrier: '', tracking_code: '', reference: '' })
 
 const labels = computed(() => ({
   cancel: 'Hủy yêu cầu',
   ship: 'Tôi đã gửi hàng trả',
-  dispute: 'Khiếu nại lên quản trị viên',
-  approve: props.role === 'admin' ? 'Chấp nhận trả hàng' : 'Đồng ý trả hàng',
+  approve: 'Đồng ý trả hàng',
   reject: 'Từ chối',
   receive: 'Đã nhận lại hàng',
-  refund: 'Xác nhận đã hoàn tiền',
+  refund: 'Đã hoàn tiền',
 }))
+// The buyer may report the shop while the return is not settled in their favour.
+const canReport = computed(
+  () =>
+    props.role === 'buyer' &&
+    props.ret.shop?.id &&
+    ['REJECTED', 'DISPUTED', 'REQUESTED', 'RECEIVED'].includes(props.ret.status),
+)
 const danger = (action) => ['cancel', 'reject'].includes(action)
-const needsReason = (action) =>
-  ['reject', 'dispute'].includes(action) || (props.role === 'admin' && action === 'approve')
+const needsReason = (action) => action === 'reject'
 const date = (value) =>
   value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : ''
 const orderLink = computed(() =>
@@ -44,7 +51,7 @@ const orderLink = computed(() =>
 
 function choose(action) {
   open.value = open.value === action ? '' : action
-  Object.assign(form, { reason: '', carrier: '', tracking_code: '', reference: '', fee_payer: '' })
+  Object.assign(form, { reason: '', carrier: '', tracking_code: '', reference: '' })
 }
 async function submit() {
   const action = open.value
@@ -53,7 +60,6 @@ async function submit() {
   if (action === 'ship')
     Object.assign(data, { carrier: form.carrier, tracking_code: form.tracking_code })
   if (action === 'refund') data.reference = form.reference
-  if (props.role === 'admin' && action === 'approve') data.fee_payer = form.fee_payer
   await run(async () => {
     const updated = await returnActionFor[props.role](props.ret.id, data)
     open.value = ''
@@ -124,11 +130,15 @@ async function submit() {
       <li v-if="ret.seller_note">
         <AppIcon name="store" :size="15" />Người bán: {{ ret.seller_note }}
       </li>
+      <!-- Requests from before the change may carry a dispute and an administrator's note. -->
       <li v-if="ret.dispute_reason">
         <AppIcon name="flag" :size="15" />Khiếu nại: {{ ret.dispute_reason }}
       </li>
       <li v-if="ret.admin_note">
         <AppIcon name="shield" :size="15" />Quản trị viên: {{ ret.admin_note }}
+      </li>
+      <li v-if="ret.status === 'DISPUTED' && role !== 'admin'">
+        <AppIcon name="store" :size="15" />Yêu cầu này đã chuyển lại cho người bán quyết định.
       </li>
       <li v-if="ret.return_tracking_code">
         <AppIcon name="truck" :size="15" />Gửi trả qua {{ ret.return_carrier }} · mã
@@ -139,9 +149,18 @@ async function submit() {
         <template v-if="ret.refunded_at"> · {{ date(ret.refunded_at) }}</template>
       </li>
       <li v-if="role === 'seller' && ret.payment_method === 'ZALOPAY' && ret.status === 'RECEIVED'">
-        <AppIcon name="shield" :size="15" />Đơn ZaloPay: quản trị viên sẽ hoàn tiền cho người mua.
+        <AppIcon name="wallet" :size="15" />Đơn ZaloPay: bạn chuyển hoàn cho người mua; sàn trả lại
+        số tiền này cho bạn khi chốt sổ đơn.
       </li>
     </ul>
+    <ReportDialog
+      v-if="canReport"
+      target-type="SHOP"
+      :target-id="ret.shop.id"
+      :shop-order-id="ret.shop_order_id"
+      :return-request-id="ret.id"
+      label="Tố cáo gian hàng"
+    />
 
     <p v-if="error" class="text-danger small mb-2" role="alert">{{ error }}</p>
     <div v-if="ret.actions.length" class="return-card-actions">
@@ -197,17 +216,6 @@ async function submit() {
           Chuyển {{ formatPrice(ret.refund_amount) }} cho người mua rồi nhập mã giao dịch.
         </p>
       </template>
-      <fieldset v-if="role === 'admin' && open === 'approve'" class="mb-2">
-        <legend class="form-label">Ai chịu phí trả hàng?</legend>
-        <label class="d-block"
-          ><input v-model="form.fee_payer" type="radio" value="SELLER" required /> Lỗi người bán:
-          miễn phí cho người mua</label
-        >
-        <label class="d-block"
-          ><input v-model="form.fee_payer" type="radio" value="BUYER" /> Người mua đổi ý: người mua
-          chịu phí</label
-        >
-      </fieldset>
       <template v-if="needsReason(open) || open === 'approve'">
         <label class="form-label" :for="`reason-${ret.id}`">{{
           needsReason(open) ? 'Lý do' : 'Ghi chú cho người mua (không bắt buộc)'

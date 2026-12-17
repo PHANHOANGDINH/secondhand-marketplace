@@ -36,13 +36,13 @@ class ShopAppealController extends Controller
     /** Gửi kháng nghị. */
     public function sellerStore(StoreShopAppealRequest $request, ShopAppealService $service): JsonResponse
     {
-        return (new ShopAppealResource($service->submit($request->user(), $request->validated('message'))))->response()->setStatusCode(201);
+        return (new ShopAppealResource($service->submit($request->user(), $request->validated('message'), $request->validated('sanction_id'))))->response()->setStatusCode(201);
     }
 
     /** Danh sách kháng nghị. */
     public function adminIndex(ShopAppealListRequest $request): AnonymousResourceCollection
     {
-        $query = ShopAppeal::with(['shop', 'owner'])->latest('id');
+        $query = ShopAppeal::with(['shop', 'owner', 'sanction'])->latest('id');
         $query->where('status', ShopAppealStatus::from($request->input('status', ShopAppealStatus::PENDING->value)));
 
         return ShopAppealResource::collection($query->paginate($request->integer('per_page', 20))->withQueryString());
@@ -51,6 +51,6 @@ class ShopAppealController extends Controller
     /** Chấp nhận hoặc từ chối. */
     public function adminDecide(DecideShopAppealRequest $request, ShopAppeal $shopAppeal, ShopAppealService $service): ShopAppealResource
     {
-        return new ShopAppealResource($service->decide($request->user(), $shopAppeal, $request->validated())->load(['shop', 'owner']));
+        return new ShopAppealResource($service->decide($request->user(), $shopAppeal, $request->validated())->load(['shop', 'owner', 'sanction']));
     }
 }

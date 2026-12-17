@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use App\Enums\UserActivityAction;
 use App\Models\Category;
@@ -9,6 +10,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopOrder;
+use App\Models\ShopSanction;
 use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\UserActivityService;
@@ -151,6 +153,30 @@ class UserActivityTest extends TestCase
         $this->actingAs($this->user, 'web');
         $fresh = $this->getJson('/api/v1/suggestions/for-you')->assertOk()->assertJsonPath('data.personalized', false);
         $this->assertSame($guest->json('data.products.0.id'), $fresh->json('data.products.0.id'));
+    }
+
+    public function test_a_shop_under_a_demote_sanction_comes_after_the_others_until_it_ends(): void
+    {
+        $cameras = Category::factory()->create(['name' => 'Máy ảnh']);
+        $seenShop = $this->shop();
+        $sanctioned = $this->shop();
+        $plain = $this->shop();
+        $seen = $this->product($seenShop, $cameras, '1000000.00');
+        // Same score: the newer listing would come first, so the sanctioned shop's one is the newer.
+        $further = $this->product($plain, $cameras, '1200000.00');
+        $closest = $this->product($sanctioned, $cameras, '1000000.00');
+        ShopSanction::create(['shop_id' => $sanctioned->id, 'type' => ShopSanctionType::DEMOTE, 'reason' => 'Không hoàn tiền',
+            'starts_at' => now(), 'ends_at' => now()->addDays(3), 'created_by' => User::factory()->admin()->create()->id]);
+
+        $this->actingAs($this->user, 'web');
+        $this->getJson('/api/v1/products/'.$seen->slug)->assertOk();
+        $ids = fn (): array => array_slice(array_map('intval', array_column($this->getJson('/api/v1/suggestions/for-you?limit=4')->assertOk()->json('data.products'), 'id')), 0, 2);
+        $this->assertSame([$further->id, $closest->id], $ids());
+
+        // Once the sanction ends, the closest listing comes first again.
+        $this->travel(4)->days();
+        $this->artisan('sanctions:lift')->assertSuccessful();
+        $this->assertSame([$closest->id, $further->id], $ids());
     }
 
     public function test_a_shop_demoted_for_an_overdue_fee_comes_after_the_others_but_stays_listed(): void

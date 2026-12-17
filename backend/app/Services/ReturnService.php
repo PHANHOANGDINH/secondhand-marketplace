@@ -34,22 +34,21 @@ class ReturnService
 {
     public const DISK = 'local';
 
-    /** Who may do what, from which status. */
+    /**
+     * Who may do what, from which status.
+     *
+     * A return is settled between the buyer and the seller only: the administrator does not arbitrate or refund.
+     * A buyer who disagrees reports the shop (ReportService). Requests left DISPUTED by the older flow are back
+     * with the seller, who may still approve or reject them; the buyer may cancel them.
+     */
     private const ACTIONS = [
         'buyer' => [
             'cancel' => [[Status::REQUESTED, Status::APPROVED, Status::REJECTED, Status::DISPUTED], Status::CANCELLED],
             'ship' => [[Status::APPROVED], Status::RETURN_SHIPPING],
-            'dispute' => [[Status::REQUESTED, Status::REJECTED], Status::DISPUTED],
         ],
         'seller' => [
-            'approve' => [[Status::REQUESTED], Status::APPROVED],
-            'reject' => [[Status::REQUESTED], Status::REJECTED],
-            'receive' => [[Status::RETURN_SHIPPING], Status::RECEIVED],
-            'refund' => [[Status::RECEIVED], Status::REFUNDED],
-        ],
-        'admin' => [
-            'approve' => [[Status::DISPUTED], Status::APPROVED],
-            'reject' => [[Status::DISPUTED], Status::REJECTED],
+            'approve' => [[Status::REQUESTED, Status::DISPUTED], Status::APPROVED],
+            'reject' => [[Status::REQUESTED, Status::DISPUTED], Status::REJECTED],
             'receive' => [[Status::RETURN_SHIPPING], Status::RECEIVED],
             'refund' => [[Status::RECEIVED], Status::REFUNDED],
         ],
@@ -119,27 +118,10 @@ class ReturnService
             if (! in_array($return->status, $from, true)) {
                 continue;
             }
-            if ($action === 'dispute' && ! self::disputable($return)) {
-                continue;
-            }
-            if ($action === 'refund' && $role === 'seller' && $order?->payment_method !== PaymentMethod::COD) {
-                continue;
-            }
             $actions[] = $action;
         }
 
         return $actions;
-    }
-
-    /**
-     * Có thể khiếu nại lên quản trị viên hay không.
-     *
-     * A rejection the administrator has not ruled on yet, or a request the seller left unanswered too long.
-     */
-    private static function disputable(ReturnRequest $return): bool
-    {
-        return $return->admin_decided_at === null
-            && ($return->status === Status::REJECTED || ($return->status === Status::REQUESTED && $return->respond_by->isPast()));
     }
 
     /**
@@ -179,8 +161,10 @@ class ReturnService
                 if ($order->payment_method === PaymentMethod::ZALOPAY) {
                     abort_if($payments->contains(fn ($payment): bool => $payment->awaitsReconciliation()), 409, 'Payment requires reconciliation.');
                     abort_unless($payments->contains('status', PaymentStatus::PAID), 409, 'The order was not paid online.');
-                } elseif (blank($data['refund_account'] ?? null)) {
-                    throw ValidationException::withMessages(['refund_account' => ['A bank account is needed to refund a cash-on-delivery order.']]);
+                }
+                // The seller refunds by bank transfer, whatever the payment method.
+                if (blank($data['refund_account'] ?? null)) {
+                    throw ValidationException::withMessages(['refund_account' => ['Vui lòng nhập tài khoản nhận tiền hoàn.']]);
                 }
                 $paid = self::paidAmount($locked, $item, (int) $data['quantity']);
                 $payer = $reason->sellerFault() ? 'SELLER' : 'BUYER';
@@ -190,7 +174,7 @@ class ReturnService
                     'status' => Status::REQUESTED, 'reason' => $reason, 'description' => $data['description'], 'evidence' => $paths,
                     'quantity' => (int) $data['quantity'], 'item_amount' => $paid, 'fee_payer' => $payer, 'fee_amount' => $fee,
                     'refund_amount' => bcsub($paid, $fee, 2),
-                    'refund_account' => $order->payment_method === PaymentMethod::COD ? trim($data['refund_account']) : null,
+                    'refund_account' => trim($data['refund_account']),
                     'respond_by' => now()->addHours((int) config('returns.response_hours')),
                 ]);
                 $this->audit->record($accounts[$buyer->id], 'return_requests', $return->id, 'return.requested', null, Status::REQUESTED->value, $reason->value.': '.$data['description']);
@@ -208,9 +192,9 @@ class ReturnService
     }
 
     /**
-     * Thực hiện một bước: duyệt, từ chối, gửi hàng, nhận hàng, hoàn tiền, khiếu nại, hủy.
+     * Thực hiện một bước: duyệt, từ chối, gửi hàng, nhận hàng, hoàn tiền, hủy.
      *
-     * One step of the return by the buyer, the shop owner or an administrator. `$data['expected_status']` guards against stale screens.
+     * One step of the return by the buyer or the shop owner. `$data['expected_status']` guards against stale screens.
      */
     public function act(User $actor, ReturnRequest $return, string $role, string $action, array $data): ReturnRequest
     {
@@ -233,50 +217,25 @@ class ReturnService
             $current = $rows->firstWhere('id', $return->id);
             $expected = Status::from($data['expected_status']);
             abort_unless($current->status === $expected && in_array($expected, $from, true), 409, 'Return status has changed. Refresh before retrying.');
-            if ($action === 'dispute') {
-                abort_unless(self::disputable($current), 409, 'This return cannot be taken to an administrator now.');
-            }
-            if ($action === 'refund' && $role === 'seller') {
-                abort_unless($order->payment_method === PaymentMethod::COD, 409, 'Online payments are refunded by an administrator.');
-            }
             $item = OrderItem::findOrFail($current->order_item_id);
             $note = isset($data['reason']) ? trim($data['reason']) : null;
             match ($action) {
                 'cancel' => $current->cancelled_at = now(),
                 'ship' => $current->forceFill(['return_carrier' => trim($data['carrier']), 'return_tracking_code' => trim($data['tracking_code']), 'shipped_back_at' => now()]),
-                'dispute' => $current->forceFill(['dispute_reason' => $note, 'disputed_at' => now()]),
                 'receive' => $this->restock($current, $item),
-                'refund' => $current->forceFill(['refund_reference' => trim($data['reference']), 'refunded_at' => now()]),
-                'approve', 'reject' => $role === 'admin'
-                    ? $current->forceFill(['admin_note' => $note, 'admin_decided_at' => now()])
-                    : $current->forceFill(['seller_note' => $note, 'responded_at' => now()]),
+                // The seller transferred the money themselves (ZaloPay too: settlement pays them the item money back).
+                'refund' => $current->forceFill(['refund_reference' => trim($data['reference']), 'refunded_at' => now(), 'refund_paid_by' => 'SELLER']),
+                'approve', 'reject' => $current->forceFill(['seller_note' => $note, 'responded_at' => now()]),
             };
-            if ($action === 'approve' && $role === 'admin') {
-                $this->setFeePayer($current, $data['fee_payer']);
-            }
             $previous = $current->status;
             $current->status = $target;
             $current->save();
             $this->audit->record($me, 'return_requests', $current->id, 'return.'.$action, $previous->value, $target->value, $note ?? ($data['reference'] ?? $data['tracking_code'] ?? null));
             $current->setRelation('orderItem', $item)->setRelation('shopOrder', $locked);
             app(OrderNotificationService::class)->returnChanged($current, $action, $role);
-            if ($action === 'dispute') {
-                app(AdminNotificationService::class)->returnDisputed($current);
-            }
 
             return $current;
         });
-    }
-
-    /**
-     * Quản trị viên quyết định bên chịu phí.
-     *
-     * An administrator decides who was at fault: the fee follows.
-     */
-    private function setFeePayer(ReturnRequest $return, string $payer): void
-    {
-        $fee = $payer === 'BUYER' ? self::fee((string) $return->item_amount) : '0.00';
-        $return->forceFill(['fee_payer' => $payer, 'fee_amount' => $fee, 'refund_amount' => bcsub((string) $return->item_amount, $fee, 2)]);
     }
 
     /**
@@ -296,13 +255,12 @@ class ReturnService
         $return->received_at = now();
     }
 
-    /** Kiểm tra đúng người mua, người bán hoặc quản trị viên. */
+    /** Kiểm tra đúng người mua hoặc người bán. */
     private function authorize(User $actor, ReturnRequest $return, ShopOrder $part, string $role): void
     {
         $allowed = match ($role) {
             'buyer' => $return->buyer_id === $actor->id,
             'seller' => $part->shop->owner_id === $actor->id,
-            'admin' => $actor->role === UserRole::ADMIN,
             default => false,
         };
         abort_unless($allowed, 404);

@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Enums\ReturnStatus;
 use App\Enums\ShopOrderStatus;
+use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use App\Enums\UserStatus;
 use App\Events\NotificationCreated;
 use App\Http\Resources\NotificationResource;
 use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
+use App\Models\ShopSanction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -475,7 +477,9 @@ class PlatformFeeService
         $late = $late->merge(array_keys($this->activeOwing(self::overdueCutoff($now), PHP_INT_MAX)))->unique()->values();
         $openedBy = $last->subMonthsNoOverflow($periods - 1)->addMonthNoOverflow()->utc()->format('Y-m-d H:i:s.u');
         $trusted = Shop::where('status', ShopStatus::ACTIVE)->where('created_at', '<', $openedBy)->whereNull('fee_demoted_at')->whereNull('fee_cod_blocked_at')
-            ->whereNotIn('id', $late->all())->pluck('id');
+            ->whereNotIn('id', $late->all())
+            // "Gỡ huy hiệu uy tín": no badge while the sanction is in force.
+            ->whereNotIn('id', ShopSanction::inForce()->where('type', ShopSanctionType::REMOVE_BADGE->value)->select('shop_id'))->pluck('id');
         Shop::withTrashed()->whereNotNull('trusted_at')->whereNotIn('id', $trusted->all())->update(['trusted_at' => null]);
         Shop::whereIn('id', $trusted->all())->whereNull('trusted_at')->update(['trusted_at' => now()]);
 

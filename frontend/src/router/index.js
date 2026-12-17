@@ -157,11 +157,11 @@ const router = createRouter({
     },
     // New admin work arrives as notifications; the admin area opens on the overview.
     { path: '/admin', redirect: '/admin/dashboard' },
+    // Đối soát thanh toán nằm trong Đơn hàng; link và thông báo cũ chuyển sang đó.
     {
       path: '/admin/payments',
       name: 'admin-payments',
-      component: () => import('../views/AdminPaymentsView.vue'),
-      meta: { requiresAuth: true, requiresAdmin: true },
+      redirect: () => ({ path: '/admin/orders', query: { reconciliation: 'open' } }),
     },
     {
       path: '/admin/auctions',

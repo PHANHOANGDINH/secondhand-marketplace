@@ -57,7 +57,6 @@ const links = computed(
         ['/admin/shops', 'Gian hàng'],
         ['/admin/users', 'Người dùng'],
         ['/admin/reports', 'Báo cáo'],
-        ['/admin/payments', 'Đối soát'],
         ['/admin/vouchers', 'Voucher sàn'],
       ],
     })[mode.value],

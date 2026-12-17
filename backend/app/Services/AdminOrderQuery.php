@@ -17,6 +17,11 @@ class AdminOrderQuery
         if (isset($filters['shop_order_status'])) {
             $query->whereHas('shopOrders', fn (Builder $q) => $q->where('status', $filters['shop_order_status']));
         }
+        // Đơn có khoản ZaloPay cần đối soát: chưa xử lý (open) hoặc đã xử lý (resolved).
+        if (isset($filters['reconciliation'])) {
+            $query->whereHas('payments', fn (Builder $q) => $q->where('reconciliation_required', true)
+                ->when($filters['reconciliation'] === 'open', fn (Builder $q) => $q->whereNull('reconciliation_resolved_at'), fn (Builder $q) => $q->whereNotNull('reconciliation_resolved_at')));
+        }
         if (isset($filters['buyer'])) {
             $query->where('buyer_id', $filters['buyer']);
         }

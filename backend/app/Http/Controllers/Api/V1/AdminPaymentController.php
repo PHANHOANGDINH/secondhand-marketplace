@@ -37,6 +37,10 @@ class AdminPaymentController extends Controller
         } elseif ($filter === 'resolved') {
             $query->whereNotNull('reconciliation_resolved_at');
         }
+        // Chi tiết đơn hàng của quản trị chỉ hỏi các khoản cần đối soát của đúng đơn đó.
+        if ($request->has('order')) {
+            $query->where('order_id', $request->integer('order'));
+        }
 
         return AdminPaymentResource::collection($query->orderByDesc('id')->paginate($request->integer('per_page', 20))->withQueryString());
     }

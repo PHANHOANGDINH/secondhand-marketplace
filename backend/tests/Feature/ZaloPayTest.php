@@ -308,12 +308,25 @@ class ZaloPayTest extends TestCase
         $this->assertTrue($p->refresh()->reconciliation_required);
         // Administrators are told once (the replayed callback adds nothing).
         $note = $admin->notifications()->where('type', 'ADMIN_PAYMENT_RECONCILE')->sole();
-        $this->assertSame('/admin/payments?reconciliation=1', $note->data['target_route']);
+        $this->assertSame('/admin/orders?order='.$order->id, $note->data['target_route']);
         $this->assertStringContainsString($order->order_code, $note->data['message']);
         $this->assertSame(PaymentStatus::CANCELLED, $p->status);
         $this->assertSame(ShopOrderStatus::CANCELLED, $part->refresh()->status);
         $this->assertSame(3, $product->refresh()->stock_quantity);
         $this->retry($order)->assertConflict();
+        // The admin finds it under Orders (filtered as open); the order details ask the reconciliation queue for that order only.
+        $this->signIn($admin);
+        $this->getJson('/api/v1/admin/orders?reconciliation=open')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', (string) $order->id)->assertJsonMissingPath('data.0.payments');
+        $this->getJson('/api/v1/admin/orders?reconciliation=resolved')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/admin/orders?reconciliation=all')->assertUnprocessable();
+        $this->getJson('/api/v1/admin/payments?reconciliation=all&order='.$order->id)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', (string) $p->id)->assertJsonPath('data.0.reconciliation_open', true);
+        $this->getJson('/api/v1/admin/payments?reconciliation=all&order='.($order->id + 1000))->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/admin/payments?order=0')->assertUnprocessable();
+        $this->postJson('/api/v1/admin/payments/'.$p->id.'/reconciliation', ['outcome' => 'REFUNDED_OUTSIDE', 'note' => 'Đã hoàn qua ZaloPay', 'expected_status' => 'CANCELLED'])->assertOk();
+        $this->getJson('/api/v1/admin/orders?reconciliation=open')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/admin/orders?reconciliation=resolved')->assertJsonCount(1, 'data');
     }
 
     public function test_online_seller_fulfillment_requires_verified_payment_and_no_cod_collection(): void

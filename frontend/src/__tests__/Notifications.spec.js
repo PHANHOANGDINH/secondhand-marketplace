@@ -181,12 +181,14 @@ it('opens the pages of the newer notifications and of admin work instead of the 
     '/admin/shop-appeals',
     '/admin/returns',
     '/admin/payments?reconciliation=1',
+    '/admin/orders?order=5',
   ])
     expect(safeNotificationTarget(value)).toBe(value)
   for (const value of [
     '/admin/reports?report=12&next=//evil.test',
     '/admin/products?inspect=0',
     '/admin/payments?reconciliation=0',
+    '/admin/orders?order=0',
     '/seller/finance/x',
   ])
     expect(safeNotificationTarget(value)).toBe('/notifications')

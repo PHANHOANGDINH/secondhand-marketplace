@@ -195,7 +195,10 @@ if (want('G'))
     await two.wait("document.querySelectorAll('[data-card]').length === 9", 'nine action cards')
     await two.shot('G-action-center')
     const payment = data.payments[0]
-    await two.goto('/admin/payments?reconciliation=open', 3000)
+    // Reconciliation lives in the order details of Admin › Orders.
+    const paidOrder = php(`echo DB::table('payments')->where('id', ${payment})->value('order_id');`)
+    await two.goto(`/admin/orders?order=${paidOrder}`, 3000)
+    await two.wait(`!!document.querySelector('[data-resolve="${payment}"]')`, 'reconcile button in order details')
     await two.click(`[data-resolve="${payment}"]`)
     await two.wait("!!document.querySelector('#reconciliation-dialog')", 'reconciliation dialog')
     await two.click('#outcome-refunded')

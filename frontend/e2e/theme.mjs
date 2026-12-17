@@ -191,8 +191,8 @@ await journey('T4 admin, auction stays dark', async () => {
   await both('admin', "!!document.querySelector('.admin-shell')")
   await one.goto('/admin/products', 2500)
   await capture('admin-products', 'light', "!!document.querySelector('.admin-shell')")
-  await one.goto('/admin/payments', 2500)
-  await capture('admin-payments', 'dark', "!!document.querySelector('.admin-shell')")
+  await one.goto('/admin/orders?reconciliation=open', 2500)
+  await capture('admin-orders-reconciliation', 'dark', "!!document.querySelector('.admin-shell')")
   await one.goto('/auctions', 2500)
   for (const theme of ['light', 'dark']) {
     await setTheme(theme)

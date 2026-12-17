@@ -135,6 +135,7 @@ beforeEach(() => {
     moderateReview: { ...review, status: 'HIDDEN' },
     listAdminOrders: collection([order]),
     getAdminOrder: order,
+    listAdminPayments: collection([]),
   }))
     vi.spyOn(api, name).mockResolvedValue(structuredClone(result))
 })

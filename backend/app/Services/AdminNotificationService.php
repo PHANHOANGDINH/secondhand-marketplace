@@ -60,7 +60,7 @@ class AdminNotificationService
     /** Báo có thanh toán ZaloPay cần đối soát thủ công. */
     public function paymentToReconcile(Payment $payment, string $orderCode): void
     {
-        $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/payments?reconciliation=1');
+        $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/orders?order='.$payment->order_id);
     }
 
     /** Báo người bán đã chuyển khoản phí sàn, cần đối chiếu. */

@@ -18,6 +18,7 @@ const SAFE_TARGETS = [
   /^\/admin\/reports\?report=[1-9]\d*$/,
   /^\/admin\/products\?inspect=[1-9]\d*$/,
   /^\/admin\/payments\?reconciliation=1$/,
+  /^\/admin\/orders\?order=[1-9]\d*$/,
   /^\/admin\/finance\?claims=1$/,
 ]
 /** Chỉ cho mở các trang hợp lệ trong ứng dụng. */

@@ -5,6 +5,7 @@ import IconButton from '../components/ui/IconButton.vue'
 import { getPaymentMethodLabel } from '../utils/labels'
 import AuctionOrderSource from '../components/auction/AuctionOrderSource.vue'
 import AdminRecordHeader from '../components/admin/AdminRecordHeader.vue'
+import PaymentReconciliation from '../components/admin/PaymentReconciliation.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -25,8 +26,20 @@ const auth = useAuthStore(),
   router = useRouter(),
   rows = ref([]),
   meta = ref(null),
-  selected = ref(null)
-const filters = reactive({ overall_status: '', shop_order_status: '', buyer: '', from: '', to: '' })
+  selected = ref(null),
+  // Khoản ZaloPay cần đối soát của đơn đang mở (hàng đợi đối soát, lọc theo đơn).
+  reconciliations = ref([])
+// ?reconciliation=open|resolved (và link cũ /admin/payments) mở sẵn danh sách đơn cần đối soát.
+const reconciliationFilters = { open: 'Cần đối soát', resolved: 'Đã đối soát' }
+const initialReconciliation = route.query.reconciliation === '1' ? 'open' : route.query.reconciliation
+const filters = reactive({
+  overall_status: '',
+  shop_order_status: '',
+  reconciliation: Object.hasOwn(reconciliationFilters, initialReconciliation) ? initialReconciliation : '',
+  buyer: '',
+  from: '',
+  to: '',
+})
 const { busy, error, errors, run } = useFeedback()
 const overall = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'PARTIALLY_COMPLETED', 'CANCELLED'],
   parts = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']
@@ -47,10 +60,17 @@ const load = (page = 1) =>
 const show = (id) =>
   run(async () => {
     selected.value = null
+    reconciliations.value = []
     if (!auth.isAdmin) return
     const actor = auth.user.id
-    const result = await api.getAdminOrder(id)
-    if (auth.isAdmin && auth.user.id === actor) selected.value = result
+    const [result, flagged] = await Promise.all([
+      api.getAdminOrder(id),
+      api.listAdminPayments({ order: id, reconciliation: 'all', per_page: 100 }),
+    ])
+    if (auth.isAdmin && auth.user.id === actor) {
+      selected.value = result
+      reconciliations.value = flagged.data
+    }
   })
 onMounted(async () => {
   await load()
@@ -65,13 +85,22 @@ const activeFilters = computed(() => [
     label: 'Trạng thái gian hàng',
     value: filters.shop_order_status && orderStatuses[filters.shop_order_status],
   },
+  { label: 'Đối soát thanh toán', value: reconciliationFilters[filters.reconciliation] },
   { label: 'Người mua', value: String(filters.buyer ?? '').trim() },
   { label: 'Từ ngày', value: filters.from },
   { label: 'Đến ngày', value: filters.to },
 ])
+// A payment was settled in the details: mark it there and refresh the list (the order may leave the filter).
+function reconciled(updated) {
+  reconciliations.value = reconciliations.value.map((payment) =>
+    payment.id === updated.id ? { ...payment, reconciliation_open: false } : payment,
+  )
+  load(meta.value?.current_page || 1)
+}
 // Closing the details also drops ?order= so a reload does not open them again.
 function closeDetail() {
   selected.value = null
+  reconciliations.value = []
   if (route.query.order) {
     const query = { ...route.query }
     delete query.order
@@ -114,6 +143,18 @@ function closeDetail() {
           >
             <option value="">Tất cả</option>
             <option v-for="s in parts" :key="s" :value="s">{{ orderStatuses[s] }}</option>
+          </select></label
+        >
+        <label class="col-sm-6 col-xl-3"
+          >Đối soát thanh toán<select
+            v-model="filters.reconciliation"
+            name="reconciliation"
+            class="form-select"
+          >
+            <option value="">Tất cả</option>
+            <option v-for="(label, value) in reconciliationFilters" :key="value" :value="value">
+              {{ label }}
+            </option>
           </select></label
         >
         <label class="col-sm-6 col-xl-2"
@@ -273,6 +314,19 @@ function closeDetail() {
           <p v-else class="text-secondary mb-0">
             Chi tiết giao dịch thanh toán không được cung cấp trong dữ liệu quản trị hiện tại.
           </p>
+        </section>
+        <section v-if="reconciliations.length" class="admin-shop-order" data-order-reconciliation>
+          <h3>Đối soát thanh toán</h3>
+          <p v-if="reconciliations.some((payment) => payment.reconciliation_open)" class="alert alert-warning">
+            Có khoản ZaloPay về sau khi đơn đã hủy hoặc bị thừa. Đơn và yêu cầu trả hàng của đơn bị
+            chặn cho tới khi đối soát xong. Hệ thống chỉ ghi nhận quyết định, không tự chuyển tiền.
+          </p>
+          <PaymentReconciliation
+            v-for="payment in reconciliations"
+            :key="payment.id"
+            :payment-id="payment.id"
+            @resolved="reconciled"
+          />
         </section>
         <IconButton class="btn btn-outline-secondary mt-2" :disabled="busy" @click="show(selected.id)" icon="refresh" label="Tải lại chi tiết" />
       </section>

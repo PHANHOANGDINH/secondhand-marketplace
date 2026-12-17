@@ -28,7 +28,6 @@ const links = [
   ['/admin/orders', 'Đơn hàng', 'receipt'],
   ['/admin/returns', 'Trả hàng', 'refresh'],
   ['/admin/auctions', 'Phiên đấu giá', 'gavel'],
-  ['/admin/payments', 'Đối soát thanh toán', 'wallet'],
   ['/admin/reviews', 'Đánh giá', 'star'],
   ['/admin/reports', 'Báo cáo vi phạm', 'flag'],
   ['/admin/vouchers', 'Mã giảm giá', 'ticket'],

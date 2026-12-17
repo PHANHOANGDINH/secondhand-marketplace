@@ -36,7 +36,7 @@ class OrderLocks
     /** Gian hàng, chủ gian hàng và danh mục có đang cho phép bán không. */
     public function eligible(Shop $shop, User $owner, Collection $categories, int $categoryId): bool
     {
-        if ($shop->trashed() || $shop->status !== ShopStatus::ACTIVE || $shop->fee_hidden_at !== null || $owner->trashed() || $owner->status !== UserStatus::ACTIVE) {
+        if ($shop->trashed() || $shop->status !== ShopStatus::ACTIVE || $owner->trashed() || $owner->status !== UserStatus::ACTIVE) {
             return false;
         }
         $seen = [];
@@ -50,6 +50,23 @@ class OrderLocks
         }
 
         return true;
+    }
+
+    /**
+     * Đơn COD chỉ nhận khi mọi gian hàng trong đơn còn nhận COD.
+     *
+     * A shop short of its deposit past the deadline, or at the "ZaloPay only" overdue-fee step, takes ZaloPay
+     * orders only (PlatformFeeService, ShopDepositService). Call with the shop rows locked.
+     *
+     * @param  iterable<Shop>  $shops
+     */
+    public function assertCodAllowed(iterable $shops): void
+    {
+        foreach ($shops as $shop) {
+            if (! $shop->codAvailable()) {
+                abort(response()->json(['message' => 'This shop accepts ZaloPay payments only for now.', 'code' => 'COD_UNAVAILABLE', 'shop_id' => (string) $shop->id], 409));
+            }
+        }
     }
 
     /** Chạy giao dịch DB, thử lại khi deadlock; vẫn lỗi thì trả 409. */

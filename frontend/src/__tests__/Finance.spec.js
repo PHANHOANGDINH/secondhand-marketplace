@@ -50,7 +50,31 @@ const sellerData = (over = {}) => ({
   overdue_fee: '0.00',
   next_due: { date: '2026-12-10', amount: '45000.00' },
   due_day: 10,
-  shop: { id: '7', status: 'ACTIVE', fee_locked: false },
+  shop: {
+    id: '7',
+    status: 'ACTIVE',
+    fee_locked: false,
+    official: true,
+    official_at: '2026-06-01T00:00:00Z',
+    demoted: false,
+    cod_available: true,
+    fee_cod_blocked: false,
+    deposit_cod_blocked: false,
+    closed_at: null,
+    deposit_refund_due_at: null,
+  },
+  month_revenue: '1500000.00',
+  fee_free_until: null,
+  deposit: { balance: '200000.00', minimum: '200000.00', shortfall: '0.00', due_at: null },
+  unfinished: { orders: 0, returns: 0, auctions: 0 },
+  policy: {
+    official_threshold: '2000000.00',
+    deposit_minimum: '200000.00',
+    deposit_grace_days: 7,
+    refund_hold_days: 15,
+    new_shop_free_months: 3,
+    overdue_steps: { remind: 0, demote: 7, zalopay_only: 15 },
+  },
   payment: {
     qr_url: 'http://localhost:8000/api/v1/seller/finance/fee-qr',
     transfer_content: 'PASSDI PHI 7',
@@ -69,7 +93,7 @@ it('shows the seller the fee to pay with the QR code, and what the platform will
   expect(w.get('[data-fee]').text()).toContain('45.000 ₫')
   expect(w.get('[data-fee-due]').text()).toBe('Cần nộp 45.000 ₫ trước hết ngày 10/12/2026')
   expect(w.get('[data-payout]').text()).toContain('20.000 ₫')
-  expect(w.get('[data-fee-policy]').text()).toContain('Phí sàn 3% doanh thu thực')
+  expect(w.get('[data-fee-policy]').text()).toContain('trả phí sàn 3% doanh thu thực')
   expect(w.get('[data-fee-policy]').text()).toContain('đến hạn ngày 10 tháng sau')
   expect(w.get('[data-fee-qr]').attributes('src')).toBe(
     'http://localhost:8000/api/v1/seller/finance/fee-qr',
@@ -113,12 +137,18 @@ it('the seller reports the transfer with a receipt and then waits for the platfo
   expect(w.get('[data-claim-status="PENDING"]').text()).toContain('Chờ sàn xác nhận')
 })
 
-it('tells a seller whose shop is locked for an overdue fee how to reopen it', async () => {
+it('tells a seller whose fee is long overdue that only ZaloPay orders come in, never a lock', async () => {
   api.get.mockResolvedValue({
     data: {
       data: sellerData({
         overdue_fee: '45000.00',
-        shop: { id: '7', status: 'SUSPENDED', fee_locked: true },
+        overdue_days: 16,
+        shop: {
+          ...sellerData().shop,
+          demoted: true,
+          cod_available: false,
+          fee_cod_blocked: true,
+        },
         payment: { qr_url: null, transfer_content: 'PASSDI PHI 7' },
         claims: [
           {
@@ -135,7 +165,8 @@ it('tells a seller whose shop is locked for an overdue fee how to reopen it', as
   })
   const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
-  expect(w.get('[data-fee-overdue]').text()).toContain('Gian hàng đang bị tạm khóa')
+  expect(w.get('[data-fee-overdue]').text()).toContain('chỉ nhận đơn ZaloPay')
+  expect(w.get('[data-tier-limits]').text()).toContain('phí sàn quá hạn')
   expect(w.get('[data-fee-overdue]').text()).toContain('45.000 ₫')
   expect(w.get('[data-fee-no-qr]').text()).toContain('Sàn chưa cài mã QR')
   expect(w.get('[data-claim-status="REJECTED"]').text()).toContain('Không thấy khoản FT1.')
@@ -194,9 +225,11 @@ function adminApi(data) {
               ],
             },
           }
-        : url.includes('csrf')
-          ? {}
-          : { data },
+        : url.includes('deposits/refunds')
+          ? { data: [] }
+          : url.includes('csrf')
+            ? {}
+            : { data },
     }),
   )
 }
@@ -305,7 +338,8 @@ it('asks for this month in local time and for the month the administrator picks'
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
   vi.useRealTimers()
-  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', {
+  // The deposit refunds list loads beside it: look for the finance call among all calls.
+  expect(api.get).toHaveBeenCalledWith('/api/v1/admin/finance', {
     params: { month: '2026-12' },
   })
   await w.get('#finance-month').setValue('2026-10')

@@ -153,8 +153,8 @@ class AssistantNudgeService
             Type::FEE_DUE => ['Gian hàng còn '.$money($p['amount']).' phí sàn cần nộp trước hết ngày '.$p['deadline'].'.', [
                 ['Nộp phí sàn thế nào?', 'Mình cần nộp '.$money($p['amount']).' phí sàn trước hết ngày '.$p['deadline'].'. Nộp thế nào cho nhanh?'],
             ]],
-            Type::FEE_THRESHOLD => ['Doanh thu tháng này của gian hàng đã đạt '.$money($p['revenue']).', sắp vượt ngưỡng miễn phí sàn '.$money($p['threshold']).'.', [
-                ['Phí sàn tính thế nào?', 'Doanh thu tháng này của mình là '.$money($p['revenue']).'. Phần vượt '.$money($p['threshold']).' tính phí sàn thế nào?'],
+            Type::FEE_THRESHOLD => ['Doanh thu tháng này của gian hàng đã đạt '.$money($p['revenue']).', sắp chạm '.$money($p['threshold']).' để thành gian hàng chính thức.', [
+                ['Gian hàng chính thức là gì?', 'Doanh thu tháng này của mình là '.$money($p['revenue']).'. Khi đạt '.$money($p['threshold']).' và thành gian hàng chính thức thì phí sàn và ký quỹ '.$money($p['deposit'] ?? '0').' thế nào?'],
             ]],
             Type::NEW_IN_CATEGORY => ['Có tin mới trong “'.$p['category'].'”: '.$name().', '.$money($p['price']).'.', [
                 ['Món này giá ổn không?', "Món {$name()} vừa đăng giá {$money($p['price'])}. Giá này ổn không?"],
@@ -271,11 +271,11 @@ class AssistantNudgeService
     }
 
     /** Doanh thu tháng vừa chạm mức cảnh báo của ngưỡng miễn phí (một lần mỗi tháng). */
-    public function feeThreshold(Shop $shop, string $before, string $after, string $threshold, string $period): void
+    public function officialThreshold(Shop $shop, string $revenue, string $threshold, string $period): void
     {
         $warning = bcmul($threshold, (string) config('assistant.fee_threshold_warning'), 2);
-        if (bccomp($threshold, '0', 2) > 0 && bccomp($before, $warning, 2) < 0 && bccomp($after, $warning, 2) >= 0 && bccomp($after, $threshold, 2) <= 0) {
-            $this->push((int) $shop->owner_id, Type::FEE_THRESHOLD, ['revenue' => $after, 'threshold' => $threshold], 'fee-threshold:'.$shop->id.':'.$period);
+        if (bccomp($revenue, $warning, 2) >= 0 && bccomp($revenue, $threshold, 2) < 0) {
+            $this->push((int) $shop->owner_id, Type::FEE_THRESHOLD, ['revenue' => $revenue, 'threshold' => $threshold, 'deposit' => ShopDepositService::minimum()], 'fee-threshold:'.$shop->id.':'.$period);
         }
     }
 }

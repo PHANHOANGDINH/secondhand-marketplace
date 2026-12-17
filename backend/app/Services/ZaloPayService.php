@@ -104,6 +104,10 @@ class ZaloPayService
         if (! is_string($reference)) {
             return -1;
         }
+        // Shop deposits share the merchant account and the callback address (ShopDepositService).
+        if (str_contains($reference, '_KQ')) {
+            return app(ShopDepositService::class)->callback($data);
+        }
         $payment = Payment::where('method', PaymentMethod::ZALOPAY)->where('transaction_reference', $reference)->first();
         if (! $payment || (string) ($data['app_id'] ?? '') !== (string) $payment->gateway_app_id || ($data['app_user'] ?? '') !== 'buyer-'.$payment->order->buyer_id || (string) ($data['app_time'] ?? '') !== (string) $payment->gateway_app_time) {
             return -1;

@@ -63,6 +63,12 @@ class AdminNotificationService
         $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/orders?order='.$payment->order_id);
     }
 
+    /** Báo có ký quỹ của gian hàng đã đóng cần hoàn thủ công. */
+    public function depositRefund(Shop $shop, string $amount): void
+    {
+        $this->send('ADMIN_DEPOSIT_REFUND', 'deposit-refund:'.$shop->id.':'.$shop->closed_at?->format('YmdHisu'), "Gian hàng \"{$shop->name}\" đã đóng, cần hoàn ".PlatformFeeService::money($amount).' ký quỹ cho người bán.', '/admin/finance?deposits=1');
+    }
+
     /** Báo người bán đã chuyển khoản phí sàn, cần đối chiếu. */
     public function feeClaim(FeePaymentClaim $claim, Shop $shop, string $amount): void
     {

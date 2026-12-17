@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\V1\SellerOrderController;
 use App\Http\Controllers\Api\V1\SellerProductController;
 use App\Http\Controllers\Api\V1\SellerShopController;
 use App\Http\Controllers\Api\V1\ShopAppealController;
+use App\Http\Controllers\Api\V1\ShopDepositController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\VideoCommentController;
 use App\Http\Controllers\Api\V1\VoucherController;
@@ -208,6 +209,11 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::get('/seller/finance/fee-qr', [FinanceController::class, 'feeQr']);
     Route::post('/seller/finance/fee-claims', [FinanceController::class, 'submitFeeClaim']);
     Route::get('/finance/fee-claims/{feePaymentClaim}/receipt', [FinanceController::class, 'feeClaimReceipt']);
+    // The official shop's deposit (ZaloPay), and closing or reopening the shop.
+    Route::post('/seller/deposits', [ShopDepositController::class, 'store'])->middleware('throttle:payment');
+    Route::post('/seller/deposits/{depositPayment}/query', [ShopDepositController::class, 'sync'])->whereNumber('depositPayment')->middleware('throttle:payment');
+    Route::post('/seller/shop/close', [ShopDepositController::class, 'close']);
+    Route::post('/seller/shop/reopen', [ShopDepositController::class, 'reopen']);
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
         Route::get('/shop-appeals', [ShopAppealController::class, 'adminIndex']);
         Route::post('/shop-appeals/{shopAppeal}/decide', [ShopAppealController::class, 'adminDecide']);
@@ -218,6 +224,8 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
         Route::post('/finance/fee-claims/{feePaymentClaim}/decide', [FinanceController::class, 'decideFeeClaim']);
+        Route::get('/deposits/refunds', [ShopDepositController::class, 'refunds']);
+        Route::post('/deposits/{shop}/refund', [ShopDepositController::class, 'refund'])->withTrashed();
     });
 });
 

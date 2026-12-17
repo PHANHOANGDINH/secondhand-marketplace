@@ -30,7 +30,6 @@ class ProductService
                     $actor = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
                     $shop = $actor->shop()->lockForUpdate()->first();
                     Gate::forUser($actor)->authorize('create', Product::class);
-                    PlatformFeeService::assertCanList($shop);
                     Category::orderBy('id')->lockForUpdate()->get();
                     $this->locks->validateCategory($data['category_id']);
                     $data = $this->normalizeCompareAt($data);
@@ -149,7 +148,6 @@ class ProductService
             $allowed = ['submit' => ['DRAFT', 'HIDDEN'], 'reopen' => ['REJECTED'], 'hide' => ['ACTIVE', 'SOLD']];
             abort_unless(in_array($from->value, $allowed[$action] ?? [], true), 409, 'This action is not allowed in the current product status.');
             if ($action !== 'hide') {
-                PlatformFeeService::assertCanList($locked->shop);
                 $this->requirePublishable($locked);
             }
             $locked->status = match ($action) {

@@ -3,7 +3,7 @@
 export const unknownLabel = 'Không xác định'
 export const statusLabels = {
   ACTIVE: 'Đang hoạt động', INACTIVE: 'Ngừng hoạt động', PENDING: 'Chờ duyệt',
-  SUSPENDED: 'Tạm đình chỉ', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn',
+  SUSPENDED: 'Tạm đình chỉ', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn', CLOSED: 'Đã đóng',
   DRAFT: 'Bản nháp', SOLD: 'Đã bán', PUBLISHED: 'Đã hiển thị',
   SCHEDULED: 'Sắp diễn ra', LIVE: 'Đang đấu giá', ENDED: 'Đã kết thúc',
   CANCELLED: 'Đã hủy', PROCESSING: 'Đang xử lý', READY: 'Sẵn sàng',

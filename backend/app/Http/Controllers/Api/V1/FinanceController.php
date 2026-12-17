@@ -18,6 +18,8 @@ use App\Models\Shop;
 use App\Services\CommissionService;
 use App\Services\FeePaymentClaimService;
 use App\Services\PlatformFeeService;
+use App\Services\ShopClosureService;
+use App\Services\ShopDepositService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -36,6 +38,7 @@ class FinanceController extends Controller
         $shop = $this->ownShop($request);
         $position = CommissionService::position($shop->id);
         $qr = (string) config('commission.qr_path');
+        $months = max(0, (int) config('marketplace.fee_new_shop_free_months'));
 
         return ['data' => [
             'balance' => $position['balance'],
@@ -44,13 +47,21 @@ class FinanceController extends Controller
             'overdue_fee' => PlatformFeeService::overdue($shop->id),
             'next_due' => PlatformFeeService::nextDue($shop->id, $position['fee']),
             'due_day' => PlatformFeeService::dueDay(),
-            'shop' => ['id' => (string) $shop->id, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null,
-                'listing_blocked' => $shop->fee_listing_blocked_at !== null, 'hidden' => $shop->fee_hidden_at !== null, 'is_trusted' => $shop->trusted_at !== null],
+            'shop' => ['id' => (string) $shop->id, 'status' => $shop->status->value, 'fee_locked' => $shop->fee_locked_at !== null, 'is_trusted' => $shop->trusted_at !== null,
+                'official' => $shop->official_at !== null, 'official_at' => $shop->official_at?->toISOString(), 'demoted' => $shop->fee_demoted_at !== null,
+                'cod_available' => $shop->codAvailable(), 'fee_cod_blocked' => $shop->fee_cod_blocked_at !== null, 'deposit_cod_blocked' => $shop->deposit_cod_blocked_at !== null,
+                'closed_at' => $shop->closed_at?->toISOString(), 'deposit_refund_due_at' => $shop->deposit_refund_due_at?->toISOString()],
             'overdue_days' => PlatformFeeService::overdueDays($shop->id),
+            'month_revenue' => PlatformFeeService::monthRevenue(null, $shop->id)[$shop->id] ?? '0.00',
+            'fee_free_until' => $shop->official_at?->copy()->addMonthsNoOverflow($months)->toISOString(),
+            'deposit' => ['balance' => ShopDepositService::balance($shop->id), 'minimum' => ShopDepositService::minimum(), 'shortfall' => ShopDepositService::shortfall($shop), 'due_at' => $shop->deposit_due_at?->toISOString()],
+            'unfinished' => ShopClosureService::unfinished($shop),
             'policy' => [
-                'free_monthly_threshold' => CommissionService::freeThreshold(),
-                'new_shop_free_months' => max(0, (int) config('marketplace.fee_new_shop_free_months')),
-                'new_shop_free_until' => $shop->created_at?->copy()->addMonthsNoOverflow(max(0, (int) config('marketplace.fee_new_shop_free_months')))->toISOString(),
+                'official_threshold' => PlatformFeeService::officialThreshold(),
+                'deposit_minimum' => ShopDepositService::minimum(),
+                'deposit_grace_days' => max(0, (int) config('marketplace.shop_deposit_grace_days')),
+                'refund_hold_days' => max(0, (int) config('marketplace.shop_deposit_refund_hold_days')),
+                'new_shop_free_months' => $months,
                 'overdue_steps' => PlatformFeeService::steps(),
             ],
             'payment' => [

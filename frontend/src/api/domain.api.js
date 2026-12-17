@@ -13,8 +13,15 @@ export async function mutate(method, path, data = {}, options = {}) {
 /** Đổi lỗi từ API sang câu tiếng Việt. */
 export function domainError(error) {
   const status = error.response?.status
-  if (error.response?.data?.code === 'FEE_LISTING_BLOCKED')
-    return 'Gian hàng đang bị chặn đăng tin mới vì phí sàn quá hạn. Thanh toán ở trang Thu nhập để mở lại.'
+  const code = error.response?.data?.code
+  if (code === 'COD_UNAVAILABLE')
+    return 'Một gian hàng trong đơn tạm thời chỉ nhận thanh toán ZaloPay. Vui lòng chọn ZaloPay.'
+  if (code === 'SHOP_HAS_OPEN_WORK')
+    return 'Gian hàng còn đơn, yêu cầu trả hàng hoặc phiên đấu giá chưa xong. Hoàn tất trước khi đóng.'
+  if (code === 'FEE_DEBT')
+    return 'Bạn cần thanh toán hết phí sàn còn nợ trước khi mở lại gian hàng.'
+  if (code === 'DEPOSIT_REQUIRED')
+    return 'Bạn cần nộp đủ ký quỹ trước khi mở lại gian hàng.'
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   if (status === 403)
     return 'Bạn không có quyền thực hiện thao tác này hoặc tài khoản/gian hàng đang bị khóa.'

@@ -22,7 +22,19 @@ const ACTION_LABELS = {
   LEDGER_PAYMENT: 'Xem tài chính',
   FEE_DUE: 'Thanh toán phí sàn',
   FEE_LOCKED: 'Thanh toán phí sàn',
+  FEE_OVERDUE: 'Thanh toán phí sàn',
+  FEE_DEMOTED: 'Thanh toán phí sàn',
+  FEE_COD_BLOCKED: 'Thanh toán phí sàn',
   FEE_UNLOCKED: 'Xem tài chính',
+  SHOP_OFFICIAL: 'Nộp ký quỹ',
+  DEPOSIT_REQUIRED: 'Nộp ký quỹ',
+  DEPOSIT_COD_BLOCKED: 'Nộp ký quỹ',
+  DEPOSIT_PAID: 'Xem tài chính',
+  DEPOSIT_OFFSET: 'Xem tài chính',
+  DEPOSIT_RESTORED: 'Xem tài chính',
+  DEPOSIT_REFUNDED: 'Xem tài chính',
+  SHOP_CLOSED: 'Xem tài chính',
+  SHOP_REOPENED: 'Xem tài chính',
   FEE_CLAIM_REJECTED: 'Xem tài chính',
   VOUCHER_AWARDED: 'Xem mã giảm giá',
   SHOP_APPEAL_RESULT: 'Xem gian hàng',
@@ -32,6 +44,7 @@ const ACTION_LABELS = {
   ADMIN_RETURN_DISPUTE: 'Xử lý khiếu nại',
   ADMIN_PAYMENT_RECONCILE: 'Đối soát ngay',
   ADMIN_FEE_CLAIM: 'Xác nhận phí sàn',
+  ADMIN_DEPOSIT_REFUND: 'Hoàn ký quỹ',
 }
 const actionLabel = (type) => ACTION_LABELS[type] || 'Xem phiên'
 </script>

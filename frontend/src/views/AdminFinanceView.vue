@@ -13,6 +13,7 @@ import { formatPrice, formatSignedPrice } from '../composables/productPresentati
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import LedgerTable from '../components/LedgerTable.vue'
+import DepositRefunds from '../components/admin/DepositRefunds.vue'
 
 // Platform revenue (commission minus the platform vouchers it pays for), the fee each shop owes (paid by transfer
 // to the platform's QR code, reported by the seller and confirmed here) and what the platform owes each shop.
@@ -192,9 +193,10 @@ onMounted(load)
         </li>
       </ul>
       <p class="small text-secondary mt-2 mb-0">
-        Chỉ bấm "Đã nhận tiền" sau khi thấy khoản chuyển trong tài khoản ngân hàng của sàn. Gian
-        hàng bị khóa vì nợ phí sẽ tự mở lại khi đã nộp đủ phần quá hạn.
+        Chỉ bấm "Đã nhận tiền" sau khi thấy khoản chuyển trong tài khoản ngân hàng của sàn. Hạn chế
+        vì nợ phí (giảm hiển thị, chỉ nhận ZaloPay) tự gỡ khi gian hàng nộp đủ phần quá hạn.
       </p>
+      <DepositRefunds />
       <h2 class="h5 mt-4">Công nợ với gian hàng</h2>
       <p v-if="!data.shops.length">Không có gian hàng nào đang có công nợ.</p>
       <ul v-else class="finance-shops">

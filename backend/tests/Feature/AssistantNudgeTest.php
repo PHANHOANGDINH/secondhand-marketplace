@@ -218,9 +218,9 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame(1, app(AssistantNudgeService::class)->abandonedCarts());
     }
 
-    public function test_sellers_hear_about_the_fee_due_and_the_free_threshold_coming_up(): void
+    public function test_sellers_hear_about_the_official_threshold_coming_up_and_the_fee_due(): void
     {
-        config(['marketplace.fee_free_monthly_threshold' => '2000000', 'marketplace.fee_new_shop_free_months' => 0]);
+        config(['marketplace.official_shop_revenue_threshold' => '2000000', 'marketplace.fee_new_shop_free_months' => 0]);
         $this->travelTo('2026-10-15 03:00:00');
         $settle = function (string $subtotal): void {
             $order = Order::factory()->create(['subtotal' => $subtotal, 'discount_amount' => '0.00', 'payment_method' => PaymentMethod::COD]);
@@ -228,19 +228,29 @@ class AssistantNudgeTest extends TestCase
             $part->forceFill(['status' => ShopOrderStatus::COMPLETED, 'completed_at' => now()->subDays(4)])->save();
             app(CommissionService::class)->settleDue();
         };
+        $fees = app(PlatformFeeService::class);
         $settle('1500000.00');
+        $fees->enforce();
         $this->assertSame(0, $this->nudges($this->seller, AssistantNudgeType::FEE_THRESHOLD));
-        // 1.5M → 1.7M crosses 80 % of the 2M threshold: one word, once a month.
+        // 1.7M of a personal seller's month is past 80 % of the 2M threshold: one word, once a month.
         $settle('200000.00');
-        $settle('100000.00');
+        $fees->enforce();
+        $fees->enforce();
         $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_THRESHOLD));
+        $question = app(AssistantNudgeService::class)->present(AssistantNudge::where('type', AssistantNudgeType::FEE_THRESHOLD)->sole())['replies'][0]['question'];
+        $this->assertStringContainsString('ký quỹ 200.000 ₫', $question);
+        // Official from now on: the fee of the orders completed afterwards.
+        $settle('300000.00');
+        $fees->enforce();
+        $this->assertNotNull($this->shop->fresh()->official_at);
+        $this->travelTo('2026-10-25 03:00:00');
         $settle('1000000.00');
 
         $this->travelTo('2026-11-07 03:00:00');
-        app(PlatformFeeService::class)->enforce();
+        $fees->enforce();
         $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
         $this->assertSame(1, $this->seller->notifications()->where('type', 'FEE_DUE')->count());
-        app(PlatformFeeService::class)->enforce();
+        $fees->enforce();
         $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
     }
 }

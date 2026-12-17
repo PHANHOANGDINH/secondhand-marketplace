@@ -12,7 +12,6 @@ use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,13 +21,12 @@ use Illuminate\Support\Str;
  *
  * Platform commission and the balance with each shop (DECIMAL + BCMath).
  *  revenue    = items − the shop's own voucher − refunded returns
- *  commission = rate × the part of revenue that pays the fee, whole VND rounded down. Progressive by month: the
- *               shop's revenue settled this month (Vietnam time) up to the free threshold pays nothing; orders
- *               completed in the shop's first months pay nothing at all (config/marketplace.php).
+ *  commission = rate × revenue, whole VND rounded down; the rate is 0 for a personal seller, for orders completed
+ *               before the shop became official and in its first months as an official shop (config/marketplace.php).
  *  ZaloPay: the platform holds the money → it owes the shop revenue − commission; the fee is taken at once
  *           (fee_withheld), it is never a debt.
  *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission,
- *       which the shop owes (due monthly, offset first against unpaid ZaloPay money: PlatformFeeService).
+ *       which the shop owes (due monthly, offset against the deposit, then unpaid ZaloPay money: PlatformFeeService).
  * A shop order is settled once, after its return window, when no return is still open.
  * `amount` is the net change; position() keeps the two sides apart: what the platform still pays the shop (payout)
  * and the fee the shop still owes (fee). Rows settled before fee_withheld existed keep the old meaning: their whole
@@ -52,16 +50,15 @@ class CommissionService
     /**
      * Tính doanh thu, hoa hồng và số tiền phải trả của một phần đơn.
      *
-     * The settlement figures of one shop order part, given its refunded amount. `$feeBasis` is the part of the
-     * revenue that pays the fee (all of it when null), `$rate` the rate applied (the configured one when null).
+     * The settlement figures of one shop order part, given its refunded amount; `$rate` is the rate applied (the
+     * configured one when null).
      */
-    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds, ?string $feeBasis = null, ?string $rate = null): array
+    public static function figures(ShopOrder $part, PaymentMethod $method, string $refunds, ?string $rate = null): array
     {
         $rate ??= self::rate();
         $gross = bcsub((string) $part->subtotal, (string) $part->discount_shop, 2);
         $revenue = self::revenue($gross, $refunds);
-        $basis = $feeBasis === null || bccomp($feeBasis, $revenue, 2) > 0 ? $revenue : $feeBasis;
-        $commission = bcadd(bcmul($basis, $rate, 0), '0', 2);
+        $commission = bcadd(bcmul($revenue, $rate, 0), '0', 2);
         $subsidy = bcadd((string) $part->discount_platform, '0', 2);
         $amount = $method === PaymentMethod::ZALOPAY ? bcsub($revenue, $commission, 2) : bcsub($subsidy, $commission, 2);
 
@@ -74,41 +71,21 @@ class CommissionService
         return bccomp($refunds, $gross, 2) >= 0 ? '0.00' : bcsub($gross, $refunds, 2);
     }
 
-    /** Ngưỡng doanh thu tháng được miễn phí. */
-    public static function freeThreshold(): string
-    {
-        $threshold = (string) config('marketplace.fee_free_monthly_threshold');
-        abort_unless(preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $threshold) === 1, 500, 'Invalid fee-free threshold.');
-
-        return bcadd($threshold, '0', 2);
-    }
-
     /**
-     * Tỷ lệ và phần doanh thu chịu phí của một đơn sắp chốt.
+     * Tỷ lệ phí của một đơn sắp chốt.
      *
-     * The rate and the part of `$revenue` that pays the fee, for an order of `$shop` settled now. Called with the
-     * shop row locked, so two orders of one shop settled at once cannot both use the same free threshold.
-     *
-     * @return array{0: string, 1: string, 2: string|null} rate, fee basis, revenue settled this month before this
-     *                                                     order (null when no threshold applies)
+     * A personal seller pays nothing. An official shop pays the rate on the orders completed after it became
+     * official, except those completed in its first free months as an official shop (config/marketplace.php).
      */
-    private static function feeBasis(Shop $shop, ShopOrder $part, string $revenue): array
+    private static function feeRate(Shop $shop, ShopOrder $part): string
     {
+        $completed = $part->completed_at ?? now();
+        if ($shop->official_at === null || $completed->lessThan($shop->official_at)) {
+            return '0.0000';
+        }
         $months = max(0, (int) config('marketplace.fee_new_shop_free_months'));
-        if ($months > 0 && $shop->created_at !== null && ($part->completed_at ?? now())->lessThan($shop->created_at->copy()->addMonthsNoOverflow($months))) {
-            return ['0.0000', '0.00', null];
-        }
-        $threshold = self::freeThreshold();
-        if (bccomp($threshold, '0', 2) <= 0) {
-            return [self::rate(), $revenue, null];
-        }
-        $monthStart = CarbonImmutable::now(SellerReportRange::TIMEZONE)->startOfMonth()->utc()->format('Y-m-d H:i:s.u');
-        $before = bcadd((string) SellerLedgerEntry::where('shop_id', $shop->id)->where('type', SellerLedgerEntry::ORDER)->where('created_at', '>=', $monthStart)
-            ->selectRaw('COALESCE(SUM(GREATEST(gross - refunds, 0)), 0) AS revenue')->value('revenue'), '0', 2);
-        $after = bcadd($before, $revenue, 2);
-        $free = bccomp($before, $threshold, 2) > 0 ? $before : $threshold;
 
-        return [self::rate(), bccomp($after, $free, 2) > 0 ? bcsub($after, $free, 2) : '0.00', $before];
+        return $months > 0 && $completed->lessThan($shop->official_at->copy()->addMonthsNoOverflow($months)) ? '0.0000' : self::rate();
     }
 
     /**
@@ -136,13 +113,8 @@ class CommissionService
                     $locked = ShopOrder::whereKey($part->id)->lockForUpdate()->firstOrFail();
                     $shop = Shop::withTrashed()->whereKey($locked->shop_id)->lockForUpdate()->firstOrFail();
                     $refunds = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount'), '0', 2);
-                    $revenue = self::revenue(bcsub((string) $locked->subtotal, (string) $locked->discount_shop, 2), $refunds);
-                    [$rate, $basis, $before] = self::feeBasis($shop, $locked, $revenue);
                     SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
-                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, $basis, $rate)]);
-                    if ($before !== null) {
-                        app(AssistantNudgeService::class)->feeThreshold($shop, $before, bcadd($before, $revenue, 2), self::freeThreshold(), CarbonImmutable::now(SellerReportRange::TIMEZONE)->format('Y-m'));
-                    }
+                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, self::feeRate($shop, $locked))]);
                 });
                 $settled++;
             } catch (UniqueConstraintViolationException) {
@@ -188,8 +160,8 @@ class CommissionService
      * Ghi nhận một khoản chuyển khoản giữa sàn và gian hàng.
      *
      * Money moved outside the system (bank transfer). TO_SHOP: the platform paid the shop; FROM_SHOP: the shop paid
-     * the platform fee. The amount may not exceed what is owed in that direction. A shop suspended for an overdue
-     * fee reopens once that fee is paid.
+     * the platform fee. The amount may not exceed what is owed in that direction. Paying the overdue fee lifts the
+     * overdue steps.
      */
     public function recordPayment(User $admin, Shop $shop, array $data): SellerLedgerEntry
     {

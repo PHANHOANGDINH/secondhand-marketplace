@@ -33,7 +33,20 @@ class Shop extends Model
             'fee_listing_blocked_at' => 'datetime',
             'fee_hidden_at' => 'datetime',
             'trusted_at' => 'datetime',
+            'official_at' => 'datetime',
+            'deposit_due_at' => 'datetime',
+            'deposit_cod_blocked_at' => 'datetime',
+            'fee_demoted_at' => 'datetime',
+            'fee_cod_blocked_at' => 'datetime',
+            'closed_at' => 'datetime',
+            'deposit_refund_due_at' => 'datetime',
         ];
+    }
+
+    /** Có nhận đơn COD không: bị chặn khi thiếu ký quỹ quá hạn hoặc nợ phí tới bậc "chỉ ZaloPay". */
+    public function codAvailable(): bool
+    {
+        return $this->deposit_cod_blocked_at === null && $this->fee_cod_blocked_at === null;
     }
 
     public function owner(): BelongsTo

@@ -13,3 +13,16 @@ export const submitFeeClaim = async (form) =>
   (await mutate('post', 'seller/finance/fee-claims', form)).data
 export const decideFeeClaim = async (id, data) =>
   (await mutate('post', `admin/finance/fee-claims/${id}/decide`, data)).data
+// The official shop's deposit, paid through ZaloPay (the answer carries the ZaloPay page to open).
+export const startDeposit = async (amount) =>
+  (await mutate('post', 'seller/deposits', { amount })).data
+export const syncDeposit = async (id) => await mutate('post', `seller/deposits/${id}/query`)
+// Closing and reopening the shop (expected_status guards against a stale page).
+export const closeShop = async (reason) =>
+  (await mutate('post', 'seller/shop/close', { expected_status: 'ACTIVE', reason })).data
+export const reopenShop = async () =>
+  (await mutate('post', 'seller/shop/reopen', { expected_status: 'CLOSED' })).data
+// Closed shops whose deposit is due back; the administrator records the refund paid by hand.
+export const depositRefunds = async () => (await read('admin/deposits/refunds')).data
+export const refundDeposit = async (shopId, data) =>
+  (await mutate('post', `admin/deposits/${shopId}/refund`, data)).data

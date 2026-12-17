@@ -19,7 +19,7 @@ const SAFE_TARGETS = [
   /^\/admin\/products\?inspect=[1-9]\d*$/,
   /^\/admin\/payments\?reconciliation=1$/,
   /^\/admin\/orders\?order=[1-9]\d*$/,
-  /^\/admin\/finance\?claims=1$/,
+  /^\/admin\/finance\?(?:claims|deposits)=1$/,
 ]
 /** Chỉ cho mở các trang hợp lệ trong ứng dụng. */
 export function safeNotificationTarget(value) {

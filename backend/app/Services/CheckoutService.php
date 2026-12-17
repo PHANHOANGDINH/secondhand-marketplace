@@ -85,6 +85,9 @@ class CheckoutService
                             throw new CheckoutPlanChanged;
                         }
                     }
+                    if ($method === PaymentMethod::COD) {
+                        $this->locks->assertCodAllowed($shops);
+                    }
                     $categories = $this->locks->categories();
                     $products = Product::withTrashed()->whereIn('id', $items->pluck('product_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                     // Price negotiations: units held for other buyers, and this buyer's agreed prices.

@@ -51,7 +51,7 @@ class AuctionService
         $categories = Category::orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $product = Product::withTrashed()->whereKey($productId)->lockForUpdate()->firstOrFail();
         $visible = ! $product->trashed() && $product->status === ProductStatus::ACTIVE && $product->stock_quantity > 0
-            && ! $shop->trashed() && $shop->status === ShopStatus::ACTIVE && $shop->fee_hidden_at === null
+            && ! $shop->trashed() && $shop->status === ShopStatus::ACTIVE
             && isset($users[$shop->owner_id]) && ! $users[$shop->owner_id]->trashed() && $users[$shop->owner_id]->status === UserStatus::ACTIVE;
         $categoryId = $product->category_id;
         for ($depth = 0; $categoryId !== null && $depth < 3; $depth++) {
@@ -77,7 +77,6 @@ class AuctionService
                 abort_unless($actor, 403);
                 Gate::forUser($actor)->authorize('create', Auction::class);
                 abort_unless($shop->owner_id === $actor->id, 403, 'You do not own this product.');
-                PlatformFeeService::assertCanList($shop);
                 abort_unless($visible, 409, 'Product and shop must be publicly available.');
                 $time = CarbonImmutable::now();
                 $start = CarbonImmutable::parse($data['starts_at'])->utc();

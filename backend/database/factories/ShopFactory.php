@@ -23,4 +23,10 @@ class ShopFactory extends Factory
             'status' => Enums\ShopStatus::ACTIVE,
         ];
     }
+
+    /** Gian hàng chính thức (chịu phí sàn) từ một thời điểm. */
+    public function official(string $at = '2020-01-01 00:00:00'): static
+    {
+        return $this->state(['official_at' => $at]);
+    }
 }

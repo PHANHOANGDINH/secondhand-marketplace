@@ -128,41 +128,78 @@ class AssistantGreetingTest extends TestCase
         $this->greet('session-0000000000000003', null)->assertNoContent();
     }
 
-    public function test_auctions_opening_today_are_announced_naming_the_one_the_user_looked_at(): void
+    public function test_auctions_opening_within_a_day_are_announced_naming_the_one_the_user_looked_at(): void
     {
         $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'fee_demoted_at' => now()]);
-        $make = fn (Product $product, string $start): Auction => Auction::factory()->create(['product_id' => $product->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => $start, 'ends_at' => '2026-12-01 23:00:00']);
+        $make = fn (Product $product, string $start): Auction => Auction::factory()->create(['product_id' => $product->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => $start, 'ends_at' => '2026-12-03 23:00:00']);
         $first = $make($this->product(['name' => 'Đồng hồ cổ']), '2026-12-01 05:00:00');
-        $looked = $make($this->product(['name' => 'Bình gốm']), '2026-12-01 08:00:00');
-        // Tomorrow (Vietnam time) and a demoted shop's auction are not counted.
-        $make($this->product(['name' => 'Ngày mai']), '2026-12-01 18:00:00');
+        $looked = $make($this->product(['name' => 'Bình gốm']), '2026-12-01 18:00:00');
+        // Opening more than 24 hours from now, and a demoted shop's auction, are not counted.
+        $make($this->product(['name' => 'Ngày kia']), '2026-12-02 02:00:00');
         $make($this->product(['name' => 'Bị hạ hạng'], $other), '2026-12-01 06:00:00');
 
-        $guest = $this->greet('session-0000000000000001')->assertCreated();
+        // Even the welcome introduces the auctions: one more sentence, and their page in place of the third reply.
+        $guest = $this->greet('session-0000000000000001')->assertCreated()->assertJsonPath('data.type', 'greet_new')
+            ->assertJsonPath('data.message', 'Chào bạn! Mình là trợ lý của sàn. Bạn đang tìm món gì? Mình gợi ý giúp nhé. Sắp có 2 phiên đấu giá mở, sớm nhất là “Đồng hồ cổ” lúc 12:00.');
+        $this->assertSame(['Xem món mới', 'Tìm theo ngân sách', 'Xem phiên đấu giá'], array_column($guest->json('data.replies'), 'label'));
+        $this->assertSame('/auctions', $guest->json('data.replies.2.to'));
         $this->greet('session-0000000000000002')->assertCreated()->assertJsonPath('data.type', 'greet_auctions')
-            ->assertJsonPath('data.message', 'Sắp có 2 phiên đấu giá mở trong hôm nay, sớm nhất là “Đồng hồ cổ” lúc 12:00.')
+            ->assertJsonPath('data.message', 'Sắp có 2 phiên đấu giá mở trong 24 giờ tới, sớm nhất là “Đồng hồ cổ” lúc 12:00.')
             ->assertJsonPath('data.replies', [['label' => 'Xem lịch đấu giá', 'to' => '/auctions']]);
-        $this->assertSame('greet_new', $guest->json('data.type'));
 
         $user = User::factory()->create();
         $this->login($user);
         $this->getJson('/api/v1/products/'.$looked->product->slug)->assertOk();
         $this->greet('session-0000000000000003', null)->assertCreated()->assertJsonPath('data.type', 'greet_auctions')
-            ->assertJsonPath('data.message', 'Sắp có 2 phiên đấu giá mở trong hôm nay, có món “Bình gốm” bạn từng xem.')
+            ->assertJsonPath('data.message', 'Sắp có 2 phiên đấu giá mở trong 24 giờ tới, có món “Bình gốm” bạn từng xem.')
             ->assertJsonPath('data.replies.1', ['label' => 'Nhắc tôi', 'action' => 'remind', 'auction_id' => (string) $looked->id]);
         $this->assertNotSame((string) $first->id, (string) $looked->id);
     }
 
-    public function test_three_invitations_a_session_and_the_greeting_does_not_count(): void
+    public function test_five_invitations_a_session_and_the_greeting_does_not_count(): void
     {
         $this->login(User::factory()->create());
         $this->product();
         $this->greet('session-0000000000000001', null)->assertCreated();
-        foreach (['a', 'b', 'c'] as $keyword) {
+        foreach (['a', 'b', 'c', 'd', 'e'] as $keyword) {
             $this->ask('session-0000000000000001', ['type' => 'search_empty', 'keyword' => $keyword], null)->assertCreated();
         }
-        $this->ask('session-0000000000000001', ['type' => 'search_empty', 'keyword' => 'd'], null)->assertNoContent();
-        $this->ask('session-0000000000000002', ['type' => 'search_empty', 'keyword' => 'e'], null)->assertCreated();
+        $this->ask('session-0000000000000001', ['type' => 'search_empty', 'keyword' => 'f'], null)->assertNoContent();
+        $this->ask('session-0000000000000002', ['type' => 'search_empty', 'keyword' => 'g'], null)->assertCreated();
+    }
+
+    public function test_home_and_listing_pages_introduce_the_live_auction_ending_first_or_the_next_to_open(): void
+    {
+        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'fee_demoted_at' => now()]);
+        $spot = ['type' => 'auction_spotlight'];
+        // Nothing running or opening within a day: nothing to say.
+        Auction::factory()->create(['product_id' => $this->product(['name' => 'Xa lắm'])->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => '2026-12-03 01:00:00', 'ends_at' => '2026-12-03 05:00:00']);
+        $this->ask('session-0000000000000001', $spot)->assertNoContent();
+
+        $next = Auction::factory()->create(['product_id' => $this->product(['name' => 'Đèn dầu'])->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => '2026-12-01 13:00:00', 'ends_at' => '2026-12-01 15:00:00', 'start_price' => '200000.00', 'current_price' => '200000.00']);
+        $opening = $this->ask('session-0000000000000001', $spot)->assertCreated()->assertJsonPath('data.type', 'auction_spotlight')
+            ->assertJsonPath('data.message', 'Sắp có 1 phiên đấu giá mở, sớm nhất là “Đèn dầu” lúc 20:00, giá khởi điểm 200.000 ₫.');
+        // A guest has no "Nhắc tôi" (it needs an account).
+        $this->assertSame(['Xem phiên', 'Xem tất cả phiên'], array_column($opening->json('data.replies'), 'label'));
+        $this->assertSame('/auctions/'.$next->id, $opening->json('data.replies.0.to'));
+
+        // Running now comes first, the one ending soonest; a demoted shop's auction is never introduced.
+        Auction::factory()->create(['product_id' => $this->product(['name' => 'Bị hạ hạng'], $other)->id, 'starts_at' => '2026-12-01 01:00:00', 'ends_at' => '2026-12-01 02:00:00']);
+        Auction::factory()->create(['product_id' => $this->product(['name' => 'Radio'])->id, 'starts_at' => '2026-12-01 01:00:00', 'ends_at' => '2026-12-01 09:00:00']);
+        $live = Auction::factory()->create(['product_id' => $this->product(['name' => 'Bình gốm'])->id, 'starts_at' => '2026-12-01 01:00:00', 'ends_at' => '2026-12-01 03:00:00', 'start_price' => '100000.00', 'current_price' => '350000.00']);
+        $running = $this->ask('session-0000000000000002', $spot)->assertCreated()
+            ->assertJsonPath('data.message', 'Đang có 2 phiên đấu giá, phiên “Bình gốm” đang ở 350.000 ₫ và kết thúc lúc 10:00.');
+        $this->assertSame(['/auctions/'.$live->id, '/auctions'], array_column($running->json('data.replies'), 'to'));
+
+        // Greetings carry the running auction too (a guest who is no longer new hears the offers first).
+        Voucher::factory()->create();
+        $this->greet('session-0000000000000003')->assertCreated()->assertJsonPath('data.type', 'greet_offers')
+            ->assertJsonPath('data.message', 'Chào buổi sáng! Hôm nay có 1 ưu đãi khách hàng, bạn xem thử không? Đang có 2 phiên đấu giá, phiên “Bình gốm” kết thúc lúc 10:00.')
+            ->assertJsonPath('data.replies', [['label' => 'Xem ưu đãi', 'to' => '/my-vouchers'], ['label' => 'Xem phiên đấu giá', 'to' => '/auctions']]);
+
+        // Closed or put off: that kind rests for a day.
+        $this->withHeaders(['X-Guest-Key' => 'guest-key-000000000001'])->patchJson('/api/v1/assistant/nudges/'.$running->json('data.id'), ['event' => 'dismissed'])->assertOk();
+        $this->ask('session-0000000000000004', $spot)->assertNoContent();
     }
 
     public function test_product_pages_compare_with_the_average_and_announce_an_upcoming_auction(): void

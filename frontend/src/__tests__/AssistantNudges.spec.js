@@ -9,6 +9,7 @@ import AuctionWatchBar from '../components/auction/AuctionWatchBar.vue'
 import AdminAssistantView from '../views/AdminAssistantView.vue'
 import {
   DWELL_MS,
+  SPOTLIGHT_MS,
   resetAssistantNudges,
   useAssistantNudges,
 } from '../composables/useAssistantNudges'
@@ -81,7 +82,7 @@ it('the bubble shows the message, at most three quick replies, and "Để sau"',
   )
 })
 
-it('shows one bubble a page and three a visit, the rest wait for the next page', async () => {
+it('shows one bubble a page and five a visit, the rest wait for the next page', async () => {
   const nudges = await signIn(undefined, [nudge(1)])
   sessionStorage.setItem('passi-greeted', '1')
   nudges.pageChanged('/a')
@@ -97,20 +98,29 @@ it('shows one bubble a page and three a visit, the rest wait for the next page',
   realtime.handlers.AssistantNudgeCreated(nudge(2))
   realtime.handlers.AssistantNudgeCreated(nudge(3, 'outbid'))
   realtime.handlers.AssistantNudgeCreated(nudge(4, 'low_stock'))
+  realtime.handlers.AssistantNudgeCreated(nudge(5, 'fee_due'))
+  realtime.handlers.AssistantNudgeCreated(nudge(6, 'auction_ending'))
   expect(nudges.current.value).toBe(null)
-  await nudges.pageChanged('/b')
-  expect(nudges.current.value.id).toBe('2')
-  await nudges.pageChanged('/c')
-  expect(nudges.current.value.id).toBe('3')
-  await nudges.pageChanged('/d')
-  // Three bubbles this visit: no fourth, but a reminder asked for with "Nhắc tôi" still shows.
+  for (const [page, id] of [
+    ['/b', '2'],
+    ['/c', '3'],
+    ['/d', '4'],
+    ['/e', '5'],
+  ]) {
+    await nudges.pageChanged(page)
+    expect(nudges.current.value.id).toBe(id)
+  }
+  await nudges.pageChanged('/f')
+  // Five bubbles this visit: no sixth, but a reminder asked for with "Nhắc tôi" still shows.
   expect(nudges.current.value).toBe(null)
-  realtime.handlers.AssistantNudgeCreated(nudge(5, 'auction_opened'))
-  expect(nudges.current.value.id).toBe('5')
+  realtime.handlers.AssistantNudgeCreated(nudge(7, 'auction_opened'))
+  expect(nudges.current.value.id).toBe('7')
   await flushPromises()
   expect(calls('patch').map((config) => config.data.event)).toEqual([
     'shown',
     'clicked',
+    'shown',
+    'shown',
     'shown',
     'shown',
     'shown',
@@ -139,11 +149,11 @@ it('closing or "Để sau" rests that type for a day, in the browser and on the 
   expect(nudges.current.value.id).toBe('6')
 })
 
-it('asks about an upcoming auction at once and after 20 seconds on a product page, not with the switch off', async () => {
+it('asks about an upcoming auction at once and after 8 seconds on a product page, not with the switch off', async () => {
   vi.useFakeTimers()
   const nudges = await signIn()
   sessionStorage.setItem('passi-greeted', '1')
-  // No auction coming for this item (204), then the 20-second invitation.
+  // No auction coming for this item (204), then the 8-second invitation.
   api.request.mockImplementation(async (config) =>
     config.method === 'post' && config.data.type === 'product_dwell'
       ? { data: { data: nudge(9, 'product_dwell') } }
@@ -168,7 +178,7 @@ it('asks about an upcoming auction at once and after 20 seconds on a product pag
   // Leaving the page early: nothing.
   api.request.mockClear()
   nudges.pageChanged('/products/khac')
-  await nudges.pageChanged('/products')
+  await nudges.pageChanged('/orders')
   vi.advanceTimersByTime(DWELL_MS)
   await flushPromises()
   expect(dwell()).toHaveLength(0)
@@ -180,6 +190,39 @@ it('asks about an upcoming auction at once and after 20 seconds on a product pag
   nudges.offer(nudge(10))
   expect(calls('post')).toHaveLength(0)
   expect(nudges.current.value).toBe(null)
+})
+
+it('introduces an auction 5 seconds into the home and listing pages, not on other pages or after leaving', async () => {
+  vi.useFakeTimers()
+  const nudges = await signIn()
+  sessionStorage.setItem('passi-greeted', '1')
+  api.request.mockImplementation(async (config) =>
+    config.method === 'post' && config.data.type === 'auction_spotlight'
+      ? { data: { data: nudge(30, 'auction_spotlight') } }
+      : { data: '' },
+  )
+  const spot = () => calls('post').filter((config) => config.data.type === 'auction_spotlight')
+  await nudges.pageChanged('/')
+  vi.advanceTimersByTime(SPOTLIGHT_MS - 1)
+  expect(spot()).toHaveLength(0)
+  vi.advanceTimersByTime(1)
+  await flushPromises()
+  expect(spot()[0]).toMatchObject({
+    url: '/api/v1/assistant/nudges',
+    data: { type: 'auction_spotlight' },
+  })
+  expect(nudges.current.value.id).toBe('30')
+  // Leaving before the 5 seconds, and a page that is not a listing: nothing asked.
+  api.request.mockClear()
+  nudges.pageChanged('/products')
+  await nudges.pageChanged('/orders')
+  vi.advanceTimersByTime(SPOTLIGHT_MS)
+  await flushPromises()
+  expect(spot()).toHaveLength(0)
+  await nudges.pageChanged('/products')
+  vi.advanceTimersByTime(SPOTLIGHT_MS)
+  await flushPromises()
+  expect(spot()).toHaveLength(1)
 })
 
 it('a quick reply opens the chat and asks Passi the question it carries', async () => {

@@ -39,17 +39,45 @@ return [
     // Greetings by the time of day (Vietnam time): before 11:00, before 14:00, before 18:00, then the evening.
     'hello' => ['morning' => 'Chào buổi sáng', 'noon' => 'Chào buổi trưa', 'afternoon' => 'Chào buổi chiều', 'evening' => 'Chào buổi tối'],
     'greet_auctions' => [
-        'message' => 'Sắp có :count phiên đấu giá mở trong hôm nay, có món :name bạn từng xem.',
+        'message' => 'Sắp có :count phiên đấu giá mở trong 24 giờ tới, có món :name bạn từng xem.',
         'replies' => [
             ['label' => 'Xem lịch đấu giá', 'to' => '/auctions'],
             ['label' => 'Nhắc tôi', 'remind' => true, 'users' => true],
         ],
     ],
     'greet_auctions.any' => [
-        'message' => 'Sắp có :count phiên đấu giá mở trong hôm nay, sớm nhất là :name lúc :time.',
+        'message' => 'Sắp có :count phiên đấu giá mở trong 24 giờ tới, sớm nhất là :name lúc :time.',
         'replies' => [
             ['label' => 'Xem lịch đấu giá', 'to' => '/auctions'],
             ['label' => 'Nhắc tôi', 'remind' => true, 'users' => true],
+        ],
+    ],
+    // One more sentence any greeting carries when there is an auction to introduce (running now, or opening soon),
+    // with its quick reply in place of the greeting's third one.
+    'auction_line.live' => 'Đang có :spot_count phiên đấu giá, phiên :spot_name kết thúc lúc :spot_time.',
+    'auction_line.upcoming' => 'Sắp có :spot_count phiên đấu giá mở, sớm nhất là :spot_name lúc :spot_time.',
+    'auction_line.reply' => ['label' => 'Xem phiên đấu giá', 'to' => '/auctions'],
+    // Home and listing pages, a few seconds in: an auction worth a look.
+    'auction_spotlight' => [
+        'message' => 'Đang có :spot_count phiên đấu giá, phiên :spot_name đang ở :spot_price và kết thúc lúc :spot_time.',
+        'replies' => [
+            ['label' => 'Vào đặt giá', 'to' => '/auctions/:spot_id'],
+            ['label' => 'Xem tất cả phiên', 'to' => '/auctions'],
+        ],
+    ],
+    'auction_spotlight.live' => [
+        'message' => 'Đang có :spot_count phiên đấu giá, phiên :spot_name đang ở :spot_price và kết thúc lúc :spot_time.',
+        'replies' => [
+            ['label' => 'Vào đặt giá', 'to' => '/auctions/:spot_id'],
+            ['label' => 'Xem tất cả phiên', 'to' => '/auctions'],
+        ],
+    ],
+    'auction_spotlight.upcoming' => [
+        'message' => 'Sắp có :spot_count phiên đấu giá mở, sớm nhất là :spot_name lúc :spot_time, giá khởi điểm :spot_price.',
+        'replies' => [
+            ['label' => 'Nhắc tôi', 'remind' => true, 'users' => true],
+            ['label' => 'Xem phiên', 'to' => '/auctions/:spot_id'],
+            ['label' => 'Xem tất cả phiên', 'to' => '/auctions'],
         ],
     ],
     'product_dwell' => [

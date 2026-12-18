@@ -5,7 +5,10 @@
 // product dwell are browser rules: frontend src/composables/useAssistantNudges.js.
 return [
     // Invitations the browser may ask for in one browser session (the greeting is not counted).
-    'session_limit' => 3,
+    'session_limit' => 5,
+
+    // Auctions Passi introduces as "opening soon": those starting within these hours.
+    'auction_soon_hours' => 24,
     // "Rẻ hơn x% so với giá trung bình": said from this share below the average of the same category...
     'cheaper_percent' => 5,
     // ...when at least this many other listings are on sale in it.

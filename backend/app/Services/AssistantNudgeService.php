@@ -82,7 +82,7 @@ class AssistantNudgeService
     /**
      * Lời chào khi vào sàn: một lần mỗi phiên trình duyệt, đã hiển thị ngay.
      *
-     * A first visit gets the welcome; then, in order: the item seen last is still there, auctions opening today,
+     * A first visit gets the welcome; then, in order: the item seen last is still there, auctions opening within a day,
      * customer offers running (with a greeting for the time of day). Null when there is nothing to say.
      */
     public function greeting(?User $user, ?string $guest, string $session): ?AssistantNudge
@@ -98,7 +98,7 @@ class AssistantNudgeService
         $candidates = [
             Type::GREET_NEW->value => fn (): ?array => $first ? ['first' => true] : null,
             Type::GREET_RETURN->value => fn (): ?array => $user ? $this->returning($user) : null,
-            Type::GREET_AUCTIONS->value => fn (): ?array => $this->openingToday($user),
+            Type::GREET_AUCTIONS->value => fn (): ?array => $this->openingSoon($user),
             Type::GREET_OFFERS->value => fn (): ?array => $this->offers(),
         ];
         foreach (Type::greetings() as $type) {
@@ -107,6 +107,11 @@ class AssistantNudgeService
             }
             $payload = $candidates[$type->value]();
             if ($payload !== null) {
+                // Every greeting also introduces an auction (running now or opening soon), unless it is about auctions.
+                if ($type !== Type::GREET_AUCTIONS && ($spot = $this->spotlight($user)) !== null) {
+                    $payload = [...$payload, ...$spot];
+                }
+
                 return AssistantNudge::create(['user_id' => $user?->id, 'guest_key' => $user ? null : $guest, 'session_key' => $session,
                     'type' => $type, 'payload' => $payload, 'shown_at' => now()]);
             }
@@ -130,25 +135,65 @@ class AssistantNudgeService
         return [...$this->productPayload($product), 'user' => $user->name, 'count' => $count, ...($count === 0 ? ['variant' => 'alone'] : [])];
     }
 
-    /** Phiên đấu giá mở trong hôm nay (giờ Việt Nam), ưu tiên món người dùng từng xem rồi danh mục hay xem. */
-    private function openingToday(?User $user): ?array
+    /** Phiên đấu giá mở trong 24 giờ tới, ưu tiên món người dùng từng xem rồi danh mục hay xem. */
+    private function openingSoon(?User $user): ?array
     {
-        $now = now();
-        $endOfDay = $now->copy()->setTimezone(SellerReportRange::TIMEZONE)->endOfDay()->utc();
-        $auctions = app(AuctionService::class)->publicQuery()->where('status', AuctionStatus::SCHEDULED)
-            ->where('starts_at', '>', $now->format('Y-m-d H:i:s.u'))->where('starts_at', '<=', $endOfDay->format('Y-m-d H:i:s.u'))
-            ->with('product:id,name,slug,shop_id,category_id')->orderBy('starts_at')->orderBy('id')->limit(50)->get()
-            ->filter(fn (Auction $auction): bool => self::promotable((int) $auction->product->shop_id))->values();
+        $auctions = $this->auctions(AuctionStatus::SCHEDULED);
         if ($auctions->isEmpty()) {
             return null;
         }
-        $seen = $user ? UserActivity::where('user_id', $user->id)->where('action', UserActivityAction::VIEW_PRODUCT)->pluck('target_id')->map(fn ($id): int => (int) $id)->all() : [];
-        $categories = $seen === [] ? [] : Product::withTrashed()->whereIn('id', $seen)->pluck('category_id')->map(fn ($id): int => (int) $id)->all();
-        $viewed = $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product_id, $seen, true));
-        $pick = $viewed ?? $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product->category_id, $categories, true)) ?? $auctions->first();
+        [$pick, $viewed] = $this->pick($auctions, $user);
 
         return ['count' => $auctions->count(), 'auction_id' => (string) $pick->id, 'name' => $pick->product->name, 'time' => $this->clock($pick->starts_at),
             ...($viewed ? [] : ['variant' => 'any'])];
+    }
+
+    /**
+     * Phiên đấu giá công khai của gian hàng được giới thiệu: đang diễn ra (kết thúc sớm nhất trước) hoặc sắp mở
+     * trong cửa sổ cấu hình (mở sớm nhất trước).
+     */
+    private function auctions(AuctionStatus $status): Collection
+    {
+        $now = now()->format('Y-m-d H:i:s.u');
+        $query = app(AuctionService::class)->publicQuery()->where('status', $status)->with('product:id,name,slug,shop_id,category_id');
+        $query = $status === AuctionStatus::LIVE
+            ? $query->where('ends_at', '>', $now)->orderBy('ends_at')
+            : $query->where('starts_at', '>', $now)->where('starts_at', '<=', now()->addHours((int) config('assistant.auction_soon_hours'))->format('Y-m-d H:i:s.u'))->orderBy('starts_at');
+
+        return $query->orderBy('id')->limit(50)->get()->filter(fn (Auction $auction): bool => self::promotable((int) $auction->product->shop_id))->values();
+    }
+
+    /**
+     * Phiên hợp người dùng nhất: món họ từng xem, rồi cùng danh mục món đã xem, rồi phiên đầu danh sách.
+     *
+     * @return array{0: Auction, 1: ?Auction} the pick, and the auction of an item the user looked at (if any)
+     */
+    private function pick(Collection $auctions, ?User $user): array
+    {
+        $seen = $user ? UserActivity::where('user_id', $user->id)->where('action', UserActivityAction::VIEW_PRODUCT)->pluck('target_id')->map(fn ($id): int => (int) $id)->all() : [];
+        $categories = $seen === [] ? [] : Product::withTrashed()->whereIn('id', $seen)->pluck('category_id')->map(fn ($id): int => (int) $id)->all();
+        $viewed = $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product_id, $seen, true));
+
+        return [$viewed ?? $auctions->first(fn (Auction $auction): bool => in_array((int) $auction->product->category_id, $categories, true)) ?? $auctions->first(), $viewed];
+    }
+
+    /**
+     * Một phiên để Passi giới thiệu: đang diễn ra nếu có, không thì sắp mở. Null khi không có phiên nào.
+     *
+     * @return array{spot: string, spot_count: int, spot_id: string, spot_name: string, spot_time: string, spot_price: string}|null
+     */
+    private function spotlight(?User $user): ?array
+    {
+        $live = $this->auctions(AuctionStatus::LIVE);
+        $auctions = $live->isNotEmpty() ? $live : $this->auctions(AuctionStatus::SCHEDULED);
+        if ($auctions->isEmpty()) {
+            return null;
+        }
+        [$pick] = $this->pick($auctions, $user);
+        $running = $pick->status === AuctionStatus::LIVE;
+
+        return ['spot' => $running ? 'live' : 'upcoming', 'spot_count' => $auctions->count(), 'spot_id' => (string) $pick->id, 'spot_name' => $pick->product->name,
+            'spot_time' => $this->clock($running ? $pick->ends_at : $pick->starts_at), 'spot_price' => bcadd((string) ($running ? $pick->current_price : $pick->start_price), '0', 2)];
     }
 
     /** Số ưu đãi khách hàng (mã công khai của sàn) còn dùng được hôm nay, kèm lời chào theo buổi. */
@@ -192,6 +237,7 @@ class AssistantNudgeService
             Type::PRICE_HINT => $user ? $this->priceHint($data) : null,
             Type::AUCTION_UPCOMING => $this->upcoming($product()),
             Type::CART_COMBINE => $user ? $this->cart($user) : null,
+            Type::AUCTION_SPOTLIGHT => ($spot = $this->spotlight($user)) ? [...$spot, 'variant' => $spot['spot'], 'auction_id' => $spot['spot_id']] : null,
         };
         if ($payload === null || ($payload['keyword'] ?? null) === '') {
             return null;
@@ -354,8 +400,8 @@ class AssistantNudgeService
         foreach ($p as $key => $value) {
             $vars[':'.$key] = match (true) {
                 is_array($value) => implode(', ', $value),
-                in_array($key, ['price', 'old_price', 'low', 'high', 'amount', 'revenue', 'threshold', 'deposit'], true) => PlatformFeeService::money((string) $value),
-                $key === 'name' => '“'.$value.'”',
+                in_array($key, ['price', 'old_price', 'low', 'high', 'amount', 'revenue', 'threshold', 'deposit', 'spot_price'], true) => PlatformFeeService::money((string) $value),
+                in_array($key, ['name', 'spot_name'], true) => '“'.$value.'”',
                 default => (string) $value,
             };
         }
@@ -366,8 +412,15 @@ class AssistantNudgeService
             $side = bccomp($p['price'], (string) $p['high'], 2) > 0 ? 'high' : (bccomp($p['price'], (string) $p['low'], 2) < 0 ? 'low' : 'within');
             $vars[':note'] = strtr($templates['price_hint.notes'][$side], $vars);
         }
+        $message = strtr($entry['message'], $vars);
+        $choices = $entry['replies'];
+        if (isset($p['spot']) && in_array($nudge->type, Type::greetings(), true)) {
+            // A greeting that also introduces an auction: one more sentence, and its quick reply among the three.
+            $message .= ' '.strtr($templates['auction_line.'.$p['spot']], $vars);
+            $choices = [...array_slice($choices, 0, 2), $templates['auction_line.reply']];
+        }
         $replies = [];
-        foreach ($entry['replies'] as $reply) {
+        foreach ($choices as $reply) {
             if (($reply['users'] ?? false) && $nudge->user_id === null) {
                 continue;
             }
@@ -378,7 +431,7 @@ class AssistantNudgeService
             }];
         }
 
-        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => strtr($entry['message'], $vars),
+        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => $message,
             'replies' => $replies, 'created_at' => $nudge->created_at?->toISOString()];
     }
 

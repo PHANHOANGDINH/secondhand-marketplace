@@ -4,15 +4,18 @@ import { fetchGreeting, markNudge, pendingNudges, requestNudge } from '../api/as
 import { useAuthStore } from '../stores/auth'
 
 // A nudge is a short bubble by the chat button with quick replies (a page to open, "Nhắc tôi", or a question for
-// Passi: only that one asks Gemini). Passi greets once a visit (browser session), then makes at most three
+// Passi: only that one asks Gemini). Passi greets once a visit (browser session), then makes at most five
 // invitations a visit and one a page; never on the payment pages. A type the visitor closed or put off rests for
 // 24 hours (the server keeps the same rules; this copy saves asking). Guests are greeted too (the server knows
 // them by a key kept in the browser). Reminders asked for with "Nhắc tôi" always show. The account switch turns
 // all of it off.
-export const SESSION_LIMIT = 3
-export const DWELL_MS = 20_000
+export const SESSION_LIMIT = 5
+export const DWELL_MS = 8_000
 export const PRICE_PAUSE_MS = 1_500
-export const CART_PAUSE_MS = 3_000
+export const CART_PAUSE_MS = 1_500
+// Home and listing pages: a few seconds in, an auction running now or opening soon.
+export const SPOTLIGHT_MS = 5_000
+const SPOTLIGHT_PATHS = ['/', '/products']
 export const REST_MS = 24 * 60 * 60 * 1000
 const SHOWN_KEY = 'passi-nudges-shown'
 const GREETED_KEY = 'passi-greeted'
@@ -48,6 +51,7 @@ function createNudges() {
   let dwellTimer = null
   let priceTimer = null
   let cartTimer = null
+  let spotTimer = null
   let release = () => {}
 
   // Signed in with the switch on, or a guest once the session check is done.
@@ -117,6 +121,7 @@ function createNudges() {
     clearTimeout(dwellTimer)
     clearTimeout(priceTimer)
     clearTimeout(cartTimer)
+    clearTimeout(spotTimer)
     // A bubble belongs to its page: leaving hides it without counting as "dismissed".
     current.value = null
     if (await greet(to)) return
@@ -132,6 +137,10 @@ function createNudges() {
       }, DWELL_MS)
     } else if (to === '/cart' && auth.user)
       cartTimer = setTimeout(() => path === to && ask('cart_combine', {}, to), CART_PAUSE_MS)
+    else if (SPOTLIGHT_PATHS.includes(to))
+      spotTimer = setTimeout(() => {
+        if (path === to && document.visibilityState !== 'hidden') ask('auction_spotlight', {}, to)
+      }, SPOTLIGHT_MS)
   }
   const searchedEmpty = (keyword) =>
     keyword?.trim() ? ask('search_empty', { keyword: keyword.trim() }) : null

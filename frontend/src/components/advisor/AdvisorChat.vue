@@ -69,7 +69,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
-// Greeting and proactive suggestions: one greeting a visit, three invitations a visit, one bubble a page; the
+// Greeting and proactive suggestions: one greeting a visit, five invitations a visit, one bubble a page; the
 // hello bubble waits while one is up.
 const nudges = useAssistantNudges()
 const nudge = nudges.current

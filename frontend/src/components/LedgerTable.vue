@@ -47,9 +47,11 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
             </template>
             <template v-else>
               {{
-                Number(row.amount) < 0
-                  ? 'Sàn chuyển tiền cho gian hàng'
-                  : 'Gian hàng thanh toán phí sàn'
+                Number(row.amount) > 0
+                  ? 'Phí sàn trừ vào ký quỹ'
+                  : row.reference?.startsWith('BU-KQ-')
+                    ? 'Chuyển vào ký quỹ (bù ký quỹ)'
+                    : 'Sàn chuyển tiền cho gian hàng'
               }}
               <small class="d-block text-secondary"
                 >Mã {{ row.reference }}<template v-if="row.note"> · {{ row.note }}</template></small

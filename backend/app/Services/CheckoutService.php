@@ -85,6 +85,7 @@ class CheckoutService
                             throw new CheckoutPlanChanged;
                         }
                     }
+                    $this->locks->assertTakingOrders($shops);
                     if ($method === PaymentMethod::COD) {
                         $this->locks->assertCodAllowed($shops);
                     }

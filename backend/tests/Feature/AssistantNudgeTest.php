@@ -219,9 +219,9 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame(1, app(AssistantNudgeService::class)->abandonedCarts());
     }
 
-    public function test_sellers_hear_about_the_official_threshold_coming_up_and_the_fee_due(): void
+    public function test_sellers_hear_about_the_official_threshold_coming_up_and_the_deposit_never_a_fee_due(): void
     {
-        config(['marketplace.official_shop_revenue_threshold' => '2000000', 'marketplace.fee_new_shop_free_months' => 0]);
+        config(['marketplace.official_shop_revenue_threshold' => '2000000']);
         $this->travelTo('2026-10-15 03:00:00');
         $settle = function (string $subtotal): void {
             $order = Order::factory()->create(['subtotal' => $subtotal, 'discount_amount' => '0.00', 'payment_method' => PaymentMethod::COD]);
@@ -240,19 +240,21 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_THRESHOLD));
         $question = app(AssistantNudgeService::class)->present(AssistantNudge::where('type', AssistantNudgeType::FEE_THRESHOLD)->sole())['replies'][0]['question'];
         $this->assertStringContainsString('ký quỹ 200.000 ₫', $question);
-        // Official from now on: the fee of the orders completed afterwards.
+        // Official from now on: the deposit is asked for, once; each later fee comes out of it.
         $settle('300000.00');
         $fees->enforce();
         $this->assertNotNull($this->shop->fresh()->official_at);
+        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::DEPOSIT_LOW));
         $this->travelTo('2026-10-25 03:00:00');
         $settle('1000000.00');
 
+        // Nothing is ever owed, so there is no fee to remind of.
         $this->travelTo('2026-11-07 03:00:00');
         $fees->enforce();
-        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
-        $this->assertSame(1, $this->seller->notifications()->where('type', 'FEE_DUE')->count());
         $fees->enforce();
-        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
+        $this->assertSame(0, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
+        $this->assertSame(0, $this->seller->notifications()->where('type', 'FEE_DUE')->count());
+        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::DEPOSIT_LOW));
     }
 
     public function test_shown_invitations_are_looked_up_by_person_or_guest_kind_and_time(): void

@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Events\NotificationCreated;
 use App\Http\Resources\NotificationResource;
-use App\Models\FeePaymentClaim;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Report;
@@ -60,12 +59,6 @@ class AdminNotificationService
     public function depositRefund(Shop $shop, string $amount): void
     {
         $this->send('ADMIN_DEPOSIT_REFUND', 'deposit-refund:'.$shop->id.':'.$shop->closed_at?->format('YmdHisu'), "Gian hàng \"{$shop->name}\" đã đóng, cần hoàn ".PlatformFeeService::money($amount).' ký quỹ cho người bán.', '/admin/finance?deposits=1');
-    }
-
-    /** Báo người bán đã chuyển khoản phí sàn, cần đối chiếu. */
-    public function feeClaim(FeePaymentClaim $claim, Shop $shop, string $amount): void
-    {
-        $this->send('ADMIN_FEE_CLAIM', 'fee-claim:'.$claim->id, "Gian hàng \"{$shop->name}\" báo đã chuyển khoản {$amount} phí sàn, cần đối chiếu.", '/admin/finance?claims=1');
     }
 
     /** Ghi một thông báo cho từng quản trị viên, không gửi trùng. */

@@ -7,7 +7,6 @@ use App\Http\Requests\Domain;
 use App\Http\Resources\ManagedShopResource;
 use App\Models\Shop;
 use App\Models\ShopDepositPayment;
-use App\Services\CommissionService;
 use App\Services\ShopClosureService;
 use App\Services\ShopDepositService;
 use Illuminate\Http\JsonResponse;
@@ -50,7 +49,7 @@ class ShopDepositController extends Controller
     public function refunds(Domain\DomainRequest $request): array
     {
         return ['data' => array_map(fn (array $row): array => ['shop' => ['id' => (string) $row['shop']->id, 'name' => $row['shop']->name, 'slug' => $row['shop']->slug],
-            'balance' => $row['balance'], 'fee_owed' => $row['fee_owed'], 'closed_at' => $row['shop']->closed_at?->toISOString(), 'refund_due_at' => $row['shop']->deposit_refund_due_at?->toISOString()], ShopDepositService::refundsDue())];
+            'balance' => $row['balance'], 'closed_at' => $row['shop']->closed_at?->toISOString(), 'refund_due_at' => $row['shop']->deposit_refund_due_at?->toISOString()], ShopDepositService::refundsDue())];
     }
 
     /** Ghi nhận đã hoàn ký quỹ. */
@@ -58,7 +57,7 @@ class ShopDepositController extends Controller
     {
         $entry = $deposits->refund($request->user(), $shop, $request->validated());
 
-        return response()->json(['data' => ['id' => (string) $entry->id, 'amount' => bcmul((string) $entry->amount, '-1', 2), 'reference' => $entry->reference, 'balance' => ShopDepositService::balance($shop->id), 'fee_owed' => CommissionService::position($shop->id)['fee']]], 201);
+        return response()->json(['data' => ['id' => (string) $entry->id, 'amount' => bcmul((string) $entry->amount, '-1', 2), 'reference' => $entry->reference, 'balance' => ShopDepositService::balance($shop->id)]], 201);
     }
 
     /** Dữ liệu một lượt nộp (chỉ đường dẫn thanh toán của ZaloPay). */

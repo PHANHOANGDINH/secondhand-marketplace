@@ -4,11 +4,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { closeShop, reopenShop, startDeposit, syncDeposit } from '../../api/finance.api'
 import { domainError } from '../../api/domain.api'
-import { formatPrice } from '../../composables/productPresentation'
+import { formatPrice, formatSignedPrice } from '../../composables/productPresentation'
 
-// A personal seller pays no fee and no deposit. Reaching the monthly threshold makes the shop official: the fee on
-// later orders (after the free months) and a deposit paid through ZaloPay within the grace days, or ZaloPay orders
-// only (the shop is never locked). A closed shop's deposit is held, then refunded less the fee still owed.
+// A personal seller pays no fee and no deposit. Reaching the monthly threshold makes the shop official: a deposit
+// paid through ZaloPay within the grace days, from which the fee of each later order is taken. Below the low mark the
+// platform tops it up from the shop's ZaloPay money; if that is not enough the seller tops it up within the grace
+// days, or the shop takes no new orders (never locked). A closed shop's deposit is held, then what is left refunded.
 const props = defineProps({ data: { type: Object, required: true } })
 const emit = defineEmits(['changed'])
 const route = useRoute(),
@@ -36,11 +37,8 @@ const busyWork = computed(() => left.value.orders + left.value.returns + left.va
 const day = (value) => (value ? new Date(value).toLocaleDateString('vi-VN') : '')
 const moment = (value) =>
   value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : ''
-const freeUntil = computed(() =>
-  props.data.fee_free_until && new Date(props.data.fee_free_until) > new Date()
-    ? day(props.data.fee_free_until)
-    : '',
-)
+// The deposit can go below zero when one fee is larger than what is left.
+const money = (value) => formatSignedPrice(value, { plus: false })
 const whole = (value) => String(value || '').replace(/\.00$/, '')
 watch(
   shortfall,
@@ -114,31 +112,29 @@ onMounted(async () => {
       </div>
       <p class="small text-secondary" data-tier-progress>
         Doanh thu đơn hoàn tất tháng này {{ formatPrice(data.month_revenue) }} /
-        {{ formatPrice(policy.official_threshold) }}. Khi đạt ngưỡng, gian hàng thành gian hàng
-        chính thức: phí sàn {{ percent }} cho các đơn hoàn tất sau đó<template
-          v-if="policy.new_shop_free_months > 0"
-        >
-          (miễn phí {{ policy.new_shop_free_months }} tháng đầu)</template
-        >, ký quỹ tối thiểu {{ formatPrice(policy.deposit_minimum) }} nộp trong
-        {{ policy.deposit_grace_days }} ngày.
+        {{ formatPrice(policy.official_threshold) }}. Khi đạt ngưỡng, gian hàng lên gian hàng chính
+        thức: nộp {{ formatPrice(policy.deposit_minimum) }} ký quỹ trong
+        {{ policy.deposit_grace_days }} ngày, phí sàn {{ percent }} của các đơn hoàn tất sau đó được
+        trừ dần vào ký quỹ.
       </p>
     </template>
     <template v-else>
       <p class="mb-2" data-tier="official">
         <strong>Gian hàng chính thức</strong> từ ngày {{ day(shop.official_at) }}. Phí sàn
-        {{ percent }} các đơn hoàn tất từ ngày này<template v-if="freeUntil"
-          >, miễn phí đến hết ngày {{ freeUntil }}</template
-        >.
+        {{ percent }} các đơn hoàn tất từ ngày này được trừ dần vào ký quỹ.
       </p>
       <div class="deposit-box" data-deposit>
         <p class="mb-1">
-          Ký quỹ: <strong>{{ formatPrice(deposit.balance) }}</strong> (tối thiểu
-          {{ formatPrice(deposit.minimum) }})
+          Ký quỹ còn: <strong>{{ money(deposit.balance) }}</strong> (mức nạp
+          {{ formatPrice(deposit.minimum) }}, dưới {{ formatPrice(deposit.low) }} phải nạp thêm)
         </p>
-        <p v-if="shortfall > 0" class="text-danger small mb-2" data-deposit-shortfall>
-          Còn thiếu {{ formatPrice(deposit.shortfall)
-          }}<template v-if="deposit.due_at"> , cần nộp trước {{ moment(deposit.due_at) }}</template
-          >. Quá hạn gian hàng chỉ nhận đơn thanh toán ZaloPay (không bị khóa).
+        <p v-if="deposit.due_at" class="text-danger small mb-2" data-deposit-shortfall>
+          Cần nộp thêm {{ formatPrice(deposit.shortfall) }} trước {{ moment(deposit.due_at) }}. Quá
+          hạn gian hàng tạm ngưng nhận đơn mới cho tới khi nộp đủ (không bị khóa).
+        </p>
+        <p v-else-if="shortfall > 0" class="small text-secondary mb-2" data-deposit-topup>
+          Bạn có thể nạp thêm {{ formatPrice(deposit.shortfall) }} để ký quỹ đủ
+          {{ formatPrice(deposit.minimum) }}.
         </p>
         <form v-if="shortfall > 0" class="deposit-form" @submit.prevent="pay">
           <label for="deposit-amount" class="form-label small">Số tiền nộp (₫)</label>
@@ -158,13 +154,14 @@ onMounted(async () => {
         </form>
       </div>
     </template>
-    <ul v-if="!shop.cod_available || shop.demoted" class="small mb-0 tier-limits" data-tier-limits>
-      <li v-if="shop.deposit_cod_blocked">Chỉ nhận đơn ZaloPay cho tới khi nộp đủ ký quỹ.</li>
-      <li v-if="shop.fee_cod_blocked">
-        Chỉ nhận đơn ZaloPay vì phí sàn quá hạn; thanh toán đủ để nhận COD lại.
-      </li>
-      <li v-if="shop.demoted">Gian hàng đang bị giảm hiển thị vì phí sàn quá hạn.</li>
-    </ul>
+    <p
+      v-if="!shop.taking_orders"
+      class="alert alert-danger small mb-0 tier-limits"
+      data-tier-limits
+    >
+      Gian hàng đang tạm ngưng nhận đơn mới vì chưa nộp đủ ký quỹ đúng hạn. Sản phẩm vẫn hiển thị;
+      nộp đủ ký quỹ để nhận đơn trở lại.
+    </p>
 
     <h3 class="h6 mt-3">Đóng hoặc mở lại gian hàng</h3>
     <template v-if="closed">
@@ -172,12 +169,9 @@ onMounted(async () => {
         Gian hàng đã đóng ngày {{ day(shop.closed_at) }}.<template
           v-if="shop.deposit_refund_due_at && Number(deposit.balance) > 0"
         >
-          Ký quỹ được giữ đến {{ moment(shop.deposit_refund_due_at) }}, sau đó sàn hoàn phần còn lại
-          sau khi trừ phí còn nợ.</template
-        >
-        Mở lại cần thanh toán hết phí sàn còn nợ<template v-if="shop.official">
-          và nộp đủ ký quỹ</template
-        >.
+          Ký quỹ được giữ đến {{ moment(shop.deposit_refund_due_at) }}, sau đó sàn hoàn lại phần còn
+          lại.</template
+        ><template v-if="shop.official"> Mở lại cần nộp đủ ký quỹ.</template>
       </p>
       <button
         type="button"
@@ -198,8 +192,7 @@ onMounted(async () => {
         Đóng gian hàng sẽ ẩn gian hàng và mọi tin đang bán.<template
           v-if="Number(deposit.balance) > 0"
         >
-          Ký quỹ được giữ {{ policy.refund_hold_days }} ngày rồi hoàn lại sau khi trừ phí còn
-          nợ.</template
+          Ký quỹ được giữ {{ policy.refund_hold_days }} ngày rồi hoàn lại phần còn lại.</template
         >
       </p>
       <button
@@ -254,7 +247,5 @@ onMounted(async () => {
 }
 .tier-limits {
   margin-top: 0.75rem;
-  padding-left: 1.1rem;
-  color: var(--bs-danger-text-emphasis);
 }
 </style>

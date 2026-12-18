@@ -30,6 +30,8 @@ const ACTION_LABELS = {
   SHOP_OFFICIAL: 'Nộp ký quỹ',
   DEPOSIT_REQUIRED: 'Nộp ký quỹ',
   DEPOSIT_COD_BLOCKED: 'Nộp ký quỹ',
+  DEPOSIT_ORDERS_BLOCKED: 'Nộp ký quỹ',
+  DEPOSIT_TRANSFER: 'Xem tài chính',
   DEPOSIT_PAID: 'Xem tài chính',
   DEPOSIT_OFFSET: 'Xem tài chính',
   DEPOSIT_RESTORED: 'Xem tài chính',

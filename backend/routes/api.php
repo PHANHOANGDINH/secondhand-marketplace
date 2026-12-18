@@ -208,9 +208,6 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     // Platform commission and the balance between the platform and each shop.
     Route::get('/seller/finance', [FinanceController::class, 'seller']);
     // The platform fee is paid by bank transfer to the platform's QR code, then reported for an administrator to confirm.
-    Route::get('/seller/finance/fee-qr', [FinanceController::class, 'feeQr']);
-    Route::post('/seller/finance/fee-claims', [FinanceController::class, 'submitFeeClaim']);
-    Route::get('/finance/fee-claims/{feePaymentClaim}/receipt', [FinanceController::class, 'feeClaimReceipt']);
     // The official shop's deposit (ZaloPay), and closing or reopening the shop.
     Route::post('/seller/deposits', [ShopDepositController::class, 'store'])->middleware('throttle:payment');
     Route::post('/seller/deposits/{depositPayment}/query', [ShopDepositController::class, 'sync'])->whereNumber('depositPayment')->middleware('throttle:payment');
@@ -225,7 +222,6 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/finance', [FinanceController::class, 'admin']);
         Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
-        Route::post('/finance/fee-claims/{feePaymentClaim}/decide', [FinanceController::class, 'decideFeeClaim']);
         Route::get('/deposits/refunds', [ShopDepositController::class, 'refunds']);
         Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);
         Route::post('/deposits/{shop}/refund', [ShopDepositController::class, 'refund'])->withTrashed();

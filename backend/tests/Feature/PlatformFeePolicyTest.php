@@ -8,6 +8,7 @@ use App\Enums\ProductStatus;
 use App\Enums\ShopOrderStatus;
 use App\Enums\ShopStatus;
 use App\Models\Address;
+use App\Models\AuditLog;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Order;
@@ -19,6 +20,7 @@ use App\Models\ShopDepositEntry;
 use App\Models\ShopDepositPayment;
 use App\Models\ShopOrder;
 use App\Models\User;
+use App\Services\AssistantNudgeService;
 use App\Services\CommissionService;
 use App\Services\PlatformFeeService;
 use App\Services\ShopDepositService;
@@ -32,11 +34,12 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * Hai hạng người bán, ký quỹ gian hàng chính thức, cấn trừ, đóng/mở lại gian hàng và huy hiệu uy tín.
+ * Hai hạng người bán, ký quỹ trả trước, trừ phí dần, đóng/mở lại gian hàng và huy hiệu uy tín.
  *
- * Personal sellers pay nothing; reaching the monthly threshold makes a shop official (fee on later orders, free
- * months first, a deposit within the grace days or ZaloPay only). Fees are offset against the deposit, then ZaloPay
- * money; a closed shop's deposit is held, then refunded less the fee still owed.
+ * Personal sellers pay nothing; reaching the monthly threshold makes a shop official: a deposit within the grace
+ * days, from which each later order's fee is taken. Below the low mark the platform tops it up from the shop's
+ * ZaloPay money; if that is not enough the seller tops it up within the grace days, or the shop takes no new orders.
+ * A closed shop's deposit is held, then what is left refunded.
  */
 class PlatformFeePolicyTest extends TestCase
 {
@@ -54,8 +57,8 @@ class PlatformFeePolicyTest extends TestCase
         $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['marketplace.platform_fee_rate' => '0.03', 'marketplace.official_shop_revenue_threshold' => '2000000', 'marketplace.shop_deposit_min' => '200000',
-            'marketplace.shop_deposit_grace_days' => 7, 'marketplace.shop_deposit_refund_hold_days' => 15, 'marketplace.fee_new_shop_free_months' => 3,
-            'marketplace.fee_overdue_steps' => '0,7,15', 'marketplace.trusted_shop_periods' => 2,
+            'marketplace.shop_deposit_low' => '50000', 'marketplace.shop_deposit_grace_days' => 7, 'marketplace.shop_deposit_refund_hold_days' => 15,
+            'marketplace.trusted_shop_periods' => 3,
             'zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create',
             'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.deposit_redirect_url' => 'http://localhost:5173/seller/finance', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
         Http::swap(new Factory);
@@ -73,10 +76,9 @@ class PlatformFeePolicyTest extends TestCase
         $this->actingAs($user, 'web');
     }
 
-    /** The shop, official long ago and past its free months: the rate on every order. */
+    /** The shop, official long ago: the rate on every order. */
     private function official(): void
     {
-        config(['marketplace.fee_new_shop_free_months' => 0]);
         $this->shop->forceFill(['official_at' => '2020-01-01 00:00:00'])->save();
     }
 
@@ -94,14 +96,9 @@ class PlatformFeePolicyTest extends TestCase
         return SellerLedgerEntry::where('shop_order_id', $part->id)->firstOrFail();
     }
 
-    private function pay(Shop $shop, string $amount, string $reference): void
-    {
-        app(CommissionService::class)->recordPayment($this->admin, $shop, ['direction' => 'FROM_SHOP', 'amount' => $amount, 'reference' => $reference]);
-    }
-
     private function counts(array $counts = []): array
     {
-        return [...['released' => 0, 'official' => 0, 'offset' => 0, 'reminded' => 0, 'demoted' => 0, 'zalopay_only' => 0, 'deposit_blocked' => 0, 'refunds_due' => 0, 'trusted' => 0], ...$counts];
+        return [...['released' => 0, 'official' => 0, 'charged' => 0, 'deposit_blocked' => 0, 'refunds_due' => 0, 'trusted' => 0], ...$counts];
     }
 
     /** The seller pays a deposit through ZaloPay; the gateway confirms it by callback. */
@@ -163,9 +160,10 @@ class PlatformFeePolicyTest extends TestCase
         $this->assertSame(1, $this->seller->notifications()->where('type', 'DEPOSIT_REQUIRED')->count());
         $this->login($this->seller);
         $this->getJson('/api/v1/seller/finance')->assertOk()->assertJsonPath('data.shop.official', true)->assertJsonPath('data.month_revenue', '2000000.00')
-            ->assertJsonPath('data.deposit.shortfall', '200000.00')->assertJsonPath('data.shop.cod_available', true)->assertJsonPath('data.policy.official_threshold', '2000000.00');
+            ->assertJsonPath('data.deposit.shortfall', '200000.00')->assertJsonPath('data.shop.taking_orders', true)->assertJsonPath('data.policy.official_threshold', '2000000.00')
+            ->assertJsonPath('data.policy.deposit_low', '50000.00');
 
-        // Within the grace days COD still works; one minute after, ZaloPay only (never locked).
+        // Within the grace days orders still come; one minute after, no new order at all (never locked).
         $this->travelTo('2026-10-27 02:59:00');
         $this->assertSame(0, $fees->enforce()['deposit_blocked']);
         $this->checkout()->assertCreated();
@@ -173,10 +171,15 @@ class PlatformFeePolicyTest extends TestCase
         $this->assertSame($this->counts(['deposit_blocked' => 1]), $fees->enforce());
         $this->assertSame($this->counts(), $fees->enforce());
         $this->assertSame(ShopStatus::ACTIVE, $this->shop->fresh()->status);
-        $this->assertSame(1, $this->seller->notifications()->where('type', 'DEPOSIT_COD_BLOCKED')->count());
-        $this->checkout()->assertConflict()->assertJsonPath('code', 'COD_UNAVAILABLE');
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'DEPOSIT_ORDERS_BLOCKED')->count());
+        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'entity_id' => $this->shop->id, 'action' => 'shop.deposit_orders_blocked']);
+        $this->checkout()->assertConflict()->assertJsonPath('code', 'SHOP_NOT_TAKING_ORDERS');
+        $this->checkout('ZALOPAY')->assertConflict()->assertJsonPath('code', 'SHOP_NOT_TAKING_ORDERS');
+        // Its products stay on show; Passi does not offer it.
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertOk();
+        $this->assertFalse(AssistantNudgeService::promotable($this->shop->id));
 
-        // Less than the shortfall is refused; the deposit through ZaloPay brings COD back. A repeated callback adds nothing.
+        // Less than the shortfall is refused; the deposit through ZaloPay brings the orders back. A repeated callback adds nothing.
         $this->login($this->seller);
         $this->postJson('/api/v1/seller/deposits', ['amount' => '150000'])->assertUnprocessable();
         $payment = $this->deposit('200000.00');
@@ -187,67 +190,79 @@ class PlatformFeePolicyTest extends TestCase
         $shop = $this->shop->fresh();
         $this->assertNull($shop->deposit_cod_blocked_at);
         $this->assertNull($shop->deposit_due_at);
-        $this->assertDatabaseHas('audit_logs', ['entity_id' => $shop->id, 'action' => 'shop.deposit_cod_restored']);
+        $this->assertDatabaseHas('audit_logs', ['entity_id' => $shop->id, 'action' => 'shop.deposit_orders_restored']);
         $this->checkout()->assertCreated();
         $this->login($this->seller);
         $this->postJson('/api/v1/seller/deposits', ['amount' => '200000'])->assertConflict();
     }
 
-    public function test_the_fee_applies_to_orders_completed_after_becoming_official_and_after_the_free_months(): void
+    public function test_the_fee_applies_to_orders_completed_after_becoming_official_and_is_taken_from_the_deposit(): void
     {
         $this->shop->forceFill(['official_at' => '2026-03-15 00:00:00'])->save();
         $this->travelTo('2026-10-20 03:00:00');
-        // Before becoming official, and in the three free months after: no fee.
-        $this->assertSame(['0.0000', '0.00'], [$this->settle('1000000.00', completedAt: '2026-03-14 23:59:59')->commission_rate, $this->settle('1000000.00', completedAt: '2026-03-14 23:59:59')->commission]);
-        $this->assertSame('0.00', $this->settle('1000000.00', completedAt: '2026-06-14 23:59:59')->commission);
-        $entry = $this->settle('1000000.00', completedAt: '2026-06-15 00:00:00');
+        $this->deposit('200000.00');
+        // Before becoming official: no fee. From then on (no free months): the rate, out of the deposit at once.
+        $before = $this->settle('1000000.00', completedAt: '2026-03-14 23:59:59');
+        $this->assertSame(['0.0000', '0.00'], [$before->commission_rate, $before->commission]);
+        $entry = $this->settle('1000000.00', completedAt: '2026-03-15 00:00:00');
         $this->assertSame(['0.0300', '30000.00'], [$entry->commission_rate, $entry->commission]);
-        // ZaloPay: withheld at once.
+        $this->assertSame('170000.00', ShopDepositService::balance($this->shop->id));
+        $offset = ShopDepositEntry::where('type', ShopDepositEntry::OFFSET)->sole();
+        $this->assertSame(['-30000.00', 'PHI-'.$entry->shop_order_id], [$offset->amount, $offset->reference]);
+        $this->assertSame('30000.00', SellerLedgerEntry::where('type', SellerLedgerEntry::PAYMENT)->where('reference', $offset->reference)->sole()->amount);
+        // ZaloPay the same way: the platform pays the whole revenue.
         $online = $this->settle('1000000.00', PaymentMethod::ZALOPAY, completedAt: '2026-10-01 00:00:00');
-        $this->assertTrue($online->fee_withheld);
-        $this->assertSame(['payout' => '970000.00', 'fee' => '30000.00', 'balance' => '940000.00'], CommissionService::position($this->shop->id));
+        $this->assertFalse($online->fee_withheld);
+        $this->assertSame(['payout' => '1000000.00', 'fee' => '0.00', 'balance' => '1000000.00'], CommissionService::position($this->shop->id));
+        $this->assertSame('140000.00', ShopDepositService::balance($this->shop->id));
+        // Above the low mark: nothing to top up yet.
+        $this->assertNull($this->shop->fresh()->deposit_due_at);
     }
 
-    public function test_the_due_fee_is_offset_against_the_deposit_then_a_top_up_is_required(): void
+    public function test_below_the_low_mark_zalopay_money_tops_the_deposit_up_else_the_seller_must_within_the_grace_days(): void
     {
         $this->official();
         $fees = app(PlatformFeeService::class);
         $this->travelTo('2026-10-01 03:00:00');
         $this->deposit('200000.00');
         $this->travelTo('2026-10-15 03:00:00');
+        // 150,000: down to exactly the low mark, still fine.
+        $this->settle('5000000.00');
+        $this->assertSame('50000.00', ShopDepositService::balance($this->shop->id));
+        $this->assertNull($this->shop->fresh()->deposit_due_at);
+        // 30,000 more: 20,000 left and no ZaloPay money to top it up: back to 200,000 within 7 days.
         $this->settle('1000000.00');
-        $this->settle('100000.00', PaymentMethod::ZALOPAY);
-
-        // Covered by deposit + ZaloPay money: no reminder.
-        $this->travelTo('2026-11-07 03:00:00');
-        $this->assertSame(0, $fees->enforce()['reminded']);
-        // On the due day: the deposit pays the fee first, the ZaloPay money stays to be paid out.
-        $this->travelTo('2026-11-09 17:00:00');
-        $this->assertSame(1, $fees->enforce()['offset']);
-        $this->assertSame(0, $fees->enforce()['offset']);
-        $this->assertSame('170000.00', ShopDepositService::balance($this->shop->id));
-        $this->assertSame(['payout' => '97000.00', 'fee' => '0.00', 'balance' => '97000.00'], CommissionService::position($this->shop->id));
-        $offset = ShopDepositEntry::where('type', ShopDepositEntry::OFFSET)->sole();
-        $this->assertSame('-30000.00', $offset->amount);
-        $this->assertSame('30000.00', SellerLedgerEntry::where('reference', $offset->reference)->sole()->amount);
-        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'action' => 'deposit.offset']);
-
-        // Below the minimum: a top-up within the grace days, or ZaloPay only.
+        $this->assertSame('20000.00', ShopDepositService::balance($this->shop->id));
         $shop = $this->shop->fresh();
-        $this->assertSame('2026-11-16 17:00:00', $shop->deposit_due_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-22 03:00:00', $shop->deposit_due_at->format('Y-m-d H:i:s'));
         $this->assertSame(1, $this->seller->notifications()->where('type', 'DEPOSIT_REQUIRED')->count());
+        $this->assertStringContainsString('180.000 ₫', $this->seller->notifications()->where('type', 'DEPOSIT_REQUIRED')->sole()->data['message']);
+
+        // A ZaloPay order: its fee (3,000) is taken, then its money tops the deposit up (no money leaves the platform).
+        $this->settle('100000.00', PaymentMethod::ZALOPAY);
+        $this->assertSame('117000.00', ShopDepositService::balance($this->shop->id));
+        $transfer = ShopDepositEntry::where('type', ShopDepositEntry::TRANSFER)->sole();
+        $this->assertSame('100000.00', $transfer->amount);
+        $this->assertSame('-100000.00', SellerLedgerEntry::where('reference', $transfer->reference)->sole()->amount);
+        $this->assertSame(['payout' => '0.00', 'fee' => '0.00', 'balance' => '0.00'], CommissionService::position($this->shop->id));
+        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'action' => 'deposit.topped_from_payout']);
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'DEPOSIT_TRANSFER')->count());
+        // Still short of 200,000: the deadline stands.
         $this->login($this->seller);
-        $this->getJson('/api/v1/seller/finance')->assertJsonPath('data.deposit.shortfall', '30000.00')->assertJsonPath('data.deposit.balance', '170000.00');
-        $this->travelTo('2026-11-16 17:00:00');
+        $this->getJson('/api/v1/seller/finance')->assertJsonPath('data.deposit.shortfall', '83000.00')->assertJsonPath('data.deposit.balance', '117000.00')
+            ->assertJsonPath('data.deposit.entries.0.type', 'TRANSFER')->assertJsonPath('data.deposit.entries.0.balance_after', '117000.00');
+        $this->travelTo('2026-10-22 03:00:00');
         $this->assertSame(1, $fees->enforce()['deposit_blocked']);
-        $this->assertFalse($this->shop->fresh()->codAvailable());
-        $this->travelTo('2026-11-17 03:00:00');
-        $this->deposit('30000.00');
-        $this->assertTrue($this->shop->fresh()->codAvailable());
+        $this->assertNotNull($this->shop->fresh()->deposit_cod_blocked_at);
+        $this->checkout('ZALOPAY')->assertConflict()->assertJsonPath('code', 'SHOP_NOT_TAKING_ORDERS');
+        $this->travelTo('2026-10-23 03:00:00');
+        $this->deposit('83000.00');
         $this->assertSame('200000.00', ShopDepositService::balance($this->shop->id));
+        $this->assertNull($this->shop->fresh()->deposit_cod_blocked_at);
+        $this->checkout()->assertCreated();
     }
 
-    public function test_closing_holds_the_deposit_then_refunds_it_less_the_fee_and_reopening_needs_the_debt_paid(): void
+    public function test_closing_holds_the_deposit_then_refunds_what_is_left_and_reopening_needs_the_deposit(): void
     {
         $this->official();
         $fees = app(PlatformFeeService::class);
@@ -272,7 +287,7 @@ class PlatformFeePolicyTest extends TestCase
         $this->getJson('/api/v1/shops/'.$shop->slug)->assertNotFound();
         $this->postJson('/api/v1/seller/shop/close', ['expected_status' => 'ACTIVE', 'reason' => 'Nghỉ bán một thời gian'])->assertConflict();
 
-        // Held 15 days; then the fee still owed (30,000) is offset once and the rest waits for an administrator.
+        // Held 15 days; the fee was taken at settlement, so 170,000 waits for an administrator.
         $this->travelTo('2026-10-30 02:59:00');
         $this->assertSame(0, $fees->enforce()['refunds_due']);
         $this->travelTo('2026-10-30 03:00:00');
@@ -280,12 +295,12 @@ class PlatformFeePolicyTest extends TestCase
         $this->assertSame(1, $fees->enforce()['refunds_due']);
         $this->assertSame(1, ShopDepositEntry::where('type', ShopDepositEntry::OFFSET)->count());
         $this->assertSame('170000.00', ShopDepositService::balance($this->shop->id));
-        $this->assertSame('0.00', CommissionService::position($this->shop->id)['fee']);
         $this->assertSame(1, $this->admin->notifications()->where('type', 'ADMIN_DEPOSIT_REFUND')->count());
 
         // The administrator refunds exactly the balance, by hand.
         $this->login($this->admin);
-        $this->getJson('/api/v1/admin/deposits/refunds')->assertOk()->assertJsonPath('data.0.shop.id', (string) $this->shop->id)->assertJsonPath('data.0.balance', '170000.00');
+        $this->getJson('/api/v1/admin/deposits/refunds')->assertOk()->assertJsonPath('data.0.shop.id', (string) $this->shop->id)->assertJsonPath('data.0.balance', '170000.00')
+            ->assertJsonMissingPath('data.0.fee_owed');
         $url = '/api/v1/admin/deposits/'.$this->shop->id.'/refund';
         $this->postJson($url, ['amount' => '200000', 'reference' => 'HOAN-1', 'note' => 'Chuyển khoản hoàn ký quỹ'])->assertConflict();
         $this->postJson($url, ['amount' => '170000', 'reference' => 'HOAN-1', 'note' => 'Chuyển khoản hoàn ký quỹ'])->assertCreated()->assertJsonPath('data.balance', '0.00');
@@ -296,7 +311,7 @@ class PlatformFeePolicyTest extends TestCase
         $this->login($this->seller);
         $this->postJson('/api/v1/admin/deposits/'.$this->shop->id.'/refund', ['amount' => '1', 'reference' => 'X', 'note' => 'Không được phép'])->assertForbidden();
 
-        // Reopening: the deposit again (an official shop); the fee is already paid.
+        // Reopening an official shop: the deposit again.
         $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertConflict()->assertJsonPath('code', 'DEPOSIT_REQUIRED');
         $this->deposit('200000.00');
         $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertOk()->assertJsonPath('data.status', 'ACTIVE');
@@ -304,129 +319,71 @@ class PlatformFeePolicyTest extends TestCase
         $this->assertSame(ProductStatus::HIDDEN, $listing->fresh()->status);
     }
 
-    public function test_a_debt_larger_than_the_deposit_stays_with_the_account_and_blocks_reopening(): void
+    public function test_a_fee_larger_than_the_deposit_takes_it_below_zero_until_zalopay_money_or_a_top_up_covers_it(): void
     {
         $this->official();
         $fees = app(PlatformFeeService::class);
         $this->travelTo('2026-10-01 03:00:00');
         $this->deposit('200000.00');
+        // 300,000 from 200,000: −100,000, never a debt in the ledger.
         $this->settle('10000000.00');
+        $this->assertSame('-100000.00', ShopDepositService::balance($this->shop->id));
+        $this->assertSame('0.00', CommissionService::position($this->shop->id)['fee']);
+        // A ZaloPay order's money covers part of it.
+        $this->settle('50000.00', PaymentMethod::ZALOPAY);
+        $this->assertSame('-51500.00', ShopDepositService::balance($this->shop->id));
+        $this->assertSame('0.00', CommissionService::position($this->shop->id)['payout']);
         $this->login($this->seller);
+        $this->getJson('/api/v1/seller/finance')->assertJsonPath('data.deposit.shortfall', '251500.00');
         $this->postJson('/api/v1/seller/shop/close', ['expected_status' => 'ACTIVE', 'reason' => 'Chuyển sang bán nơi khác'])->assertOk();
+        // Held, then nothing to refund.
         $this->travelTo('2026-10-17 03:00:00');
         $this->assertSame(0, $fees->enforce()['refunds_due']);
-        // 300,000 owed, 200,000 deposit: 100,000 still owed by the account; nothing to refund.
-        $this->assertSame('0.00', ShopDepositService::balance($this->shop->id));
-        $this->assertSame('100000.00', CommissionService::position($this->shop->id)['fee']);
-        $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertConflict()->assertJsonPath('code', 'FEE_DEBT')->assertJsonPath('fee_owed', '100000.00');
-        $this->pay($this->shop, '100000.00', 'CK-NO');
-        $this->login($this->seller);
-        $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertConflict()->assertJsonPath('code', 'DEPOSIT_REQUIRED');
-        $this->deposit('200000.00');
+        // Reopening needs the deposit back at 200,000.
+        $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertConflict()->assertJsonPath('code', 'DEPOSIT_REQUIRED')->assertJsonPath('deposit_missing', '251500.00');
+        $this->deposit('251500.00');
         $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertOk();
-        // A personal seller with nothing owed reopens at once.
+        $this->assertSame('200000.00', ShopDepositService::balance($this->shop->id));
+        // A personal seller reopens at once.
         $personal = Shop::factory()->create(['status' => ShopStatus::CLOSED, 'closed_at' => now()]);
         $this->login($personal->owner);
         $this->postJson('/api/v1/seller/shop/reopen', ['expected_status' => 'CLOSED'])->assertOk();
     }
 
-    public function test_a_due_cod_fee_is_offset_against_zalopay_money_not_yet_paid_out(): void
+    public function test_an_owner_keeps_one_shop_even_once_it_is_deleted(): void
     {
-        $this->official();
-        // Too new for the trusted badge in these periods.
-        $this->shop->forceFill(['created_at' => '2026-10-01 00:00:00'])->save();
-        $fees = app(PlatformFeeService::class);
-        $this->travelTo('2026-10-15 03:00:00');
-        $this->settle('1000000.00');
-        $this->settle('10000.00', PaymentMethod::ZALOPAY);
-        $this->assertSame(['payout' => '9700.00', 'fee' => '30000.00', 'balance' => '-20300.00'], CommissionService::position($this->shop->id));
-
-        // The reminder asks only for what the ZaloPay money will not cover.
-        $this->travelTo('2026-11-07 03:00:00');
-        $this->assertSame($this->counts(['reminded' => 1]), $fees->enforce());
-        $this->assertStringContainsString('20.300 ₫', $this->seller->notifications()->where('type', 'FEE_DUE')->first()->data['message']);
-
-        // On the due day (Vietnam time) the fee is offset once: fee paid and payout made, no money moved.
-        $this->travelTo('2026-11-09 16:59:00');
-        $this->assertSame(0, $fees->offsetDue());
-        $this->travelTo('2026-11-09 17:00:00');
-        $this->assertSame($this->counts(['offset' => 1]), $fees->enforce());
-        $this->assertSame($this->counts(), $fees->enforce());
-        $this->assertSame(['9700.00', '-9700.00'], SellerLedgerEntry::where('reference', 'CAN-TRU-202611')->orderBy('id')->pluck('amount')->all());
-        $this->assertSame(['payout' => '0.00', 'fee' => '20300.00', 'balance' => '-20300.00'], CommissionService::position($this->shop->id));
-        $this->assertDatabaseHas('audit_logs', ['actor_id' => null, 'action' => 'ledger.fee_offset']);
-        $this->assertSame(1, $this->seller->notifications()->where('type', 'FEE_OFFSET')->count());
-
-        // ZaloPay money earned later pays the overdue rest too.
-        $this->travelTo('2026-11-15 03:00:00');
-        $this->settle('10000.00', PaymentMethod::ZALOPAY);
-        $this->assertSame($this->counts(['offset' => 1, 'reminded' => 1]), $fees->enforce());
-        $this->assertSame('10600.00', PlatformFeeService::overdue($this->shop->id));
-
-        // A fee the ZaloPay money covers in full is never overdue.
-        $this->pay($this->shop, '10600.00', 'CK-REST');
-        $this->settle('1000000.00');
-        $this->settle('2000000.00', PaymentMethod::ZALOPAY);
-        $this->travelTo('2026-12-10 03:00:00');
-        $this->assertSame(1, $fees->offsetDue());
-        $this->travelTo('2026-12-11 03:00:00');
-        $this->assertSame('0.00', PlatformFeeService::overdue($this->shop->id));
-        $this->assertSame(0, $fees->enforce()['reminded']);
-    }
-
-    public function test_an_owner_who_owes_the_fee_cannot_open_another_shop(): void
-    {
-        $this->official();
-        $this->settle('1000000.00');
         $this->actingAs($this->seller, 'web');
         $this->postJson('/api/v1/shops', ['name' => 'Gian Hang Moi'])->assertConflict();
-        // Not even once the shop is gone: the debt stays with the account.
         $this->shop->delete();
         Auth::forgetGuards();
         $this->actingAs($this->seller->fresh(), 'web');
         $this->postJson('/api/v1/shops', ['name' => 'Gian Hang Moi'])->assertConflict();
-        $this->assertSame('30000.00', CommissionService::position($this->shop->id)['fee']);
     }
 
-    public function test_the_trusted_badge_needs_the_last_periods_paid_on_time(): void
+    public function test_the_trusted_badge_needs_three_months_without_an_overdue_top_up(): void
     {
-        $this->official();
         $fees = app(PlatformFeeService::class);
+        $this->travelTo('2026-11-15 03:00:00');
         $this->shop->forceFill(['created_at' => '2026-08-01 00:00:00'])->save();
         $late = Shop::factory()->official()->create(['status' => ShopStatus::ACTIVE, 'created_at' => '2026-08-01 00:00:00']);
-        $quiet = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'created_at' => '2026-08-01 00:00:00']);
+        $longAgo = Shop::factory()->official()->create(['status' => ShopStatus::ACTIVE, 'created_at' => '2026-01-01 00:00:00']);
+        $blocked = Shop::factory()->official()->create(['status' => ShopStatus::ACTIVE, 'created_at' => '2026-01-01 00:00:00', 'deposit_cod_blocked_at' => now()]);
         $young = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'created_at' => '2026-10-20 00:00:00']);
+        // A top-up gone overdue on 1 October (within the three months), one in July (before them).
+        AuditLog::create(['entity_type' => 'shops', 'entity_id' => $late->id, 'action' => 'shop.deposit_orders_blocked', 'request_id' => (string) Str::uuid(), 'created_at' => '2026-10-01 03:00:00']);
+        AuditLog::create(['entity_type' => 'shops', 'entity_id' => $longAgo->id, 'action' => 'shop.deposit_cod_blocked', 'request_id' => (string) Str::uuid(), 'created_at' => '2026-07-01 03:00:00']);
 
-        $this->travelTo('2026-09-15 03:00:00');
-        $this->settle('1000000.00');
-        $this->settle('1000000.00', shop: $late);
-        $this->travelTo('2026-10-05 03:00:00');
-        $this->pay($this->shop, '30000.00', 'CK-9A');
-        $this->pay($late, '30000.00', 'CK-9B');
-        $this->travelTo('2026-10-15 03:00:00');
-        $this->settle('500000.00');
-        $this->settle('500000.00', shop: $late);
-        // 23:59 on 10 November in Vietnam is in time, 00:00 on the 11th is not.
-        $this->travelTo('2026-11-10 16:59:00');
-        $this->pay($this->shop, '15000.00', 'CK-10A');
-        $this->travelTo('2026-11-10 17:00:00');
-        $this->pay($late, '15000.00', 'CK-10B');
-
-        // Periods: September and October. A period without any fee counts; a shop too new for both does not.
-        $this->travelTo('2026-11-15 03:00:00');
         $this->assertSame(2, $fees->refreshTrust());
-        $this->assertSame([true, false, true, false], [$this->shop->fresh()->trusted_at !== null, $late->fresh()->trusted_at !== null, $quiet->fresh()->trusted_at !== null, $young->fresh()->trusted_at !== null]);
+        $trusted = fn (): array => array_map(fn (Shop $shop): bool => $shop->fresh()->trusted_at !== null, [$this->shop, $late, $longAgo, $blocked, $young]);
+        $this->assertSame([true, false, true, false, false], $trusted());
         $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertOk()->assertJsonPath('data.is_trusted', true);
         $this->getJson('/api/v1/shops/'.$late->slug)->assertOk()->assertJsonPath('data.is_trusted', false);
         Product::factory()->create(['shop_id' => $this->shop->id, 'status' => ProductStatus::ACTIVE]);
         $this->getJson('/api/v1/products')->assertOk()->assertJsonPath('data.0.shop.is_trusted', true);
 
-        // A November fee unpaid by 10 December takes the badge away.
-        $this->travelTo('2026-11-20 03:00:00');
-        $this->settle('1000000.00');
-        $this->travelTo('2026-12-11 03:00:00');
-        $this->assertSame($this->counts(['reminded' => 1, 'trusted' => 2]), $fees->enforce());
-        // Periods now: October and November. The late October payment still counts against the other shop.
-        $this->assertSame([false, false, true, true], [$this->shop->fresh()->trusted_at !== null, $late->fresh()->trusted_at !== null, $quiet->fresh()->trusted_at !== null, $young->fresh()->trusted_at !== null]);
+        // Three months on, the October lapse no longer counts and the young shop is old enough.
+        $this->travelTo('2027-01-21 03:00:00');
+        $this->assertSame(4, $fees->enforce()['trusted']);
+        $this->assertSame([true, true, true, false, true], $trusted());
     }
 }

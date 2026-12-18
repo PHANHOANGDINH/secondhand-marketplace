@@ -46,10 +46,10 @@ class Shop extends Model
         ];
     }
 
-    /** Có nhận đơn COD không: bị chặn khi thiếu ký quỹ quá hạn hoặc nợ phí tới bậc "chỉ ZaloPay". */
+    /** Có nhận đơn COD không: chỉ còn bậc "chỉ ZaloPay" của cách thu phí cũ (fees:enforce gỡ). */
     public function codAvailable(): bool
     {
-        return $this->deposit_cod_blocked_at === null && $this->fee_cod_blocked_at === null;
+        return $this->fee_cod_blocked_at === null;
     }
 
     /**

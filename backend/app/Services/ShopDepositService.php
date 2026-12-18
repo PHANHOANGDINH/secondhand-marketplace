@@ -18,15 +18,20 @@ use Illuminate\Support\Str;
 /**
  * Ký quỹ của gian hàng chính thức.
  *
- * The official shop's deposit (DECIMAL + BCMath, config/marketplace.php). The seller pays it through ZaloPay; the
- * balance is the sum of shop_deposit_entries, never stored. The fee owed is offset against it on the due day
- * (OFFSET −, with a fee PAYMENT + in the seller ledger: no money moves). Below the minimum the shop must top it up
- * within the grace days, or it sells only through ZaloPay (never locked). A closed shop's deposit is held, then the
- * fee still owed is offset and an administrator refunds the rest by hand (the sandbox has no refund API).
+ * The official shop's prepaid deposit (DECIMAL + BCMath, config/marketplace.php). The seller pays it through ZaloPay;
+ * the balance is the sum of shop_deposit_entries, never stored. Each settled order's fee is taken from it at once
+ * (OFFSET −, with a fee PAYMENT + in the seller ledger: no money moves), so the shop never owes the fee. Below the low
+ * mark the platform tops it back up to the minimum from the ZaloPay money it still holds for the shop (TRANSFER +,
+ * payout PAYMENT −); if that is not enough the seller tops it up within the grace days, or the shop takes no new
+ * orders until it does (never locked). A closed shop's deposit is held, then an administrator refunds what is left
+ * by hand (the sandbox has no refund API).
  * Lock order: account, shop, deposit payment.
  */
 class ShopDepositService
 {
+    /** Nhật ký: gian hàng quá hạn nạp ký quỹ, tạm ngưng nhận đơn (huy hiệu uy tín đọc lại). */
+    public const BLOCKED_ACTION = 'shop.deposit_orders_blocked';
+
     /** Tiền ký quỹ tối đa một lần nộp. */
     public const MAX_AMOUNT = '50000000.00';
 
@@ -39,6 +44,15 @@ class ShopDepositService
         abort_unless(preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $min) === 1, 500, 'Invalid deposit minimum.');
 
         return bcadd($min, '0', 2);
+    }
+
+    /** Mức ký quỹ thấp: dưới mức này sàn bù từ tiền ZaloPay đang giữ, không đủ thì người bán phải nạp. */
+    public static function low(): string
+    {
+        $low = (string) config('marketplace.shop_deposit_low');
+        abort_unless(preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $low) === 1 && bccomp($low, self::minimum(), 2) <= 0, 500, 'Invalid deposit low mark.');
+
+        return bcadd($low, '0', 2);
     }
 
     /** Số dư ký quỹ hiện tại. */
@@ -167,47 +181,81 @@ class ShopDepositService
         }
     }
 
-    /** Đủ mức tối thiểu thì bỏ hạn nạp và mở lại COD (gọi khi đã khóa dòng gian hàng). */
+    /** Đủ mức tối thiểu thì bỏ hạn nạp và nhận đơn trở lại (gọi khi đã khóa dòng gian hàng). */
     private function restoreIfCovered(Shop $shop, ?User $actor): void
     {
-        if (bccomp(self::shortfall($shop), '0', 2) > 0) {
+        if (bccomp(self::shortfall($shop), '0', 2) > 0 || ($shop->deposit_due_at === null && $shop->deposit_cod_blocked_at === null)) {
             return;
         }
         $blocked = $shop->deposit_cod_blocked_at !== null;
         $shop->forceFill(['deposit_due_at' => null, 'deposit_cod_blocked_at' => null])->save();
         if ($blocked) {
-            $this->audit->record($actor, 'shops', $shop->id, 'shop.deposit_cod_restored', $shop->status->value, $shop->status->value, 'Ký quỹ đã đủ mức tối thiểu.');
-            $this->notifyShop($shop, 'DEPOSIT_RESTORED', 'deposit-restored|'.$shop->id.'|'.now()->format('Y-m-d H:i:s.u'), "Ký quỹ của gian hàng \"{$shop->name}\" đã đủ, gian hàng nhận đơn COD trở lại.");
+            $this->audit->record($actor, 'shops', $shop->id, 'shop.deposit_orders_restored', $shop->status->value, $shop->status->value, 'Ký quỹ đã đủ mức tối thiểu.');
+            $this->notifyShop($shop, 'DEPOSIT_RESTORED', 'deposit-restored|'.$shop->id.'|'.now()->format('Y-m-d H:i:s.u'), "Ký quỹ của gian hàng \"{$shop->name}\" đã đủ, gian hàng nhận đơn trở lại.");
         }
     }
 
     /**
-     * Cấn trừ phí đang nợ vào ký quỹ.
+     * Trừ phí sàn của một đơn vào ký quỹ.
      *
-     * Inside the caller's transaction, with the shop row locked. Writes OFFSET (−) and the matching fee PAYMENT (+);
-     * returns the amount offset. An official, open shop left short gets the grace days to top up.
+     * Inside the caller's transaction, with the shop row locked. OFFSET (−) and the matching fee PAYMENT (+): the fee
+     * is paid, never owed. A fee larger than what is left takes the deposit below zero; refill() then tops it up.
      */
-    public function offset(Shop $shop, string $owed, string $reference, string $note): string
+    public function charge(Shop $shop, string $fee, string $reference, string $note): void
     {
+        if (bccomp($fee, '0', 2) > 0) {
+            $entry = ShopDepositEntry::create(['user_id' => $shop->owner_id, 'shop_id' => $shop->id, 'type' => ShopDepositEntry::OFFSET, 'amount' => bcmul($fee, '-1', 2), 'reference' => $reference, 'note' => $note]);
+            SellerLedgerEntry::create(['shop_id' => $shop->id, 'type' => SellerLedgerEntry::PAYMENT, 'amount' => $fee, 'reference' => $reference, 'note' => $note]);
+            $this->audit->record(null, 'shop_deposit_entries', $entry->id, 'deposit.fee_taken', null, null, $reference.' '.$fee);
+        }
+        $this->refill($shop);
+    }
+
+    /**
+     * Ký quỹ dưới mức thấp: bù từ tiền ZaloPay sàn đang giữ, không đủ thì yêu cầu người bán nạp.
+     *
+     * Inside the caller's transaction, with the shop row locked; official shops only. Back up to the minimum from the
+     * payout the platform still owes the shop (payout PAYMENT −, deposit TRANSFER +: no money leaves the platform).
+     * Still below the low mark: the grace days to top up. Back at the minimum: a pending top-up and the block lift.
+     */
+    public function refill(Shop $shop): void
+    {
+        if ($shop->official_at === null) {
+            return;
+        }
         $balance = self::balance($shop->id);
-        $amount = bccomp($owed, $balance, 2) <= 0 ? $owed : $balance;
+        if (bccomp($balance, self::low(), 2) < 0) {
+            $this->fromPayout($shop, bcsub(self::minimum(), $balance, 2), 'Bù ký quỹ từ tiền đơn ZaloPay sàn chưa chuyển.');
+        }
+        if (bccomp(self::balance($shop->id), self::low(), 2) < 0) {
+            $this->requireTopUp($shop);
+        } else {
+            $this->restoreIfCovered($shop, null);
+        }
+    }
+
+    /** Chuyển tối đa `$wanted` từ tiền ZaloPay sàn còn giữ vào ký quỹ; trả về số đã chuyển. */
+    private function fromPayout(Shop $shop, string $wanted, string $note): string
+    {
+        $payout = CommissionService::position($shop->id)['payout'];
+        $amount = bccomp($payout, $wanted, 2) < 0 ? $payout : $wanted;
         if (bccomp($amount, '0', 2) <= 0) {
             return '0.00';
         }
-        $entry = ShopDepositEntry::create(['user_id' => $shop->owner_id, 'shop_id' => $shop->id, 'type' => ShopDepositEntry::OFFSET, 'amount' => bcmul($amount, '-1', 2), 'reference' => $reference, 'note' => $note]);
-        SellerLedgerEntry::create(['shop_id' => $shop->id, 'type' => SellerLedgerEntry::PAYMENT, 'amount' => $amount, 'reference' => $reference, 'note' => $note]);
-        $this->audit->record(null, 'shop_deposit_entries', $entry->id, 'deposit.offset', null, null, $reference.' '.$amount);
-        $this->notifyShop($shop, 'DEPOSIT_OFFSET', 'deposit-offset|'.$entry->id, 'Sàn đã cấn trừ '.PlatformFeeService::money($amount)." phí sàn vào ký quỹ của gian hàng \"{$shop->name}\" (mã {$reference}).");
-        $this->requireTopUp($shop);
+        $reference = 'BU-KQ-'.now()->format('YmdHisu');
+        SellerLedgerEntry::create(['shop_id' => $shop->id, 'type' => SellerLedgerEntry::PAYMENT, 'amount' => bcmul($amount, '-1', 2), 'reference' => $reference, 'note' => $note]);
+        $entry = ShopDepositEntry::create(['user_id' => $shop->owner_id, 'shop_id' => $shop->id, 'type' => ShopDepositEntry::TRANSFER, 'amount' => $amount, 'reference' => $reference, 'note' => $note]);
+        $this->audit->record(null, 'shop_deposit_entries', $entry->id, 'deposit.topped_from_payout', null, null, $reference.' '.$amount);
+        $this->notifyShop($shop, 'DEPOSIT_TRANSFER', 'deposit-transfer|'.$entry->id, 'Sàn đã chuyển '.PlatformFeeService::money($amount)." từ tiền đơn ZaloPay chưa chuyển vào ký quỹ của gian hàng \"{$shop->name}\" (mã {$reference}).");
 
         return $amount;
     }
 
-    /** Ký quỹ dưới mức: đặt hạn nạp bù (một lần cho mỗi lần thiếu). */
+    /** Ký quỹ dưới mức thấp: đặt hạn nạp cho đủ mức tối thiểu (một lần cho mỗi lần thiếu). */
     public function requireTopUp(Shop $shop): bool
     {
         $missing = self::shortfall($shop);
-        if (bccomp($missing, '0', 2) <= 0 || $shop->status !== ShopStatus::ACTIVE || $shop->deposit_due_at !== null || $shop->deposit_cod_blocked_at !== null) {
+        if (bccomp(self::balance($shop->id), self::low(), 2) >= 0 || $shop->status !== ShopStatus::ACTIVE || $shop->deposit_due_at !== null || $shop->deposit_cod_blocked_at !== null) {
             return false;
         }
         $days = max(0, (int) config('marketplace.shop_deposit_grace_days'));
@@ -215,16 +263,19 @@ class ShopDepositService
         $this->audit->record(null, 'shops', $shop->id, 'shop.deposit_requested', $shop->status->value, $shop->status->value, 'Ký quỹ thiếu '.$missing);
         $deadline = $shop->deposit_due_at->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('H:i d/m/Y');
         $this->notifyShop($shop, 'DEPOSIT_REQUIRED', 'deposit-required|'.$shop->id.'|'.$shop->deposit_due_at->format('Y-m-d H:i:s.u'),
-            "Gian hàng \"{$shop->name}\" cần nộp thêm ".PlatformFeeService::money($missing)." ký quỹ qua ZaloPay trước {$deadline}. Quá hạn gian hàng chỉ nhận đơn thanh toán ZaloPay (không bị khóa).");
+            "Gian hàng \"{$shop->name}\" cần nộp thêm ".PlatformFeeService::money($missing)." ký quỹ qua ZaloPay trước {$deadline}. Quá hạn gian hàng tạm ngưng nhận đơn mới cho tới khi nộp đủ (không bị khóa).");
         app(AssistantNudgeService::class)->depositLow($shop, $missing, $shop->deposit_due_at);
 
         return true;
     }
 
     /**
-     * Quá hạn nạp ký quỹ: chỉ cho bán qua ZaloPay.
+     * Quá hạn nạp ký quỹ: tạm ngưng nhận đơn mới.
      *
-     * @return int how many shops were switched to ZaloPay only
+     * shops.deposit_cod_blocked_at marks it (the column first meant "COD only"; it now stops every new order,
+     * OrderLocks::assertTakingOrders). The products stay on show.
+     *
+     * @return int how many shops stopped taking orders
      */
     public function blockOverdue(?CarbonInterface $now = null, int $limit = 500): int
     {
@@ -244,10 +295,10 @@ class ShopDepositService
                     return 0;
                 }
                 $shop->forceFill(['deposit_cod_blocked_at' => $now])->save();
-                $reason = 'Chưa nộp đủ ký quỹ '.PlatformFeeService::money(self::minimum()).' đúng hạn: chỉ nhận đơn ZaloPay.';
-                $this->audit->record(null, 'shops', $shop->id, 'shop.deposit_cod_blocked', $shop->status->value, $shop->status->value, $reason);
-                $this->notifyShop($shop, 'DEPOSIT_COD_BLOCKED', 'deposit-cod-blocked|'.$shop->id.'|'.$shop->deposit_cod_blocked_at->format('Y-m-d H:i:s.u'),
-                    "Gian hàng \"{$shop->name}\" chưa nộp đủ ký quỹ nên tạm thời chỉ nhận đơn thanh toán ZaloPay. Nộp ký quỹ ở trang Thu nhập để nhận COD trở lại.");
+                $reason = 'Chưa nộp đủ ký quỹ '.PlatformFeeService::money(self::minimum()).' đúng hạn: tạm ngưng nhận đơn mới.';
+                $this->audit->record(null, 'shops', $shop->id, self::BLOCKED_ACTION, $shop->status->value, $shop->status->value, $reason);
+                $this->notifyShop($shop, 'DEPOSIT_ORDERS_BLOCKED', 'deposit-orders-blocked|'.$shop->id.'|'.$shop->deposit_cod_blocked_at->format('Y-m-d H:i:s.u'),
+                    "Gian hàng \"{$shop->name}\" chưa nộp đủ ký quỹ nên tạm ngưng nhận đơn mới. Nộp ký quỹ ở trang Thu nhập để nhận đơn trở lại.");
 
                 return 1;
             }, 3);
@@ -257,9 +308,10 @@ class ShopDepositService
     }
 
     /**
-     * Gian hàng đã đóng hết thời gian giữ ký quỹ: cấn trừ phí còn nợ, báo quản trị viên hoàn phần còn lại.
+     * Gian hàng đã đóng hết thời gian giữ ký quỹ: báo quản trị viên hoàn phần còn lại.
      *
-     * Safe to repeat: the fee still owed is offset once (reference DONG-…); the refund waits for an administrator.
+     * A deposit left below zero by a last fee is first made good from the shop's ZaloPay money. Safe to repeat; the
+     * refund waits for an administrator.
      *
      * @return int how many shops are waiting for a refund now
      */
@@ -274,12 +326,11 @@ class ShopDepositService
                 if (! $shop || $shop->status !== ShopStatus::CLOSED || $shop->closed_at === null) {
                     return 0;
                 }
-                $reference = 'DONG-'.$shop->closed_at->format('YmdHisu');
-                $owed = CommissionService::position($shop->id)['fee'];
-                if (bccomp($owed, '0', 2) > 0 && ! ShopDepositEntry::where('shop_id', $shop->id)->where('type', ShopDepositEntry::OFFSET)->where('reference', $reference)->exists()) {
-                    $this->offset($shop, $owed, $reference, 'Cấn trừ phí sàn còn nợ vào ký quỹ khi gian hàng đóng.');
-                }
                 $balance = self::balance($shop->id);
+                if (bccomp($balance, '0', 2) < 0) {
+                    $this->fromPayout($shop, bcmul($balance, '-1', 2), 'Bù phần ký quỹ âm từ tiền đơn ZaloPay sàn chưa chuyển khi gian hàng đóng.');
+                    $balance = self::balance($shop->id);
+                }
                 if (bccomp($balance, '0', 2) <= 0) {
                     return 0;
                 }
@@ -295,7 +346,7 @@ class ShopDepositService
     /**
      * Quản trị viên ghi nhận đã hoàn ký quỹ (chuyển khoản thủ công).
      *
-     * The whole remaining balance, after the hold and the closing offset. `amount` must equal the balance now
+     * The whole remaining balance, after the hold. `amount` must equal the balance now
      * (409 otherwise: it changed); the reference and note are required.
      */
     public function refund(User $admin, Shop $shop, array $data): ShopDepositEntry
@@ -303,8 +354,6 @@ class ShopDepositService
         return DB::transaction(function () use ($admin, $shop, $data): ShopDepositEntry {
             $locked = Shop::withTrashed()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === ShopStatus::CLOSED && $locked->deposit_refund_due_at !== null && $locked->deposit_refund_due_at->lessThanOrEqualTo(now()), 409, 'This deposit is not due for a refund.');
-            $reference = 'DONG-'.$locked->closed_at->format('YmdHisu');
-            abort_if(bccomp(CommissionService::position($locked->id)['fee'], '0', 2) > 0 && ! ShopDepositEntry::where('shop_id', $locked->id)->where('type', ShopDepositEntry::OFFSET)->where('reference', $reference)->exists(), 409, 'The fee still owed has not been offset yet.');
             $balance = self::balance($locked->id);
             $amount = bcadd((string) $data['amount'], '0', 2);
             abort_unless(bccomp($balance, '0', 2) > 0 && bccomp($amount, $balance, 2) === 0, 409, 'The deposit balance changed. Reload and try again.');
@@ -319,13 +368,13 @@ class ShopDepositService
     /**
      * Gian hàng đã đóng đang chờ hoàn ký quỹ.
      *
-     * @return list<array{shop: Shop, balance: string, fee_owed: string}>
+     * @return list<array{shop: Shop, balance: string}>
      */
     public static function refundsDue(): array
     {
         return Shop::withTrashed()->where('status', ShopStatus::CLOSED)->where('deposit_refund_due_at', '<=', now()->format('Y-m-d H:i:s.u'))
             ->whereIn('id', ShopDepositEntry::query()->select('shop_id')->groupBy('shop_id')->havingRaw('SUM(amount) > 0'))->orderBy('deposit_refund_due_at')->limit(200)->get()
-            ->map(fn (Shop $shop): array => ['shop' => $shop, 'balance' => self::balance($shop->id), 'fee_owed' => CommissionService::position($shop->id)['fee']])->all();
+            ->map(fn (Shop $shop): array => ['shop' => $shop, 'balance' => self::balance($shop->id)])->all();
     }
 
     /** Thông báo cho chủ gian hàng. */

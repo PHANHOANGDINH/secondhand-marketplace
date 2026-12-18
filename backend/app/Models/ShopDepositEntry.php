@@ -8,12 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Một biến động ký quỹ của gian hàng chính thức.
  *
- * One deposit movement (signed): DEPOSIT paid through ZaloPay (+), OFFSET against the fee owed (−), REFUND paid back
- * after the shop closed (−). The balance is always the sum; it is never stored.
+ * One deposit movement (signed): DEPOSIT paid through ZaloPay (+), TRANSFER from the ZaloPay money the platform
+ * still held for the shop (+), OFFSET an order's fee taken from it (−), REFUND paid back after the shop closed (−).
+ * The balance is always the sum; it is never stored, and a fee larger than what is left may take it below zero.
  */
 class ShopDepositEntry extends Model
 {
     public const DEPOSIT = 'DEPOSIT';
+
+    public const TRANSFER = 'TRANSFER';
 
     public const OFFSET = 'OFFSET';
 

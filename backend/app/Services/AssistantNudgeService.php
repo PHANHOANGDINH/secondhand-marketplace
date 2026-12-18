@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  * A greeting when a visit starts (one a browser session), simple-rule nudges the browser asks for (three a session),
  * and server nudges broadcast on the user's private channel after the transaction commits. Never for an account
  * with the switch off; a type the user (or guest key) closed or put off rests for 24 hours; the same event is never
- * sent twice; listings of shops that are demoted or owe an overdue fee are never offered. Reminders asked for with
+ * sent twice; listings of shops that are demoted or whose deposit top-up is overdue are never offered. Reminders asked for with
  * "Nhắc tôi" skip the rests and limits. Important events still go through the normal notifications too.
  */
 class AssistantNudgeService
@@ -54,13 +54,12 @@ class AssistantNudgeService
     }
 
     /**
-     * Gian hàng có được Passi mời chào không: đang mở, không bị hạ hạng, không nợ phí quá hạn.
+     * Gian hàng có được Passi mời chào không: đang mở, không bị hạ hạng, đang nhận đơn (không quá hạn nạp ký quỹ).
      */
     public static function promotable(int $shopId): bool
     {
-        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->exists()
-            && ! Shop::demoted()->whereKey($shopId)->exists()
-            && bccomp(PlatformFeeService::overdue($shopId), '0', 2) <= 0;
+        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->whereNull('deposit_cod_blocked_at')->exists()
+            && ! Shop::demoted()->whereKey($shopId)->exists();
     }
 
     /**
@@ -532,12 +531,6 @@ class AssistantNudgeService
         }
 
         return $sent;
-    }
-
-    /** Sắp đến hạn phí sàn (cùng lúc với lời nhắc thường). */
-    public function feeDue(Shop $shop, string $amount, string $deadline, string $period): void
-    {
-        $this->push((int) $shop->owner_id, Type::FEE_DUE, ['amount' => $amount, 'deadline' => $deadline], 'fee-due:'.$shop->id.':'.$period);
     }
 
     /** Ký quỹ gian hàng chính thức còn thiếu (cùng lúc với thông báo yêu cầu nộp bù). */

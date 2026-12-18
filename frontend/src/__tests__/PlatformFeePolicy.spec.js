@@ -19,37 +19,36 @@ const shop = (over = {}) => ({
   is_trusted: false,
   official: true,
   official_at: '2026-10-05T00:00:00Z',
-  demoted: false,
-  cod_available: true,
-  fee_cod_blocked: false,
-  deposit_cod_blocked: false,
+  taking_orders: true,
   closed_at: null,
   deposit_refund_due_at: null,
   ...over,
 })
+const deposit = (over = {}) => ({
+  balance: '200000.00',
+  minimum: '200000.00',
+  low: '50000.00',
+  shortfall: '0.00',
+  due_at: null,
+  fees_taken: '0.00',
+  entries: [],
+  ...over,
+})
 const finance = (over = {}) => ({
-  balance: '-15000.00',
-  fee_owed: '15000.00',
+  balance: '0.00',
   payout_owed: '0.00',
-  overdue_fee: '15000.00',
-  overdue_days: 9,
-  next_due: { date: '2026-12-10', amount: '15000.00' },
-  due_day: 10,
-  shop: shop({ demoted: true }),
+  shop: shop(),
   month_revenue: '500000.00',
-  fee_free_until: '2027-01-05T00:00:00Z',
-  deposit: { balance: '200000.00', minimum: '200000.00', shortfall: '0.00', due_at: null },
+  deposit: deposit(),
   unfinished: { orders: 0, returns: 0, auctions: 0 },
   policy: {
     official_threshold: '2000000.00',
     deposit_minimum: '200000.00',
+    deposit_low: '50000.00',
     deposit_grace_days: 7,
     refund_hold_days: 15,
-    new_shop_free_months: 3,
-    overdue_steps: { remind: 0, demote: 7, zalopay_only: 15 },
+    trusted_months: 3,
   },
-  payment: { qr_url: null, transfer_content: 'PASSDI PHI 7' },
-  claims: [],
   commission_rate: '0.0300',
   return_window_days: 3,
   entries: [],
@@ -70,75 +69,67 @@ beforeEach(() => {
   vi.spyOn(api, 'request')
 })
 
-it('tells the seller how overdue the fee is, that the shop shows less and that it is never locked', async () => {
-  const { w } = await view(finance({ fee_free_until: null }))
-  const alert = w.get('[data-fee-overdue]').text()
-  expect(alert).toContain('15.000 ₫')
-  expect(alert).toContain('đã quá hạn 9 ngày')
-  expect(alert).toContain('giảm hiển thị')
-  expect(alert).toContain('15 ngày gian hàng chỉ nhận đơn ZaloPay')
-  expect(alert).not.toContain('khóa')
-  expect(w.get('[data-tier-limits]').text()).toContain('giảm hiển thị')
-  expect(w.get('[data-fee-policy]').text()).toContain('cấn trừ vào ký quỹ')
+it('tells an official shop each fee comes out of the deposit, with no due date and no debt', async () => {
+  const { w } = await view(finance())
+  expect(w.get('[data-tier="official"]').text()).toContain('được trừ dần vào ký quỹ')
+  expect(w.get('[data-fee-policy]').text()).toContain('phí trừ ngay vào ký quỹ')
+  expect(w.text()).not.toContain('quá hạn thanh toán')
+  expect(w.text()).not.toContain('miễn phí')
+  expect(w.find('[data-tier-limits]').exists()).toBe(false)
+  expect(w.find('[data-deposit-shortfall]').exists()).toBe(false)
   expect(w.find('[data-finance-trusted]').exists()).toBe(false)
 })
 
 it('shows a personal seller the way to the official threshold, with no fee and no deposit', async () => {
   const { w } = await view(
     finance({
-      overdue_fee: '0.00',
-      overdue_days: null,
-      fee_owed: '0.00',
-      next_due: null,
       shop: shop({ official: false, official_at: null }),
       month_revenue: '1600000.00',
-      fee_free_until: null,
-      deposit: { balance: '0.00', minimum: '200000.00', shortfall: '0.00', due_at: null },
+      deposit: deposit({ balance: '0.00' }),
     }),
   )
   expect(w.get('[data-tier="personal"]').text()).toContain('không mất phí sàn')
   const progress = w.get('[data-tier-progress]').text()
   expect(progress).toContain('1.600.000 ₫ / 2.000.000 ₫')
-  expect(progress).toContain('miễn phí 3 tháng đầu')
-  expect(progress).toContain('ký quỹ tối thiểu 200.000 ₫ nộp trong 7 ngày')
+  expect(progress).toContain('nộp 200.000 ₫ ký quỹ trong 7 ngày')
+  expect(progress).toContain('trừ dần vào ký quỹ')
+  expect(progress).not.toContain('miễn phí')
   expect(w.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('80')
   expect(w.find('[data-deposit]').exists()).toBe(false)
 })
 
-it('asks an official shop for the missing deposit and sends it to ZaloPay', async () => {
+it('asks for the deposit back up to the minimum once it is low, and sends the seller to ZaloPay', async () => {
   const assign = vi.fn()
   vi.stubGlobal('location', { ...window.location, assign })
   const { w } = await view(
     finance({
-      overdue_fee: '0.00',
-      overdue_days: null,
-      shop: shop({ cod_available: false, deposit_cod_blocked: true }),
-      deposit: {
-        balance: '50000.00',
-        minimum: '200000.00',
-        shortfall: '150000.00',
+      shop: shop({ taking_orders: false }),
+      deposit: deposit({
+        balance: '20000.00',
+        shortfall: '180000.00',
         due_at: '2026-12-24T03:00:00Z',
-      },
+      }),
     }),
   )
-  expect(w.get('[data-tier="official"]').text()).toContain('miễn phí đến hết ngày')
-  expect(w.get('[data-deposit-shortfall]').text()).toContain('Còn thiếu 150.000 ₫')
-  expect(w.get('[data-tier-limits]').text()).toContain('cho tới khi nộp đủ ký quỹ')
-  expect(w.get('#deposit-amount').element.value).toBe('150000')
+  expect(w.get('[data-deposit]').text()).toContain('dưới 50.000 ₫ phải nạp thêm')
+  expect(w.get('[data-deposit-shortfall]').text()).toContain('Cần nộp thêm 180.000 ₫')
+  expect(w.get('[data-deposit-shortfall]').text()).toContain('tạm ngưng nhận đơn mới')
+  expect(w.get('[data-tier-limits]').text()).toContain('tạm ngưng nhận đơn mới')
+  expect(w.get('#deposit-amount').element.value).toBe('180000')
   api.request.mockResolvedValue({
     data: { data: { id: '4', status: 'PENDING', order_url: 'https://zalopay.test/pay/4' } },
   })
   await w.get('[data-deposit-pay]').trigger('submit')
   await flushPromises()
   const call = api.request.mock.calls.find(([c]) => c.url === '/api/v1/seller/deposits')[0]
-  expect(call.data).toEqual({ amount: '150000' })
+  expect(call.data).toEqual({ amount: '180000' })
   expect(assign).toHaveBeenCalledWith('https://zalopay.test/pay/4')
   vi.unstubAllGlobals()
 })
 
 it('asks ZaloPay once on the way back from paying the deposit and drops the query', async () => {
   api.request.mockResolvedValue({ data: { data: { id: '4', status: 'PAID' } } })
-  const { w, r } = await view(finance({ overdue_fee: '0.00' }), '/seller/finance?deposit=4')
+  const { w, r } = await view(finance(), '/seller/finance?deposit=4')
   expect(api.request.mock.calls.some(([c]) => c.url === '/api/v1/seller/deposits/4/query')).toBe(
     true,
   )
@@ -173,28 +164,27 @@ it('tells the owner of a closed shop when the deposit comes back and what reopen
   )
   const text = w.get('[data-shop-closed]').text()
   expect(text).toContain('Ký quỹ được giữ đến')
-  expect(text).toContain('thanh toán hết phí sàn còn nợ và nộp đủ ký quỹ')
-  api.request.mockRejectedValue({ response: { status: 409, data: { code: 'FEE_DEBT' } } })
+  expect(text).toContain('hoàn lại phần còn lại')
+  expect(text).toContain('Mở lại cần nộp đủ ký quỹ')
+  expect(text).not.toContain('nợ')
+  api.request.mockRejectedValue({ response: { status: 409, data: { code: 'DEPOSIT_REQUIRED' } } })
   await w.get('[data-shop-reopen]').trigger('click')
   await flushPromises()
   const call = api.request.mock.calls.find(([c]) => c.url === '/api/v1/seller/shop/reopen')[0]
   expect(call.data).toEqual({ expected_status: 'CLOSED' })
-  expect(w.get('[data-seller-tier] [role="alert"]').text()).toContain('phí sàn còn nợ')
+  expect(w.get('[data-seller-tier] [role="alert"]').text()).toContain('nộp đủ ký quỹ')
 })
 
-it('shows the trusted badge to a seller who pays on time', async () => {
-  const { w } = await view(
-    finance({ overdue_fee: '0.00', overdue_days: null, shop: shop({ is_trusted: true }) }),
-  )
-  expect(w.find('[data-fee-overdue]').exists()).toBe(false)
+it('shows the trusted badge to a seller who keeps the deposit topped up', async () => {
+  const { w } = await view(finance({ shop: shop({ is_trusted: true }) }))
   expect(w.get('[data-finance-trusted]').text()).toContain('Gian hàng uy tín')
+  expect(w.get('[data-finance-trusted]').text()).toContain('nạp đúng hạn trong 3 tháng')
 })
 
 it('lets an administrator record the deposit refunded to a closed shop', async () => {
   const row = {
     shop: { id: '9', name: 'Shop Đóng', slug: 'shop-dong' },
     balance: '170000.00',
-    fee_owed: '0.00',
     closed_at: '2026-11-01T03:00:00Z',
     refund_due_at: '2026-11-16T03:00:00Z',
   }
@@ -247,7 +237,7 @@ it('explains the refusals of the new process in Vietnamese', () => {
   const said = (code) => domainError({ response: { status: 409, data: { code } } })
   expect(said('COD_UNAVAILABLE')).toContain('chỉ nhận thanh toán ZaloPay')
   expect(said('SHOP_HAS_OPEN_WORK')).toContain('chưa xong')
-  expect(said('FEE_DEBT')).toContain('phí sàn còn nợ')
+  expect(said('SHOP_NOT_TAKING_ORDERS')).toContain('tạm ngưng nhận đơn mới')
   expect(said('DEPOSIT_REQUIRED')).toContain('ký quỹ')
   expect(domainError({ response: { status: 403, data: {} } })).toContain('Bạn không có quyền')
 })

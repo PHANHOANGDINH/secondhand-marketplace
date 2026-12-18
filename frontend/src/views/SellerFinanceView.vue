@@ -1,10 +1,10 @@
-<!-- Người bán: thu nhập và phí sàn. -->
+<!-- Người bán: thu nhập, ký quỹ và phí sàn. -->
 <script setup>
 import LteSmallBox from '../components/lte/LteSmallBox.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
-import { sellerFinance, submitFeeClaim } from '../api/finance.api'
+import { computed, onMounted, ref } from 'vue'
+import { sellerFinance } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
-import { formatPrice } from '../composables/productPresentation'
+import { formatPrice, formatSignedPrice } from '../composables/productPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -12,82 +12,36 @@ import LedgerTable from '../components/LedgerTable.vue'
 import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
 import SellerTierDeposit from '../components/seller/SellerTierDeposit.vue'
 
-// The shop's money with the platform. Official shops pay the fee (personal sellers do not: SellerTierDeposit).
-// ZaloPay orders: the fee is taken out of the money the platform pays. COD orders: the fee is owed by the due day
-// of the next month, offset first against the deposit, then ZaloPay money not yet paid out, the rest paid to the
-// platform's QR code. Overdue fees: lower visibility, then ZaloPay orders only; never a lock.
+// The shop's money with the platform. Personal sellers pay nothing. An official shop's fee is never owed: each
+// settled order's fee is taken from its deposit, like a bank taking its fee from an account. Below the low mark the
+// platform tops the deposit back up from the ZaloPay money it still holds; if that is not enough the seller tops it
+// up within the grace days, or the shop takes no new orders until it does (SellerTierDeposit).
 const data = ref(null),
   noShop = ref(false)
-const { busy, error, errors, success, run } = useFeedback()
+const { busy, error, success, run } = useFeedback()
 const percent = computed(() => (data.value ? `${Number(data.value.commission_rate) * 100}%` : ''))
-const fee = computed(() => Number(data.value?.fee_owed || 0))
-const overdue = computed(() => Number(data.value?.overdue_fee || 0))
-const pending = computed(() => data.value?.claims.find((claim) => claim.status === 'PENDING'))
-const policy = computed(() => data.value?.policy || null)
-const steps = computed(
-  () => policy.value?.overdue_steps || { remind: 0, demote: 7, zalopay_only: 15 },
-)
-// Where the shop is on the overdue steps, and what comes next. An unpaid fee never locks the shop.
-const overdueStatus = computed(() => {
-  const shop = data.value?.shop || {}
-  const { demote, zalopay_only: zalopayOnly } = steps.value
-  if (shop.fee_cod_blocked)
-    return 'Gian hàng đang bị giảm hiển thị và chỉ nhận đơn ZaloPay. Thanh toán đủ phần quá hạn để trở lại bình thường.'
-  if (shop.demoted)
-    return `Gian hàng đang bị giảm hiển thị và tạm mất huy hiệu uy tín. Quá hạn ${zalopayOnly} ngày gian hàng chỉ nhận đơn ZaloPay.`
-  return `Quá hạn ${demote} ngày gian hàng bị giảm hiển thị, ${zalopayOnly} ngày chỉ nhận đơn ZaloPay. Gian hàng không bị khóa.`
-})
-const date = (value) => value.split('-').reverse().join('/')
+const deposit = computed(() => data.value?.deposit || null)
+const low = computed(() => Number(deposit.value?.balance || 0) < Number(deposit.value?.low || 0))
+// The deposit can go below zero when one fee is larger than what is left.
+const money = (value) => formatSignedPrice(value, { plus: false })
 const when = (value) =>
   new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
-const CLAIM_STATUS = {
-  PENDING: 'Chờ sàn xác nhận',
-  CONFIRMED: 'Đã xác nhận',
-  REJECTED: 'Bị từ chối',
+// One line of the deposit statement, in words.
+const KIND = {
+  DEPOSIT: 'Nộp ký quỹ qua ZaloPay',
+  TRANSFER: 'Bù từ tiền đơn ZaloPay sàn chưa chuyển',
+  OFFSET: 'Trừ phí sàn',
+  REFUND: 'Hoàn ký quỹ',
 }
-// VND without separators, as the API takes it ("45000", not "45.000").
-const whole = (amount) => String(amount || '').replace(/\.00$/, '')
-const claim = reactive({ amount: '', reference: '', note: '', receipt: null })
-const copied = ref('')
 
 async function load() {
   try {
     data.value = await sellerFinance()
-    claim.amount = whole(data.value.fee_owed)
   } catch (failure) {
     // The API answers 404 when the signed-in account has not opened a shop yet.
     if (failure.response?.status !== 404) throw failure
     noShop.value = true
   }
-}
-async function copy(text, what) {
-  try {
-    await navigator.clipboard.writeText(text)
-    copied.value = what
-  } catch {
-    copied.value = ''
-  }
-}
-function pickReceipt(event) {
-  claim.receipt = event.target.files?.[0] || null
-}
-async function report() {
-  const form = new FormData()
-  form.append('amount', claim.amount.trim())
-  form.append('reference', claim.reference.trim())
-  if (claim.note.trim()) form.append('note', claim.note.trim())
-  if (claim.receipt) form.append('receipt', claim.receipt)
-  const ok = await run(async () => {
-    await submitFeeClaim(form)
-    data.value = await sellerFinance()
-  }, 'Đã báo cho sàn. Sàn sẽ đối chiếu tài khoản và xác nhận.')
-  if (ok)
-    Object.assign(claim, {
-      amount: whole(data.value.fee_owed),
-      reference: '',
-      note: '',
-      receipt: null,
-    })
 }
 onMounted(() => run(load))
 </script>
@@ -96,7 +50,7 @@ onMounted(() => run(load))
     <PageHeader
       title="Thu nhập & phí sàn"
       eyebrow="Không gian người bán"
-      description="Phí sàn tính trên doanh thu thực của mỗi đơn thành công, sau khi hết hạn trả hàng."
+      description="Phí sàn tính trên doanh thu thực của mỗi đơn thành công và được trừ thẳng vào ký quỹ, không phát sinh nợ."
     />
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <EmptyState
@@ -109,29 +63,23 @@ onMounted(() => run(load))
       <RouterLink to="/seller/shop" class="btn btn-primary">Mở gian hàng</RouterLink>
     </EmptyState>
     <template v-if="data">
-      <p v-if="overdue > 0" class="alert alert-danger" role="alert" data-fee-overdue>
-        Phí sàn quá hạn: <strong>{{ formatPrice(data.overdue_fee) }}</strong
-        ><template v-if="data.overdue_days != null">
-          (đã quá hạn {{ data.overdue_days }} ngày)</template
-        >. {{ overdueStatus }}
-      </p>
       <p v-if="data.shop.is_trusted" class="finance-trusted" data-finance-trusted>
-        <TrustedShopBadge /> Bạn đã thanh toán phí sàn đúng hạn các kỳ gần nhất.
+        <TrustedShopBadge /> Ký quỹ của bạn luôn được nạp đúng hạn trong
+        {{ data.policy.trusted_months }} tháng gần nhất.
       </p>
       <SellerTierDeposit :data="data" @changed="run(load)" />
       <div class="finance-cards">
         <LteSmallBox
-          data-fee
-          :value="formatPrice(data.fee_owed)"
-          label="Phí sàn cần nộp"
+          v-if="data.shop.official"
+          data-deposit-card
+          :value="money(deposit.balance)"
+          label="Ký quỹ còn"
           icon="wallet"
-          :tone="fee > 0 ? 'danger' : 'success'"
+          :tone="low ? 'danger' : 'success'"
         >
-          <span v-if="data.next_due" data-fee-due
-            >Cần nộp {{ formatPrice(data.next_due.amount) }} trước hết ngày
-            {{ date(data.next_due.date) }}</span
+          <span data-fees-taken
+            >Đã trừ phí sàn tổng cộng {{ formatPrice(deposit.fees_taken) }}.</span
           >
-          <span v-else>Bạn đã nộp đủ phí sàn.</span>
         </LteSmallBox>
         <LteSmallBox
           data-payout
@@ -140,146 +88,52 @@ onMounted(() => run(load))
           icon="receipt"
           tone="success"
         >
-          <span>Tiền đơn ZaloPay (đã trừ phí sàn) và phần sàn bù mã giảm giá.</span>
+          <span>Tiền đơn ZaloPay và phần sàn bù mã giảm giá.</span>
         </LteSmallBox>
         <article class="workspace-panel">
           <span class="text-secondary small">Cách tính</span>
           <p class="small mb-0" data-fee-policy>
             Gian hàng chính thức trả phí sàn {{ percent }} doanh thu thực (tiền hàng − mã của gian
             hàng − hàng đã hoàn tiền); người bán cá nhân không mất phí. Đơn được tính sau
-            {{ data.return_window_days }} ngày kể từ khi giao. Đơn ZaloPay: sàn trừ phí ngay vào
-            tiền chuyển cho bạn. Đơn COD: phí của tháng đến hạn ngày {{ data.due_day }} tháng sau;
-            đến hạn sàn tự cấn trừ vào ký quỹ, rồi vào tiền ZaloPay chưa chuyển, phần còn lại nộp
-            qua mã QR. Mã giảm giá của sàn do sàn chịu.
+            {{ data.return_window_days }} ngày kể từ khi giao, phí trừ ngay vào ký quỹ (cả đơn COD
+            lẫn ZaloPay). Ký quỹ dưới {{ formatPrice(data.policy.deposit_low) }}: sàn bù lại đủ
+            {{ formatPrice(data.policy.deposit_minimum) }} từ tiền đơn ZaloPay chưa chuyển, không đủ
+            thì bạn nạp thêm trong {{ data.policy.deposit_grace_days }} ngày. Mã giảm giá của sàn do
+            sàn chịu.
           </p>
         </article>
       </div>
 
-      <section v-if="fee > 0 || pending" class="workspace-panel fee-pay" data-fee-payment>
-        <h2 class="h5">Thanh toán phí sàn</h2>
-        <div class="fee-pay-grid">
-          <figure class="fee-qr">
-            <a
-              v-if="data.payment.qr_url"
-              :href="data.payment.qr_url"
-              target="_blank"
-              rel="noopener"
-              title="Mở mã QR cỡ lớn"
-              ><img :src="data.payment.qr_url" alt="Mã QR chuyển khoản phí sàn" data-fee-qr
-            /></a>
-            <figcaption v-else class="small text-secondary" data-fee-no-qr>
-              Sàn chưa cài mã QR thanh toán. Vui lòng liên hệ quản trị viên.
-            </figcaption>
-          </figure>
-          <div>
-            <ol class="fee-steps">
-              <li>Mở ứng dụng ngân hàng và quét mã QR.</li>
-              <li>
-                Số tiền: <strong>{{ formatPrice(data.fee_owed) }}</strong>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-link"
-                  data-copy-amount
-                  @click="copy(whole(data.fee_owed), 'amount')"
+      <section v-if="deposit.entries.length" class="mb-4" data-deposit-statement>
+        <h2 class="h5">Sao kê ký quỹ</h2>
+        <div class="table-responsive">
+          <table class="table align-middle deposit-statement">
+            <thead>
+              <tr>
+                <th scope="col">Thời gian</th>
+                <th scope="col">Nội dung</th>
+                <th scope="col" class="text-end">Số tiền</th>
+                <th scope="col" class="text-end">Số dư</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in deposit.entries" :key="row.id" :data-deposit-entry="row.type">
+                <td>{{ when(row.created_at) }}</td>
+                <td>
+                  {{ KIND[row.type] || row.type }}
+                  <small class="d-block text-secondary">Mã {{ row.reference }}</small>
+                </td>
+                <td
+                  class="text-end"
+                  :class="Number(row.amount) < 0 ? 'text-danger' : 'text-success'"
                 >
-                  {{ copied === 'amount' ? 'Đã sao chép' : 'Sao chép' }}
-                </button>
-              </li>
-              <li>
-                Nội dung chuyển khoản: <strong>{{ data.payment.transfer_content }}</strong>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-link"
-                  data-copy-content
-                  @click="copy(data.payment.transfer_content, 'content')"
-                >
-                  {{ copied === 'content' ? 'Đã sao chép' : 'Sao chép' }}
-                </button>
-              </li>
-              <li>Chuyển xong, báo cho sàn ở bên dưới kèm mã giao dịch.</li>
-            </ol>
-            <p v-if="pending" class="alert alert-info small mb-0" data-fee-pending>
-              Bạn đã báo chuyển {{ formatPrice(pending.amount) }} (mã {{ pending.reference }}) lúc
-              {{ when(pending.created_at) }}. Sàn đang đối chiếu và sẽ xác nhận.
-            </p>
-            <form v-else class="fee-claim" data-fee-claim @submit.prevent="report">
-              <div class="row g-2">
-                <div class="col-sm-6">
-                  <label class="form-label" for="claim-amount">Số tiền đã chuyển (₫)</label>
-                  <input
-                    id="claim-amount"
-                    v-model="claim.amount"
-                    class="form-control"
-                    inputmode="numeric"
-                    required
-                  />
-                  <small class="text-secondary">{{ formatPrice(claim.amount) }}</small>
-                </div>
-                <div class="col-sm-6">
-                  <label class="form-label" for="claim-ref">Mã giao dịch</label>
-                  <input
-                    id="claim-ref"
-                    v-model="claim.reference"
-                    class="form-control"
-                    maxlength="100"
-                    placeholder="Mã trên biên lai ngân hàng"
-                    required
-                  />
-                </div>
-                <div class="col-sm-6">
-                  <label class="form-label" for="claim-note">Ghi chú</label>
-                  <input
-                    id="claim-note"
-                    v-model="claim.note"
-                    class="form-control"
-                    maxlength="1000"
-                    placeholder="Không bắt buộc"
-                  />
-                </div>
-                <div class="col-sm-6">
-                  <label class="form-label" for="claim-receipt">Ảnh biên lai</label>
-                  <input
-                    id="claim-receipt"
-                    type="file"
-                    class="form-control"
-                    accept="image/jpeg,image/png,image/webp"
-                    @change="pickReceipt"
-                  />
-                </div>
-              </div>
-              <p v-for="(messages, field) in errors" :key="field" class="text-danger small mb-0">
-                {{ messages.join(' ') }}
-              </p>
-              <button class="btn btn-primary mt-2" :disabled="busy" data-fee-claim-submit>
-                Tôi đã chuyển khoản
-              </button>
-            </form>
-          </div>
+                  {{ formatSignedPrice(row.amount) }}
+                </td>
+                <td class="text-end">{{ money(row.balance_after) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </section>
-
-      <section v-if="data.claims.length" class="mb-4" data-fee-claims>
-        <h2 class="h6">Các lần báo chuyển khoản</h2>
-        <ul class="fee-claims">
-          <li v-for="row in data.claims" :key="row.id" :data-claim-status="row.status">
-            <span
-              >{{ when(row.created_at) }} · {{ formatPrice(row.amount) }} · mã
-              {{ row.reference }}</span
-            >
-            <span
-              class="badge"
-              :class="{
-                'text-bg-warning': row.status === 'PENDING',
-                'text-bg-success': row.status === 'CONFIRMED',
-                'text-bg-danger': row.status === 'REJECTED',
-              }"
-              >{{ CLAIM_STATUS[row.status] }}</span
-            >
-            <small v-if="row.review_reason" class="d-block text-secondary">{{
-              row.review_reason
-            }}</small>
-          </li>
-        </ul>
       </section>
 
       <EmptyState
@@ -312,57 +166,8 @@ onMounted(() => run(load))
   gap: 0.25rem;
   align-content: start;
 }
-.fee-pay {
-  margin-bottom: var(--space-4);
-}
-.fee-pay-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) 1fr;
-  gap: var(--space-4);
-  align-items: start;
-}
-.fee-qr {
-  margin: 0;
-}
-.fee-qr img {
-  width: 100%;
-  max-width: 300px;
-  /* rounded enough to hide the dark corners of a phone screenshot of the QR card */
-  border-radius: 1.6rem;
-  box-shadow: 0 0 0 1px var(--border);
-  background: #fff;
-}
-.fee-steps {
-  padding-left: 1.2rem;
-}
-.fee-steps li + li {
-  margin-top: 0.25rem;
-}
-.fee-steps .btn-link {
-  padding: 0 0.25rem;
-  vertical-align: baseline;
-}
-.fee-claim > .btn {
-  justify-self: start;
-}
-.fee-claims {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.fee-claims li {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.fee-claims .badge {
-  margin-left: 0.5rem;
-}
-@media (max-width: 575px) {
-  .fee-pay-grid {
-    grid-template-columns: 1fr;
-  }
+.deposit-statement td,
+.deposit-statement th {
+  white-space: nowrap;
 }
 </style>

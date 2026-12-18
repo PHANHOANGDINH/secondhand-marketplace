@@ -5,8 +5,8 @@ import { depositRefunds, refundDeposit } from '../../api/finance.api'
 import { domainError } from '../../api/domain.api'
 import { formatPrice } from '../../composables/productPresentation'
 
-// A closed shop's deposit is held, the fee still owed is offset against it, and what is left goes back to the
-// seller. The administrator transfers it by hand and records it here: the amount is the whole balance.
+// A closed shop's deposit is held, then what is left goes back to the seller (the fee was already taken from it
+// order by order). The administrator transfers it by hand and records it here: the amount is the whole balance.
 const rows = ref([]),
   open = ref(null),
   busy = ref(false),
@@ -61,9 +61,6 @@ onMounted(async () => {
           ><strong>{{ row.shop.name }}</strong> · cần hoàn {{ formatPrice(row.balance) }}
           <small class="d-block text-secondary"
             >Đóng {{ when(row.closed_at) }} · hết hạn giữ {{ when(row.refund_due_at) }}</small
-          >
-          <small v-if="Number(row.fee_owed) > 0" class="d-block text-danger"
-            >Còn nợ phí {{ formatPrice(row.fee_owed) }}: sàn sẽ tự cấn trừ trước khi hoàn.</small
           ></span
         >
         <form v-if="open === row.shop.id" class="deposit-refund-form" @submit.prevent="record(row)">
@@ -95,7 +92,7 @@ onMounted(async () => {
           v-else
           type="button"
           class="btn btn-sm btn-outline-primary"
-          :disabled="busy || Number(row.fee_owed) > 0"
+          :disabled="busy"
           data-deposit-refund-open
           @click="start(row)"
         >

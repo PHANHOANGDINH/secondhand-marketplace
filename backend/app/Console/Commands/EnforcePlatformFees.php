@@ -21,7 +21,7 @@ class EnforcePlatformFees extends Command
             return self::INVALID;
         }
         $result = $fees->enforce(null, $limit);
-        $this->info("Platform fees: {$result['released']} released, {$result['official']} official, {$result['offset']} offset, {$result['reminded']} reminded, {$result['demoted']} demoted, {$result['zalopay_only']} ZaloPay only, {$result['deposit_blocked']} deposit overdue, {$result['refunds_due']} refunds due, {$result['trusted']} trusted.");
+        $this->info("Platform fees: {$result['released']} released, {$result['official']} official, {$result['charged']} old fees taken from the deposit, {$result['deposit_blocked']} deposit overdue, {$result['refunds_due']} refunds due, {$result['trusted']} trusted.");
 
         return self::SUCCESS;
     }

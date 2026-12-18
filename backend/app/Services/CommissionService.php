@@ -21,24 +21,24 @@ use Illuminate\Support\Str;
  *
  * Platform commission and the balance with each shop (DECIMAL + BCMath).
  *  revenue    = items − the shop's own voucher − refunded returns
- *  commission = rate × revenue, whole VND rounded down; the rate is 0 for a personal seller, for orders completed
- *               before the shop became official and in its first months as an official shop (config/marketplace.php).
- *  ZaloPay: the platform holds the money → it owes the shop revenue − commission; the fee is taken at once
- *           (fee_withheld), it is never a debt. A return the seller refunded from their own account
- *           (refund_paid_by SELLER) is added back: the platform still holds that money. Older returns refunded by an
- *           administrator (refund_paid_by null) left the platform's hands and are not.
- *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy, minus the commission,
- *       which the shop owes (due monthly, offset against the deposit, then unpaid ZaloPay money: PlatformFeeService).
+ *  commission = rate × revenue, whole VND rounded down; the rate is 0 for a personal seller and for orders completed
+ *               before the shop became official (config/marketplace.php).
+ *  ZaloPay: the platform holds the money → it owes the shop the revenue. A return the seller refunded from their own
+ *           account (refund_paid_by SELLER) is added back: the platform still holds that money. Older returns
+ *           refunded by an administrator (refund_paid_by null) left the platform's hands and are not.
+ *  COD: the shop holds the money → the platform owes it only the platform-voucher subsidy.
+ *  Either way the fee is taken from the shop's deposit when the order is settled (ShopDepositService::charge: a fee
+ *  PAYMENT + matches it here), so it is never owed.
  * A shop order is settled once, after its return window, when no return is still open.
  * `amount` is the net change; position() keeps the two sides apart: what the platform still pays the shop (payout)
- * and the fee the shop still owes (fee). Rows settled before fee_withheld existed keep the old meaning: their whole
- * revenue is in payout and their fee is owed.
+ * and any fee not yet taken (fee; 0 once each fee is taken). Rows settled with fee_withheld took the ZaloPay fee
+ * out of the payout instead (the former rule).
  */
 class CommissionService
 {
     private const OPEN_RETURNS = [ReturnStatus::REQUESTED, ReturnStatus::APPROVED, ReturnStatus::DISPUTED, ReturnStatus::RETURN_SHIPPING, ReturnStatus::RECEIVED];
 
-    public function __construct(private AuditService $audit, private PlatformFeeService $fees) {}
+    public function __construct(private AuditService $audit, private ShopDepositService $deposits) {}
 
     /** Tỷ lệ hoa hồng lấy từ cấu hình. */
     public static function rate(): string
@@ -77,23 +77,20 @@ class CommissionService
      * Tỷ lệ phí của một đơn sắp chốt.
      *
      * A personal seller pays nothing. An official shop pays the rate on the orders completed after it became
-     * official, except those completed in its first free months as an official shop (config/marketplace.php).
+     * official.
      */
     private static function feeRate(Shop $shop, ShopOrder $part): string
     {
         $completed = $part->completed_at ?? now();
-        if ($shop->official_at === null || $completed->lessThan($shop->official_at)) {
-            return '0.0000';
-        }
-        $months = max(0, (int) config('marketplace.fee_new_shop_free_months'));
 
-        return $months > 0 && $completed->lessThan($shop->official_at->copy()->addMonthsNoOverflow($months)) ? '0.0000' : self::rate();
+        return $shop->official_at === null || $completed->lessThan($shop->official_at) ? '0.0000' : self::rate();
     }
 
     /**
      * Chốt sổ các đơn đã qua hạn trả hàng.
      *
-     * Settles shop orders whose return window has passed. Returns how many were settled.
+     * Settles shop orders whose return window has passed and takes each fee from the shop's deposit in the same
+     * transaction. Returns how many were settled.
      */
     public function settleDue(int $limit = 200): int
     {
@@ -116,8 +113,9 @@ class CommissionService
                     $shop = Shop::withTrashed()->whereKey($locked->shop_id)->lockForUpdate()->firstOrFail();
                     $refunds = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->sum('refund_amount'), '0', 2);
                     $bySeller = bcadd((string) $locked->returnRequests()->where('status', ReturnStatus::REFUNDED)->where('refund_paid_by', 'SELLER')->sum('refund_amount'), '0', 2);
-                    SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
-                        'fee_withheld' => $method === PaymentMethod::ZALOPAY, ...self::figures($locked, $method, $refunds, self::feeRate($shop, $locked), $bySeller)]);
+                    $entry = SellerLedgerEntry::create(['shop_id' => $locked->shop_id, 'type' => SellerLedgerEntry::ORDER, 'shop_order_id' => $locked->id, 'payment_method' => $method->value,
+                        'fee_withheld' => false, ...self::figures($locked, $method, $refunds, self::feeRate($shop, $locked), $bySeller)]);
+                    $this->deposits->charge($shop, (string) $entry->commission, 'PHI-'.$locked->id, 'Phí sàn của đơn, trừ vào ký quỹ.');
                 });
                 $settled++;
             } catch (UniqueConstraintViolationException) {
@@ -162,9 +160,8 @@ class CommissionService
     /**
      * Ghi nhận một khoản chuyển khoản giữa sàn và gian hàng.
      *
-     * Money moved outside the system (bank transfer). TO_SHOP: the platform paid the shop; FROM_SHOP: the shop paid
-     * the platform fee. The amount may not exceed what is owed in that direction. Paying the overdue fee lifts the
-     * overdue steps.
+     * Money moved outside the system (bank transfer): the platform paid the shop (TO_SHOP; the fee is never owed, it
+     * is taken from the deposit). The amount may not exceed what the platform still owes.
      */
     public function recordPayment(User $admin, Shop $shop, array $data): SellerLedgerEntry
     {
@@ -178,9 +175,6 @@ class CommissionService
             $entry = SellerLedgerEntry::create(['shop_id' => $locked->id, 'type' => SellerLedgerEntry::PAYMENT, 'amount' => $toShop ? bcmul($amount, '-1', 2) : $amount, 'reference' => trim($data['reference']), 'note' => isset($data['note']) ? trim($data['note']) : null, 'created_by' => $admin->id]);
             $this->audit->record($admin, 'seller_ledger_entries', $entry->id, 'ledger.payment_'.strtolower($data['direction']), null, null, $entry->reference.' '.$amount);
             $this->notify($locked, $toShop, $amount, $entry);
-            if (! $toShop) {
-                $this->fees->releaseIfPaid($locked, $admin);
-            }
 
             return $entry;
         });

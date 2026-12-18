@@ -79,7 +79,7 @@ onMounted(() => cart.load())
         <p v-if="cart.data.has_unavailable_items" class="alert alert-warning">
           Một số sản phẩm chưa thể mua. Giỏ hàng vẫn giữ các sản phẩm này để bạn kiểm tra hoặc xóa.
         </p>
-        <div class="buyer-two-column">
+        <div class="buyer-two-column motion-enter">
           <div>
             <section
               v-for="group in groups"
@@ -90,75 +90,77 @@ onMounted(() => cart.load())
               <h2 class="h5 card-header">
                 {{ group.shop?.name || 'Gian hàng không còn khả dụng' }}
               </h2>
-              <article
-                v-for="item in group.items"
-                :key="item.id"
-                :data-cart-item="item.id"
-                class="card-body border-bottom buyer-cart-item"
-                :class="{ 'is-unavailable': !item.available }"
-              >
-                <div class="row g-3 align-items-center">
-                  <div class="col-3 col-md-2">
-                    <ProductPhoto
-                      :src="item.primary_image?.url"
-                      :alt="item.product?.name || 'Sản phẩm'"
-                      style="height: 100px"
-                    />
-                  </div>
-                  <div class="col-9 col-md-4">
-                    <RouterLink
-                      v-if="item.product?.is_public"
-                      :to="`/products/${item.product.slug}`"
-                      >{{ item.product.name }}</RouterLink
-                    ><strong v-else>{{
-                      item.product?.name || 'Sản phẩm không còn khả dụng'
-                    }}</strong>
-                    <p class="mb-1">Đơn giá hiện tại: {{ formatPrice(item.unit_price) }}</p>
-                    <p v-if="item.agreed_offer" class="mb-1 small text-success" data-agreed-price>
-                      Giá đã thỏa thuận (giá niêm yết {{ formatPrice(item.list_price) }}), áp dụng
-                      cho tối đa {{ item.agreed_offer.quantity }} sản phẩm.
-                    </p>
-                    <p v-if="!item.available" class="text-danger mb-1" role="alert">
-                      {{ reasons[item.unavailable_reason] || 'Sản phẩm không còn khả dụng.' }}
-                    </p>
-                  </div>
-                  <form class="col-md-3" @submit.prevent="update(item)">
-                    <label :for="`quantity-${item.id}`" class="form-label"
-                      >Số lượng (tối đa {{ item.max_quantity }})</label
-                    >
-                    <div class="d-flex gap-2">
-                      <input
-                        :id="`quantity-${item.id}`"
-                        v-model.number="quantities[item.id]"
-                        type="number"
-                        name="quantity"
-                        min="1"
-                        :max="item.max_quantity"
-                        step="1"
-                        required
-                        class="form-control"
-                        :disabled="disabled || !item.max_quantity"
-                      /><button
-                        type="submit"
-                        class="btn btn-outline-primary"
-                        :disabled="disabled || !item.max_quantity"
-                      >
-                        Cập nhật
-                      </button>
+              <TransitionGroup name="motion-list">
+                <article
+                  v-for="item in group.items"
+                  :key="item.id"
+                  :data-cart-item="item.id"
+                  class="card-body border-bottom buyer-cart-item"
+                  :class="{ 'is-unavailable': !item.available }"
+                >
+                  <div class="row g-3 align-items-center">
+                    <div class="col-3 col-md-2">
+                      <ProductPhoto
+                        :src="item.primary_image?.url"
+                        :alt="item.product?.name || 'Sản phẩm'"
+                        style="height: 100px"
+                      />
                     </div>
-                  </form>
-                  <div class="col-md-3">
-                    <p class="fw-bold mb-2">{{ formatPrice(item.subtotal) }}</p>
-                    <IconButton
-                      class="btn btn-outline-danger btn-sm"
-                      icon="trash"
-                      label="Xóa"
-                      :disabled="disabled"
-                      @click="remove(item)"
-                    />
+                    <div class="col-9 col-md-4">
+                      <RouterLink
+                        v-if="item.product?.is_public"
+                        :to="`/products/${item.product.slug}`"
+                        >{{ item.product.name }}</RouterLink
+                      ><strong v-else>{{
+                        item.product?.name || 'Sản phẩm không còn khả dụng'
+                      }}</strong>
+                      <p class="mb-1">Đơn giá hiện tại: {{ formatPrice(item.unit_price) }}</p>
+                      <p v-if="item.agreed_offer" class="mb-1 small text-success" data-agreed-price>
+                        Giá đã thỏa thuận (giá niêm yết {{ formatPrice(item.list_price) }}), áp dụng
+                        cho tối đa {{ item.agreed_offer.quantity }} sản phẩm.
+                      </p>
+                      <p v-if="!item.available" class="text-danger mb-1" role="alert">
+                        {{ reasons[item.unavailable_reason] || 'Sản phẩm không còn khả dụng.' }}
+                      </p>
+                    </div>
+                    <form class="col-md-3" @submit.prevent="update(item)">
+                      <label :for="`quantity-${item.id}`" class="form-label"
+                        >Số lượng (tối đa {{ item.max_quantity }})</label
+                      >
+                      <div class="d-flex gap-2">
+                        <input
+                          :id="`quantity-${item.id}`"
+                          v-model.number="quantities[item.id]"
+                          type="number"
+                          name="quantity"
+                          min="1"
+                          :max="item.max_quantity"
+                          step="1"
+                          required
+                          class="form-control"
+                          :disabled="disabled || !item.max_quantity"
+                        /><button
+                          type="submit"
+                          class="btn btn-outline-primary"
+                          :disabled="disabled || !item.max_quantity"
+                        >
+                          Cập nhật
+                        </button>
+                      </div>
+                    </form>
+                    <div class="col-md-3">
+                      <p class="fw-bold mb-2">{{ formatPrice(item.subtotal) }}</p>
+                      <IconButton
+                        class="btn btn-outline-danger btn-sm"
+                        icon="trash"
+                        label="Xóa"
+                        :disabled="disabled"
+                        @click="remove(item)"
+                      />
+                    </div>
                   </div>
-                </div>
-              </article>
+                </article>
+              </TransitionGroup>
             </section>
             <button
               class="btn btn-outline-danger align-self-start btn-icon"

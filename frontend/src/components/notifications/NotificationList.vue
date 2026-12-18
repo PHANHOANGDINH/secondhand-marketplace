@@ -56,7 +56,7 @@ const ACTION_LABELS = {
 const actionLabel = (type) => ACTION_LABELS[type] || 'Xem phiên'
 </script>
 <template>
-  <ul class="notification-list">
+  <TransitionGroup tag="ul" name="motion-list" class="notification-list">
     <li
       v-for="row in rows"
       :key="row.id"
@@ -85,5 +85,5 @@ const actionLabel = (type) => ACTION_LABELS[type] || 'Xem phiên'
         Đã đọc
       </button>
     </li>
-  </ul>
+  </TransitionGroup>
 </template>

@@ -69,7 +69,7 @@ const joined = computed(() => {
     >
       Tải lại
     </button>
-    <div v-if="product" class="product-detail-grid">
+    <div v-if="product" class="product-detail-grid motion-enter">
       <div class="product-detail-main">
         <ProductGallery :images="product.images" :name="product.name" />
         <section class="product-block" aria-labelledby="product-description-title">

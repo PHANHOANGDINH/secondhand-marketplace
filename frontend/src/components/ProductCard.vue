@@ -1,6 +1,7 @@
 <!-- Thẻ sản phẩm trong danh sách. -->
 <script setup>
 import { computed } from 'vue'
+import { vReveal } from '../directives/reveal'
 import ProductPhoto from './ProductPhoto.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import AppIcon from './ui/AppIcon.vue'
@@ -34,6 +35,7 @@ const lowStock = computed(() => {
 </script>
 <template>
   <article
+    v-reveal
     class="card h-100 marketplace-product-card"
     :class="{ 'is-sold': soldLabel }"
     :data-product="product.id"

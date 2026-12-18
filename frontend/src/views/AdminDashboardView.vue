@@ -76,6 +76,7 @@ onMounted(load)
           v-for="[field, label, icon, tone, to] in totals"
           :key="field"
           :value="data[field]"
+          :format="String"
           :label="label"
           :icon="icon"
           :tone="tone"

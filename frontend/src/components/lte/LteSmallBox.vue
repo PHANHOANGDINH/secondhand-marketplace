@@ -2,8 +2,11 @@
 <script setup>
 import '../../styles/lte.css'
 import AppIcon from '../ui/AppIcon.vue'
+import AnimatedNumber from '../ui/AnimatedNumber.vue'
 defineProps({
   value: { type: [String, Number], required: true },
+  // Có hàm định dạng thì value là số thô và số chạy dần tới giá trị (AnimatedNumber).
+  format: { type: Function, default: null },
   label: { type: String, required: true },
   icon: { type: String, required: true },
   tone: { type: String, default: 'primary' },
@@ -15,7 +18,11 @@ defineProps({
 <template>
   <article class="lte-small-box" :class="`lte-tone-${tone}`">
     <div class="lte-small-box-inner">
-      <strong class="lte-small-box-value" v-bind="valueAttrs">{{ value }}</strong>
+      <strong class="lte-small-box-value" v-bind="valueAttrs"
+        ><AnimatedNumber v-if="format" :value="value" :format="format" /><template v-else>{{
+          value
+        }}</template></strong
+      >
       <span class="lte-small-box-label">{{ label }}</span>
       <div v-if="$slots.default" class="lte-small-box-extra"><slot /></div>
     </div>

@@ -78,22 +78,31 @@ onMounted(load)
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <template v-if="data">
       <div class="finance-kpis">
-        <LteSmallBox :value="data.orders" label="Đơn đã tính phí" icon="receipt" tone="dark" />
         <LteSmallBox
-          :value="formatPrice(data.commission)"
+          :value="data.orders"
+          :format="String"
+          label="Đơn đã tính phí"
+          icon="receipt"
+          tone="dark"
+        />
+        <LteSmallBox
+          :value="data.commission"
+          :format="formatPrice"
           :label="`Phí sàn (${Number(data.commission_rate) * 100}%)`"
           icon="wallet"
           tone="warning"
         />
         <LteSmallBox
-          :value="`−${formatPrice(data.platform_subsidy)}`"
+          :value="data.platform_subsidy"
+          :format="(v) => `−${formatPrice(v)}`"
           label="Sàn bù mã giảm giá"
           icon="ticket"
           tone="dark"
         />
         <LteSmallBox
           data-net
-          :value="formatSignedPrice(data.net, { plus: false })"
+          :value="data.net"
+          :format="(v) => formatSignedPrice(v, { plus: false })"
           label="Lợi nhuận sàn"
           icon="chart"
           :tone="Number(data.net) >= 0 ? 'success' : 'danger'"

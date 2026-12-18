@@ -62,7 +62,7 @@ onMounted(() => run(load))
     >
       <RouterLink to="/seller/shop" class="btn btn-primary">Mở gian hàng</RouterLink>
     </EmptyState>
-    <template v-if="data">
+    <div v-if="data" class="motion-enter">
       <p v-if="data.shop.is_trusted" class="finance-trusted" data-finance-trusted>
         <TrustedShopBadge /> Ký quỹ của bạn luôn được nạp đúng hạn trong
         {{ data.policy.trusted_months }} tháng gần nhất.
@@ -72,7 +72,8 @@ onMounted(() => run(load))
         <LteSmallBox
           v-if="data.shop.official"
           data-deposit-card
-          :value="money(deposit.balance)"
+          :value="deposit.balance"
+          :format="money"
           label="Ký quỹ còn"
           icon="wallet"
           :tone="low ? 'danger' : 'success'"
@@ -83,7 +84,8 @@ onMounted(() => run(load))
         </LteSmallBox>
         <LteSmallBox
           data-payout
-          :value="formatPrice(data.payout_owed)"
+          :value="data.payout_owed"
+          :format="formatPrice"
           label="Sàn cần chuyển cho bạn"
           icon="receipt"
           tone="success"
@@ -143,7 +145,7 @@ onMounted(() => run(load))
         description="Đơn hoàn tất sẽ xuất hiện ở đây sau khi hết hạn trả hàng."
       />
       <LedgerTable v-else :entries="data.entries" seller />
-    </template>
+    </div>
   </section>
 </template>
 <style scoped>

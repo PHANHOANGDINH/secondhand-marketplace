@@ -1,6 +1,6 @@
 <!-- Nút yêu thích. -->
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWishlistStore } from '../stores/wishlist'
@@ -35,7 +35,10 @@ async function toggle() {
     return
   }
   await wishlist.toggle(props.product)
+  // Tim nảy nhẹ khi vừa lưu thành công.
+  popped.value = saved.value
 }
+const popped = ref(false)
 </script>
 <template>
   <div class="favorite-control" :class="{ compact }">
@@ -49,7 +52,13 @@ async function toggle() {
       :disabled="Boolean(wishlist.pending[product.id])"
       @click.stop="toggle"
     >
-      <AppIcon name="heart" :filled="saved" :size="compact ? 20 : 18" />
+      <AppIcon
+        name="heart"
+        :filled="saved"
+        :size="compact ? 20 : 18"
+        :class="{ 'motion-pop': popped }"
+        @animationend="popped = false"
+      />
       <span v-if="!compact">{{
         wishlist.pending[product.id] ? 'Đang lưu…' : saved ? 'Đã yêu thích' : 'Thêm vào yêu thích'
       }}</span>

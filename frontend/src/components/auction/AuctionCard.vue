@@ -1,6 +1,7 @@
 <!-- Thẻ phiên đấu giá. -->
 <script setup>
 import { onMounted, ref } from 'vue'
+import { vReveal } from '../../directives/reveal'
 import { getProduct } from '../../api/product.api'
 import { formatPrice } from '../../composables/productPresentation'
 import { auctionLabels } from '../../composables/auctionPresentation'
@@ -22,7 +23,7 @@ onMounted(async () => {
 })
 </script>
 <template>
-  <article class="auction-card card">
+  <article v-reveal class="auction-card card">
     <RouterLink :to="`/auctions/${auction.id}`" class="auction-card-image"
       ><ProductPhoto
         :src="product?.primary_image?.url"

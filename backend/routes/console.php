@@ -17,9 +17,9 @@ Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->wit
 
 // Platform commission is settled per shop order after its return window.
 Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
-// Shops reaching the monthly threshold become official (fee + deposit). The fee is due by the 10th of the next month:
-// offset against the deposit, then unpaid ZaloPay money on the 10th, reminders from the 7th, then the overdue steps
-// (lower visibility, ZaloPay only; never a lock), overdue deposits, closed shops' refunds and the trusted badge.
+// Shops reaching the monthly threshold become official (fee + deposit). Fees come straight out of the deposit at
+// settlement; this run takes any fee left from the old process, stops new orders for shops past their top-up
+// deadline, lists closed shops' refunds and refreshes the trusted badge.
 Schedule::command('fees:enforce --limit=500')->hourly()->withoutOverlapping();
 // Passi offers help with a cart nobody touched for a day (a bubble, never a notification).
 Schedule::command('assistant:nudge-carts --limit=200')->hourly()->withoutOverlapping();

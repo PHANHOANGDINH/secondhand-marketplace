@@ -147,7 +147,8 @@ const kpis = computed(() => {
       tone: 'primary',
       to: '/seller/orders?status=COMPLETED',
       label: 'Doanh thu',
-      value: formatPrice(revenue.value.total_revenue),
+      value: revenue.value.total_revenue,
+      format: formatPrice,
       hint: 'tiền hàng, đơn hoàn tất',
       change: change(revenue.value.total_revenue, before?.total_revenue),
     },
@@ -158,6 +159,7 @@ const kpis = computed(() => {
       to: '/seller/orders?status=COMPLETED',
       label: 'Đơn hoàn tất',
       value: revenue.value.completed_orders,
+      format: String,
       hint: 'theo ngày hoàn tất',
       change: change(revenue.value.completed_orders, before?.completed_in_range),
     },
@@ -168,6 +170,7 @@ const kpis = computed(() => {
       to: '/seller/orders',
       label: 'Đơn mới',
       value: stats.total_orders,
+      format: String,
       hint: 'theo ngày tạo',
       change: change(stats.total_orders, before?.total_orders),
       metric: 'total_orders',
@@ -278,12 +281,13 @@ useSellerIdentity(() => dashboard.value?.shop)
     </p>
     <p v-if="noShop"><RouterLink to="/seller/shop">Tạo hoặc kiểm tra gian hàng</RouterLink></p>
 
-    <div v-if="dashboard && revenue" class="lte-row">
+    <div v-if="dashboard && revenue" class="lte-row motion-enter">
       <LteSmallBox
         v-for="kpi in kpis"
         :key="kpi.key"
         :data-kpi="kpi.key"
         :value="kpi.value"
+        :format="kpi.format"
         :label="kpi.label"
         :icon="kpi.icon"
         :tone="kpi.tone"

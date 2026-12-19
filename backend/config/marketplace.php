@@ -7,6 +7,8 @@ return [
     'platform_fee_rate' => env('PLATFORM_FEE_RATE', env('PLATFORM_COMMISSION_RATE', '0.03')),
     // A personal seller pays no fee and no deposit. Once the revenue of the orders completed in one month (Vietnam
     // time) reaches this amount the shop becomes official: the fee applies to the orders completed after that.
+    // Danh mục "Khác": món không thuộc danh mục nào; người bán ghi tên danh mục mong muốn, quản trị viên xếp lại.
+    'other_category_slug' => 'khac',
     'official_shop_revenue_threshold' => env('OFFICIAL_SHOP_REVENUE_THRESHOLD', '2000000'),
     // An official shop pays this deposit through ZaloPay within the grace days; the fee of every settled order is
     // taken from it. Below the low mark the platform tops it back up to this amount from the ZaloPay money it still

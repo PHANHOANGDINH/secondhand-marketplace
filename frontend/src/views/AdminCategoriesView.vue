@@ -13,6 +13,7 @@ import { useFeedback } from '../composables/useFeedback'
 import DomainField from '../components/DomainField.vue'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import CollectionPager from '../components/CollectionPager.vue'
+import CategorySuggestions from '../components/admin/CategorySuggestions.vue'
 const rows = ref([]),
   parents = ref([]),
   meta = ref(null),
@@ -150,6 +151,7 @@ function categoryDepth(row) {
       ngừng hiển thị.
     </p>
     <DomainFeedback :busy="busy" :error="error" :success="success" />
+    <CategorySuggestions @changed="load()" />
     <div>
       <div>
         <IconButton v-if="error" class="btn btn-outline-secondary mb-3" :disabled="busy" @click="load()" icon="refresh" label="Tải lại" />

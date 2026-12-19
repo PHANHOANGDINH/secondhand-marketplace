@@ -99,7 +99,8 @@ const click = async (text) => {
 async function fill(wrapper) {
   await wrapper.get('input[name=name]').setValue('Máy ảnh')
   await wrapper.get('textarea[name=description]').setValue('Máy hoạt động tốt.')
-  await wrapper.get('select[name=category_id]').setValue('3')
+  await wrapper.get('[data-category-search]').trigger('focus')
+  await wrapper.get('[data-category-option="3"]').trigger('mousedown')
   await wrapper.get('input[name=price]').setValue('500000.00')
 }
 it('anonymous Quick Sell goes to login with a safe internal dialog return URL', async () => {

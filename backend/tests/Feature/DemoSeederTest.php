@@ -22,7 +22,7 @@ class DemoSeederTest extends TestCase
         Storage::fake('public');
         config(['demo.password' => 'seed-test-password-1']);
         $this->seed(DatabaseSeeder::class);
-        $counts = ['users' => 12, 'addresses' => 9, 'shops' => 3, 'categories' => 13, 'products' => 20,
+        $counts = ['users' => 12, 'addresses' => 9, 'shops' => 3, 'categories' => 14, // 13 seeded + "Khác" from its migration 'products' => 20,
             'product_images' => 24, 'carts' => 0, 'cart_items' => 0, 'orders' => 0, 'shop_orders' => 0,
             'order_items' => 0, 'payments' => 0, 'reviews' => 0, 'audit_logs' => 0];
         foreach ($counts as $table => $count) {

@@ -28,6 +28,7 @@ const ACTION_LABELS = {
   FEE_COD_BLOCKED: 'Thanh toán phí sàn',
   FEE_UNLOCKED: 'Xem tài chính',
   SHOP_OFFICIAL: 'Nộp ký quỹ',
+  PRODUCT_CATEGORY_PLACED: 'Xem sản phẩm',
   DEPOSIT_REQUIRED: 'Nộp ký quỹ',
   DEPOSIT_COD_BLOCKED: 'Nộp ký quỹ',
   DEPOSIT_ORDERS_BLOCKED: 'Nộp ký quỹ',

@@ -41,7 +41,8 @@ class CategoryManagementTest extends TestCase
         $child = Category::factory()->create(['parent_id' => $root->id]);
         $leaf = Category::factory()->create(['parent_id' => $child->id]);
         Category::factory()->create(['status' => CategoryStatus::INACTIVE]);
-        $this->getJson('/api/v1/categories')->assertOk()->assertJsonCount(1, 'data');
+        // The root plus "Khác", which the migration always adds.
+        $this->getJson('/api/v1/categories')->assertOk()->assertJsonCount(2, 'data');
         $all = $this->getJson('/api/v1/categories?all=1')->assertOk()->json('data');
         $this->assertContains((string) $root->id, array_column($all, 'id'));
         $this->assertContains((string) $child->id, array_column($all, 'id'));
@@ -75,7 +76,7 @@ class CategoryManagementTest extends TestCase
         $first = $this->postJson('/api/v1/admin/categories', $this->data())->assertCreated()->json('data');
         $second = $this->postJson('/api/v1/admin/categories', $this->data())->assertCreated()->assertJsonPath('data.slug', 'test-category-2')->json('data');
         $this->patchJson('/api/v1/admin/categories/'.$first['id'], $this->data(['name' => 'Renamed', 'status' => 'INACTIVE']))->assertOk()->assertJsonPath('data.slug', $first['slug']);
-        $this->getJson('/api/v1/admin/categories')->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/admin/categories')->assertJsonCount(3, 'data'); // with "Khác"
         $this->deleteJson('/api/v1/admin/categories/'.$second['id'], ['reason' => 'Unused'])->assertNoContent();
         $this->assertDatabaseCount('audit_logs', 4);
         $this->assertDatabaseMissing('categories', ['id' => $second['id']]);

@@ -17,7 +17,7 @@ class Product extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['shop_id', 'category_id', 'name', 'slug', 'description', 'price', 'compare_at_price', 'stock_quantity', 'condition', 'status', 'moderation_reason', 'published_at'];
+    protected $fillable = ['shop_id', 'category_id', 'category_suggestion', 'name', 'slug', 'description', 'price', 'compare_at_price', 'stock_quantity', 'condition', 'status', 'moderation_reason', 'published_at'];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 

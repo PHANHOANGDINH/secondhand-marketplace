@@ -8,6 +8,7 @@ const fields = {
   price: 'Giá', stock_quantity: 'Số lượng tồn kho', quantity: 'Số lượng',
   status: 'Trạng thái', expected_status: 'Trạng thái', role: 'Vai trò',
   product_id: 'Sản phẩm', category_id: 'Danh mục', parent_id: 'Danh mục cha',
+  category_suggestion: 'Tên danh mục đề xuất',
   address_id: 'Địa chỉ giao hàng', recipient_name: 'Tên người nhận',
   address_line: 'Địa chỉ', address_detail: 'Chi tiết địa chỉ',province: 'Tỉnh/thành phố', district: 'Quận/huyện',
   ward: 'Phường/xã', description: 'Mô tả', title: 'Tiêu đề', reason: 'Lý do',

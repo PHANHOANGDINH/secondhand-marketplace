@@ -112,6 +112,8 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/shops/{shop}', [AdminShopController::class, 'show'])->withTrashed();
         Route::patch('/shops/{shop}/status', [AdminShopController::class, 'updateStatus']);
         Route::get('/categories', [AdminCategoryController::class, 'index']);
+        Route::get('/categories/suggestions', [AdminCategoryController::class, 'suggestions']);
+        Route::post('/categories/suggestions/place', [AdminCategoryController::class, 'placeSuggestion']);
         Route::post('/categories', [AdminCategoryController::class, 'store']);
         Route::patch('/categories/{category}', [AdminCategoryController::class, 'update']);
         Route::delete('/categories/{category}', [AdminCategoryController::class, 'destroy']);

@@ -32,6 +32,7 @@ class ProductService
                     Gate::forUser($actor)->authorize('create', Product::class);
                     Category::orderBy('id')->lockForUpdate()->get();
                     $this->locks->validateCategory($data['category_id']);
+                    $data = CategorySuggestionService::apply($data);
                     $data = $this->normalizeCompareAt($data);
                     $this->assertCompareAt($data['price'], $data['compare_at_price'] ?? null);
                     $product = $shop->products()->create([...$data, 'price' => bcadd($data['price'], '0', 2), 'slug' => $this->slugs->generate(Product::withTrashed(), $data['name'], 240), 'status' => ProductStatus::DRAFT]);
@@ -58,6 +59,7 @@ class ProductService
             if (isset($data['category_id'])) {
                 $this->locks->validateCategory($data['category_id']);
             }
+            $data = CategorySuggestionService::apply($data, $locked);
             if (isset($data['price'])) {
                 $data['price'] = bcadd($data['price'], '0', 2);
             }

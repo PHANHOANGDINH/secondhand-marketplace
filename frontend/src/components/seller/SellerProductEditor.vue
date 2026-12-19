@@ -19,6 +19,7 @@ import {
 import IconButton from '../ui/IconButton.vue'
 import { useFeedback } from '../../composables/useFeedback'
 import DomainField from '../DomainField.vue'
+import CategoryPicker from './CategoryPicker.vue'
 import DomainFeedback from '../DomainFeedback.vue'
 import ProductImagesEditor from '../ProductImagesEditor.vue'
 import ProductVideosEditor from '../ProductVideosEditor.vue'
@@ -52,6 +53,12 @@ const blank = () => ({
   condition: 'GOOD',
 })
 const form = reactive(blank())
+// The category name the seller wants, only for an item filed under "Khác" (sent only then).
+const suggestion = ref('')
+const isOther = computed(
+  () => categories.value.find((row) => String(row.value) === String(form.category_id))?.other === true,
+)
+const snapshot = () => JSON.stringify({ ...form, suggestion: suggestion.value })
 // A price the seller paused on: Passi may compare it with similar items (a bubble).
 const nudges = useAssistantNudges()
 watch(
@@ -95,7 +102,8 @@ function fill(value) {
     stock_quantity: String(value.stock_quantity),
     condition: value.condition,
   })
-  baseline.value = JSON.stringify(form)
+  suggestion.value = value.category_suggestion ?? ''
+  baseline.value = snapshot()
 }
 const load = () =>
   run(async () => {
@@ -103,15 +111,17 @@ const load = () =>
     if (creating.value) {
       product.value = null
       Object.assign(form, blank())
+      suggestion.value = ''
       shop.value = await getSellerShop()
     } else fill(await productsApi.getSellerProduct(productId.value))
     categories.value = await categoryOptions()
-    baseline.value = JSON.stringify(form)
+    baseline.value = snapshot()
     loaded.value = true
   })
 const save = () =>
   run(async () => {
     const data = { ...form }
+    if (isOther.value) data.category_suggestion = suggestion.value.trim()
     // Empty means "no discount": sent as null only to clear one that was set before.
     if (form.compare_at_price === '') {
       if (product.value?.compare_at_price) data.compare_at_price = null
@@ -155,7 +165,7 @@ const imageProduct = computed(
 const hasUnsavedChanges = computed(
   () =>
     loaded.value &&
-    (JSON.stringify(form) !== baseline.value ||
+    (snapshot() !== baseline.value ||
       stagedPreviews.value.length > 0 ||
       videoDirty.value),
 )
@@ -165,8 +175,8 @@ const reviewImage = computed(
 )
 const reviewCategory = computed(
   () =>
-    categoryChoices.value.find((row) => row.value === form.category_id)?.label ||
-    'Chưa chọn danh mục',
+    (categoryChoices.value.find((row) => row.value === form.category_id)?.label ||
+      'Chưa chọn danh mục') + (isOther.value && suggestion.value ? ` (đề xuất: ${suggestion.value})` : ''),
 )
 const combinedBusy = computed(() => busy.value || imageBusy.value || videoBusy.value)
 watch(combinedBusy, (value) => emit('busy-change', value), { immediate: true, flush: 'sync' })
@@ -250,16 +260,29 @@ defineExpose({ hasUnsavedChanges })
                   :maxlength="200"
                   :errors="errors.name"
                 />
-                <DomainField
+                <CategoryPicker
                   v-model="form.category_id"
                   :id-prefix="embedded ? 'quick-' : ''"
-                  name="category_id"
-                  label="Danh mục"
-                  type="select"
                   required
                   :options="categoryChoices"
                   :errors="errors.category_id"
+                  @suggest="suggestion = $event"
                 />
+                <DomainField
+                  v-if="isOther"
+                  v-model="suggestion"
+                  :id-prefix="embedded ? 'quick-' : ''"
+                  name="category_suggestion"
+                  label="Tên danh mục bạn muốn"
+                  required
+                  :maxlength="80"
+                  placeholder="Ví dụ: Đồ cổ, Đồ câu cá…"
+                  :errors="errors.category_suggestion"
+                />
+                <p v-if="isOther" class="form-text mt-n2 mb-3" data-category-other-note>
+                  Sản phẩm vẫn được đăng trong mục “Khác”. Quản trị viên sẽ tạo danh mục phù hợp
+                  và chuyển sản phẩm sang, bạn sẽ nhận được thông báo.
+                </p>
                 <DomainField
                   v-model="form.description"
                   :id-prefix="embedded ? 'quick-' : ''"

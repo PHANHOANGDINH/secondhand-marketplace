@@ -183,7 +183,7 @@
   font-size: 0.8rem;
   font-weight: 550;
 }
-.seller-toolbar :is(input, select) {
+.seller-toolbar label :is(input, select) {
   margin-top: 0.35rem;
 }
 .seller-table-wrap {

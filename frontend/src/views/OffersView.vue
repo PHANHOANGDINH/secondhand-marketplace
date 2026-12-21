@@ -101,6 +101,9 @@ onMounted(load)
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
+.offers-toolbar .btn {
+  min-height: 40px;
+}
 .offers-list {
   display: grid;
   gap: var(--space-3);

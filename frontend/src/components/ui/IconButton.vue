@@ -31,12 +31,19 @@ defineProps({
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-width: 40px;
-  min-height: 40px;
+  /* Same height as the inputs and buttons it sits beside; the small size stays easy to tap. */
+  --icon-btn-size: var(--control-height);
+  /* The fixed minimum width would otherwise let a full-width field squeeze the label. */
+  flex-shrink: 0;
+  min-width: var(--icon-btn-size);
+  min-height: var(--icon-btn-size);
   white-space: nowrap;
 }
+.icon-btn.btn-sm {
+  --icon-btn-size: 40px;
+}
 .icon-btn:not(.is-labelled) {
-  width: 40px;
+  width: var(--icon-btn-size);
   padding: 0 !important;
 }
 .icon-btn :deep(svg) {

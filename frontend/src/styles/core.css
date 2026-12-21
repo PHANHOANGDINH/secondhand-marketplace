@@ -531,10 +531,12 @@ nav[aria-label='Phân trang'] > span {
     flex: 0 1 auto;
     min-width: 0;
   }
-  :is(.seller-topbar-actions, .admin-topbar-actions) :is(.chat-launcher, .btn-icon) {
+  :is(.seller-topbar-actions, .admin-topbar-actions)
+    :is(.chat-launcher, .btn-icon, .notification-bell-button) {
     width: 40px;
-    height: 40px;
+    height: var(--control-height);
     padding: 0;
+    gap: 0;
     justify-content: center;
     font-size: 0;
   }
@@ -545,9 +547,11 @@ nav[aria-label='Phân trang'] > span {
     display: inline-grid !important;
     flex: none !important;
     place-items: center;
+    place-content: center !important;
     width: 40px;
-    height: 40px;
-    padding: 0;
+    height: var(--control-height);
+    padding: 0 !important;
+    gap: 0;
   }
 }
 @media (min-width: 768px) {

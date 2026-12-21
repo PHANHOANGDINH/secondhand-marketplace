@@ -734,6 +734,7 @@ function closeAccountMenu(event) {
   place-items: center;
   width: 42px;
   height: 42px;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 50%;

@@ -212,7 +212,7 @@ const activeFilters = computed(() => [
       :items="[['auctions_ending_soon', 'Sắp kết thúc', 'clock', 'warning', '/seller/auctions?ending_soon=1'], ['live_auctions', 'Đang diễn ra', 'gavel', 'success', '/seller/auctions?live_now=1']]"
     />
     <FilterSheet :active="activeFilters">
-      <form class="d-flex flex-wrap gap-2 mb-3" @submit.prevent="filterAuctions">
+      <form class="d-flex gap-2" @submit.prevent="filterAuctions">
         <select v-model="auctionFilter" aria-label="Lọc đấu giá" class="form-select">
           <option value="all">Tất cả đấu giá</option>
           <option value="live_now">Đang diễn ra</option>

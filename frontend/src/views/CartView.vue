@@ -124,7 +124,7 @@ onMounted(() => cart.load())
                       </p>
                     </div>
                     <form class="col-md-3" @submit.prevent="update(item)">
-                      <label :for="`quantity-${item.id}`" class="form-label"
+                      <label :for="`quantity-${item.id}`" class="form-label cart-line-caption"
                         >Số lượng (tối đa {{ item.max_quantity }})</label
                       >
                       <div class="d-flex gap-2">
@@ -149,9 +149,9 @@ onMounted(() => cart.load())
                       </div>
                     </form>
                     <div class="col-md-3">
-                      <p class="fw-bold mb-2">{{ formatPrice(item.subtotal) }}</p>
+                      <p class="fw-bold mb-2 cart-line-caption">{{ formatPrice(item.subtotal) }}</p>
                       <IconButton
-                        class="btn btn-outline-danger btn-sm"
+                        class="btn btn-outline-danger"
                         icon="trash"
                         label="Xóa"
                         :disabled="disabled"
@@ -194,3 +194,10 @@ onMounted(() => cart.load())
     </template>
   </section>
 </template>
+<style scoped>
+/* Same line box above both controls, so the quantity row and the delete button line up. */
+.cart-line-caption {
+  display: block;
+  line-height: 1.25rem;
+}
+</style>

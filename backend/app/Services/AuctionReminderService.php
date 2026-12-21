@@ -82,7 +82,7 @@ class AuctionReminderService
             }
             $row->forceFill($opened ? ['opened_sent_at' => now(), 'sent_at' => $row->sent_at ?? now()] : ['sent_at' => now()])->save();
             $at = $auction->starts_at->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('H:i');
-            $price = PlatformFeeService::money((string) $auction->start_price);
+            $price = Money::vnd((string) $auction->start_price);
             if ($opened) {
                 $this->notifications->persist($row->user_id, $auction, 'AUCTION_OPENED', 'reminder:'.$auction->id.':opened', 'Phiên "'.$auction->product->name.'" vừa mở, vào đặt giá nhé.', '/auctions/'.$auction->id);
             } else {

@@ -1,38 +1,22 @@
-<!-- Người bán: thu nhập, ký quỹ và phí sàn. -->
+<!-- Người bán: tiền bán hàng sàn sẽ chuyển và đóng/mở lại gian hàng. -->
 <script setup>
 import LteSmallBox from '../components/lte/LteSmallBox.vue'
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { sellerFinance } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
-import { formatPrice, formatSignedPrice } from '../composables/productPresentation'
+import { formatPrice } from '../composables/productPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import LedgerTable from '../components/LedgerTable.vue'
 import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
-import SellerTierDeposit from '../components/seller/SellerTierDeposit.vue'
+import ShopClosure from '../components/seller/ShopClosure.vue'
 
-// The shop's money with the platform. Personal sellers pay nothing. An official shop's fee is never owed: each
-// settled order's fee is taken from its deposit, like a bank taking its fee from an account. Below the low mark the
-// platform tops the deposit back up from the ZaloPay money it still holds; if that is not enough the seller tops it
-// up within the grace days, or the shop takes no new orders until it does (SellerTierDeposit).
+// Selling is free: the platform transfers the whole ZaloPay revenue it holds for the shop, plus what it bears of the
+// platform's own vouchers.
 const data = ref(null),
   noShop = ref(false)
 const { busy, error, success, run } = useFeedback()
-const percent = computed(() => (data.value ? `${Number(data.value.commission_rate) * 100}%` : ''))
-const deposit = computed(() => data.value?.deposit || null)
-const low = computed(() => Number(deposit.value?.balance || 0) < Number(deposit.value?.low || 0))
-// The deposit can go below zero when one fee is larger than what is left.
-const money = (value) => formatSignedPrice(value, { plus: false })
-const when = (value) =>
-  new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
-// One line of the deposit statement, in words.
-const KIND = {
-  DEPOSIT: 'Nộp ký quỹ qua ZaloPay',
-  TRANSFER: 'Bù từ tiền đơn ZaloPay sàn chưa chuyển',
-  OFFSET: 'Trừ phí sàn',
-  REFUND: 'Hoàn ký quỹ',
-}
 
 async function load() {
   try {
@@ -48,40 +32,22 @@ onMounted(() => run(load))
 <template>
   <section>
     <PageHeader
-      title="Thu nhập & phí sàn"
+      title="Thu nhập"
       eyebrow="Không gian người bán"
-      description="Phí sàn tính trên doanh thu thực của mỗi đơn thành công và được trừ thẳng vào ký quỹ, không phát sinh nợ."
+      description="Đăng tin và bán hàng miễn phí. Tiền đơn ZaloPay sàn giữ hộ được chuyển đủ cho bạn."
     />
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <EmptyState
       v-if="noShop"
       icon="wallet"
       title="Bạn chưa có gian hàng"
-      description="Thu nhập và phí sàn được tính theo đơn hàng của gian hàng. Mở gian hàng để bắt đầu bán."
+      description="Thu nhập được ghi theo đơn hàng của gian hàng. Mở gian hàng để bắt đầu bán."
       data-no-shop
     >
       <RouterLink to="/seller/shop" class="btn btn-primary">Mở gian hàng</RouterLink>
     </EmptyState>
     <div v-if="data" class="motion-enter">
-      <p v-if="data.shop.is_trusted" class="finance-trusted" data-finance-trusted>
-        <TrustedShopBadge /> Ký quỹ của bạn luôn được nạp đúng hạn trong
-        {{ data.policy.trusted_months }} tháng gần nhất.
-      </p>
-      <SellerTierDeposit :data="data" @changed="run(load)" />
       <div class="finance-cards">
-        <LteSmallBox
-          v-if="data.shop.official"
-          data-deposit-card
-          :value="deposit.balance"
-          :format="money"
-          label="Ký quỹ còn"
-          icon="wallet"
-          :tone="low ? 'danger' : 'success'"
-        >
-          <span data-fees-taken
-            >Đã trừ phí sàn tổng cộng {{ formatPrice(deposit.fees_taken) }}.</span
-          >
-        </LteSmallBox>
         <LteSmallBox
           data-payout
           :value="data.payout_owed"
@@ -94,69 +60,37 @@ onMounted(() => run(load))
         </LteSmallBox>
         <article class="workspace-panel">
           <span class="text-secondary small">Cách tính</span>
-          <p class="small mb-0" data-fee-policy>
-            Gian hàng chính thức trả phí sàn {{ percent }} doanh thu thực (tiền hàng − mã của gian
-            hàng − hàng đã hoàn tiền); người bán cá nhân không mất phí. Đơn được tính sau
-            {{ data.return_window_days }} ngày kể từ khi giao, phí trừ ngay vào ký quỹ (cả đơn COD
-            lẫn ZaloPay). Ký quỹ dưới {{ formatPrice(data.policy.deposit_low) }}: sàn bù lại đủ
-            {{ formatPrice(data.policy.deposit_minimum) }} từ tiền đơn ZaloPay chưa chuyển, không đủ
-            thì bạn nạp thêm trong {{ data.policy.deposit_grace_days }} ngày. Mã giảm giá của sàn do
-            sàn chịu.
+          <p class="small mb-0" data-payout-policy>
+            Sàn không thu phần trăm trên đơn hàng. Đơn ZaloPay: sàn chuyển đủ tiền hàng, trừ mã giảm
+            giá của gian hàng và hàng đã hoàn tiền. Đơn COD: bạn đã nhận tiền từ người mua. Mã giảm
+            giá của sàn do sàn bù. Đơn được ghi sổ sau {{ data.return_window_days }} ngày kể từ khi
+            giao.
+          </p>
+        </article>
+        <article class="workspace-panel" data-trusted-status>
+          <TrustedShopBadge v-if="data.shop.is_trusted" />
+          <span v-else class="text-secondary small">Huy hiệu Gian hàng uy tín</span>
+          <p class="small mb-0">
+            Cần từ {{ data.trusted_criteria.orders }} đơn hoàn tất, điểm đánh giá từ
+            {{ data.trusted_criteria.rating.replace('.', ',') }} với ít nhất
+            {{ data.trusted_criteria.reviews }} đánh giá, mở từ
+            {{ data.trusted_criteria.open_days }} ngày và không bị chế tài trong
+            {{ data.trusted_criteria.clean_days }} ngày gần nhất.
           </p>
         </article>
       </div>
-
-      <section v-if="deposit.entries.length" class="mb-4" data-deposit-statement>
-        <h2 class="h5">Sao kê ký quỹ</h2>
-        <div class="table-responsive">
-          <table class="table align-middle deposit-statement">
-            <thead>
-              <tr>
-                <th scope="col">Thời gian</th>
-                <th scope="col">Nội dung</th>
-                <th scope="col" class="text-end">Số tiền</th>
-                <th scope="col" class="text-end">Số dư</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in deposit.entries" :key="row.id" :data-deposit-entry="row.type">
-                <td>{{ when(row.created_at) }}</td>
-                <td>
-                  {{ KIND[row.type] || row.type }}
-                  <small class="d-block text-secondary">Mã {{ row.reference }}</small>
-                </td>
-                <td
-                  class="text-end"
-                  :class="Number(row.amount) < 0 ? 'text-danger' : 'text-success'"
-                >
-                  {{ formatSignedPrice(row.amount) }}
-                </td>
-                <td class="text-end">{{ money(row.balance_after) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       <EmptyState
         v-if="!data.entries.length"
         icon="wallet"
-        title="Chưa có đơn nào được tính phí"
+        title="Chưa có đơn nào được ghi sổ"
         description="Đơn hoàn tất sẽ xuất hiện ở đây sau khi hết hạn trả hàng."
       />
       <LedgerTable v-else :entries="data.entries" seller />
+      <ShopClosure :data="data" @changed="run(load)" />
     </div>
   </section>
 </template>
 <style scoped>
-.finance-trusted {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--font-size-small);
-}
 .finance-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -167,9 +101,6 @@ onMounted(() => run(load))
   display: grid;
   gap: 0.25rem;
   align-content: start;
-}
-.deposit-statement td,
-.deposit-statement th {
-  white-space: nowrap;
+  justify-items: start;
 }
 </style>

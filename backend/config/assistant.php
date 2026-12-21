@@ -23,8 +23,6 @@ return [
     'low_stock' => 2,
     // A cart nobody touched for this long is "forgotten".
     'cart_abandoned_hours' => 24,
-    // Tell a shop when its revenue this month reaches this share of the official-shop threshold.
-    'fee_threshold_warning' => '0.8',
     // At most this many people get one nudge about the same product change or new listing.
     'audience_limit' => 50,
 ];

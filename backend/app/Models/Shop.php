@@ -31,37 +31,21 @@ class Shop extends Model
     {
         return [
             'status' => ShopStatus::class,
-            'fee_locked_at' => 'datetime',
-            'fee_listing_blocked_at' => 'datetime',
-            'fee_hidden_at' => 'datetime',
             'trusted_at' => 'datetime',
-            'official_at' => 'datetime',
-            'deposit_due_at' => 'datetime',
-            'deposit_cod_blocked_at' => 'datetime',
-            'fee_demoted_at' => 'datetime',
-            'fee_cod_blocked_at' => 'datetime',
             'closed_at' => 'datetime',
-            'deposit_refund_due_at' => 'datetime',
             'sanction_hidden_at' => 'datetime',
         ];
-    }
-
-    /** Có nhận đơn COD không: chỉ còn bậc "chỉ ZaloPay" của cách thu phí cũ (fees:enforce gỡ). */
-    public function codAvailable(): bool
-    {
-        return $this->fee_cod_blocked_at === null;
     }
 
     /**
      * Gian hàng đang bị hạ hạng trong gợi ý và lời mời của trợ lý.
      *
-     * A fee overdue to the "lower visibility" step, or a "Giảm đề xuất" sanction in force. Shops here are ranked
-     * after the others in suggestions, never left out, and Passi does not offer them.
+     * A "Giảm đề xuất" sanction in force. Shops here are ranked after the others in suggestions, never left out, and
+     * Passi does not offer them.
      */
     public function scopeDemoted(Builder $query): Builder
     {
-        return $query->where(fn (Builder $q) => $q->whereNotNull('fee_demoted_at')
-            ->orWhereIn('id', ShopSanction::inForce()->where('type', ShopSanctionType::DEMOTE->value)->select('shop_id')));
+        return $query->whereIn('id', ShopSanction::inForce()->where('type', ShopSanctionType::DEMOTE->value)->select('shop_id'));
     }
 
     public function sanctions(): HasMany

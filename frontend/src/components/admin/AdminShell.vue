@@ -19,7 +19,7 @@ const route = useRoute(),
   toggle = ref(null)
 const links = [
   ['/admin/dashboard', 'Tổng quan', 'dashboard'],
-  ['/admin/finance', 'Doanh thu sàn', 'chart'],
+  ['/admin/finance', 'Chuyển tiền gian hàng', 'wallet'],
   ['/admin/users', 'Người dùng', 'users'],
   ['/admin/shops', 'Gian hàng', 'store'],
   ['/admin/shop-appeals', 'Kháng nghị gian hàng', 'unlock'],

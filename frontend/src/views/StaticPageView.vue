@@ -3,7 +3,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
-import { brand, platformCommissionPercent } from '../config/brand'
+import { brand } from '../config/brand'
 // Information pages linked from the footer. Plain content, no data; three layouts share one file:
 // cards (things to do, each with its next step), checklist (rules to keep in mind), document (numbered text).
 const props = defineProps({ page: { type: String, required: true } })
@@ -57,7 +57,7 @@ const pages = {
       { icon: 'tag', heading: 'Mua giá cố định', text: 'Thêm vào giỏ hoặc mua ngay, thanh toán ngay trên sàn.', link: ['/products', 'Xem sản phẩm'] },
       { icon: 'gavel', heading: 'Đấu giá', text: 'Ra giá trực tiếp, thắng phiên là thanh toán.', link: ['/auctions', 'Vào sàn đấu giá'] },
       { icon: 'store', heading: 'Gian hàng', text: 'Xem người bán, đánh giá và video của từng gian hàng, rồi trò chuyện với họ.', link: ['/shops', 'Khám phá gian hàng'] },
-      { icon: 'wallet', heading: 'Phí sàn', text: `${brand.name} nhận chiết khấu ${platformCommissionPercent}% trên mỗi đơn hàng hoàn tất, tính trên doanh thu thực của gian hàng (tiền hàng trừ mã giảm giá của gian hàng và hàng đã hoàn tiền). Đăng tin miễn phí; mã giảm giá của sàn do sàn chịu.`, link: ['/seller/finance', 'Xem thu nhập của gian hàng'] },
+      { icon: 'wallet', heading: 'Bán hàng miễn phí', text: `Đăng tin và bán hàng trên ${brand.name} không mất phí, không có phần trăm trên đơn hàng. Người bán có thể tự chọn mua dịch vụ để tin được nhiều người thấy hơn; mã giảm giá của sàn do sàn chịu.`, link: ['/seller/shop', 'Mở gian hàng'] },
     ],
   },
   terms: {

@@ -6,8 +6,6 @@ export const brand = {
   sellerArea: 'Kênh người bán',
   adminArea: 'Quản trị',
 }
-// Shown on the About page; the amount actually charged comes from backend PLATFORM_COMMISSION_RATE (default 0.03).
-export const platformCommissionPercent = 3
 export const brandLine = `${brand.name} · ${brand.slogan}`
 export const sellerBrand = `${brand.name} · ${brand.sellerArea}`
 export const adminBrand = `${brand.name} · ${brand.adminArea}`
@@ -58,7 +56,7 @@ export const pageNames = {
   'seller-orders': 'Đơn bán',
   'seller-offers': 'Thỏa thuận giá',
   'seller-returns': 'Trả hàng',
-  'seller-finance': 'Thu nhập & phí sàn',
+  'seller-finance': 'Thu nhập',
   'seller-order': 'Chi tiết đơn bán',
   'seller-auctions': 'Phiên đấu giá của tôi',
   'seller-vouchers': 'Mã giảm giá của gian hàng',
@@ -79,7 +77,7 @@ export const pageNames = {
   'admin-reviews': 'Duyệt đánh giá',
   'admin-orders': 'Tổng quan đơn hàng',
   'admin-returns': 'Trả hàng',
-  'admin-finance': 'Doanh thu sàn',
+  'admin-finance': 'Tiền chuyển cho gian hàng',
   'admin-assistant': 'Lời mời của trợ lý',
   'admin-shop-appeals': 'Kháng nghị gian hàng',
   'admin-payments': 'Đối soát thanh toán',

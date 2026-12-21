@@ -142,8 +142,7 @@ class ShopService
                 $owner = $accounts[$locked->owner_id];
                 abort_unless($owner->status === UserStatus::ACTIVE && ! $owner->trashed(), 409, 'Shop owner is not active.');
             }
-            // An administrator's decision replaces an automatic lock for an overdue platform fee.
-            $locked->forceFill(['status' => $data['status'], 'moderation_reason' => $data['reason'], 'fee_locked_at' => null])->save();
+            $locked->forceFill(['status' => $data['status'], 'moderation_reason' => $data['reason']])->save();
             $this->audit->record($accounts[$user->id], 'shops', $locked->id, 'shop.moderated', $from, $data['status'], $data['reason']);
             if ($from === ShopStatus::SUSPENDED->value) {
                 // Reopening ends a "Khóa gian hàng" sanction, from the shops page or an approved appeal.

@@ -10,12 +10,13 @@ use App\Models\Report;
 use App\Models\ReturnRequest;
 use App\Models\Shop;
 use App\Models\ShopOrder;
+use App\Models\ShopReview;
 use App\Models\ShopSanction;
 use App\Models\User;
 use App\Services\AssistantNudgeService;
 use App\Services\OrderLocks;
-use App\Services\PlatformFeeService;
 use App\Services\ProductQuery;
+use App\Services\TrustedShopService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -170,16 +171,23 @@ class ShopSanctionTest extends TestCase
 
     public function test_badge_removal_holds_through_the_trust_refresh_until_it_ends(): void
     {
-        app(PlatformFeeService::class)->refreshTrust();
+        config(['marketplace.trusted_shop' => ['orders' => 1, 'rating' => '4.5', 'reviews' => 1, 'open_days' => 30, 'clean_days' => 90]]);
+        $this->order($this->buyer)->forceFill(['status' => 'COMPLETED', 'completed_at' => now()])->save();
+        ShopReview::factory()->create(['shop_id' => $this->shop->id]);
+        app(TrustedShopService::class)->refresh();
         $this->assertNotNull($this->shop->fresh()->trusted_at);
         $this->decide('REMOVE_BADGE', ['days' => 5])->assertOk();
         $this->assertNull($this->shop->fresh()->trusted_at);
-        app(PlatformFeeService::class)->refreshTrust();
+        app(TrustedShopService::class)->refresh();
         $this->assertNull($this->shop->fresh()->trusted_at);
 
+        // Lifted when it ends, but the badge comes back only after ninety days without a sanction.
         $this->travel(6)->days();
         $this->lift();
-        app(PlatformFeeService::class)->refreshTrust();
+        app(TrustedShopService::class)->refresh();
+        $this->assertNull($this->shop->fresh()->trusted_at);
+        $this->travel(91)->days();
+        app(TrustedShopService::class)->refresh();
         $this->assertNotNull($this->shop->fresh()->trusted_at);
     }
 

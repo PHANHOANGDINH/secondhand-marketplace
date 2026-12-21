@@ -178,37 +178,4 @@ class UserActivityTest extends TestCase
         $this->artisan('sanctions:lift')->assertSuccessful();
         $this->assertSame([$closest->id, $further->id], $ids());
     }
-
-    public function test_a_shop_demoted_for_an_overdue_fee_comes_after_the_others_but_stays_listed(): void
-    {
-        $cameras = Category::factory()->create(['name' => 'Máy ảnh']);
-        $seenShop = $this->shop();
-        $demoted = $this->shop(['fee_demoted_at' => now()->subDay()]);
-        $plain = $this->shop();
-        $seen = $this->product($seenShop, $cameras, '1000000.00');
-        // The demoted shop's listing is the closest in price and would come first otherwise.
-        $closest = $this->product($demoted, $cameras, '1000000.00');
-        $further = $this->product($plain, $cameras, '1200000.00');
-
-        $this->actingAs($this->user, 'web');
-        $this->getJson('/api/v1/products/'.$seen->slug)->assertOk();
-        $this->getJson('/api/v1/shops/'.$demoted->slug)->assertOk();
-        $this->getJson('/api/v1/shops/'.$demoted->slug)->assertOk();
-
-        $response = $this->getJson('/api/v1/suggestions/for-you?limit=4')->assertOk();
-        $ids = array_map('intval', array_column($response->json('data.products'), 'id'));
-        $this->assertSame([$further->id, $closest->id], array_slice($ids, 0, 2));
-        // The demoted shop was looked at most, yet it comes after the shops that are not demoted.
-        $shops = array_column($response->json('data.shops'), 'id');
-        $this->assertContains((string) $demoted->id, $shops);
-        $this->assertSame((string) $demoted->id, end($shops));
-
-        // Guests too: the newest listing of a demoted shop comes after an older one of another shop.
-        $category = Category::factory()->create();
-        $newest = $this->product($demoted, $category, '300000.00', ['published_at' => now()]);
-        $older = $this->product($plain, $category, '300000.00', ['published_at' => now()->subDays(3)]);
-        auth('web')->logout();
-        $guest = array_map('intval', array_column($this->getJson('/api/v1/suggestions/for-you?limit=24')->assertOk()->json('data.products'), 'id'));
-        $this->assertLessThan(array_search($newest->id, $guest, true), array_search($older->id, $guest, true));
-    }
 }

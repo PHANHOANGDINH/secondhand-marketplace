@@ -33,8 +33,7 @@ use Illuminate\Support\Facades\DB;
  * A greeting when a visit starts (one a browser session), simple-rule nudges the browser asks for (three a session),
  * and server nudges broadcast on the user's private channel after the transaction commits. Never for an account
  * with the switch off; a type the user (or guest key) closed or put off rests for 24 hours; the same event is never
- * sent twice; listings of shops that are demoted or whose deposit top-up is overdue are never offered. Reminders asked for with
- * "Nhắc tôi" skip the rests and limits. Important events still go through the normal notifications too.
+ * sent twice; listings of demoted shops are never offered. Reminders asked for with "Nhắc tôi" skip the rests and limits. Important events still go through the normal notifications too.
  */
 class AssistantNudgeService
 {
@@ -54,11 +53,11 @@ class AssistantNudgeService
     }
 
     /**
-     * Gian hàng có được Passi mời chào không: đang mở, không bị hạ hạng, đang nhận đơn (không quá hạn nạp ký quỹ).
+     * Gian hàng có được Passi mời chào không: đang mở, không bị ẩn, không bị hạ hạng.
      */
     public static function promotable(int $shopId): bool
     {
-        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->whereNull('deposit_cod_blocked_at')->exists()
+        return Shop::whereKey($shopId)->where('status', ShopStatus::ACTIVE)->whereNull('sanction_hidden_at')->exists()
             && ! Shop::demoted()->whereKey($shopId)->exists();
     }
 
@@ -355,11 +354,13 @@ class AssistantNudgeService
             return collect();
         }
         $since = now()->subHours((int) config('assistant.cooldown_hours'));
-        $resting = AssistantNudge::where('user_id', $user->id)->where('dismissed_at', '>=', $since)->distinct()->pluck('type')
+        // Rows of invitation types that no longer exist stay in the table and are never read.
+        $known = array_column(Type::cases(), 'value');
+        $resting = AssistantNudge::where('user_id', $user->id)->whereIn('type', $known)->where('dismissed_at', '>=', $since)->distinct()->pluck('type')
             ->map(fn ($type): Type => $type instanceof Type ? $type : Type::from($type))->reject(fn (Type $type): bool => $type->asked())->map(fn (Type $type): string => $type->value)->all();
 
         return AssistantNudge::where('user_id', $user->id)->whereNull('shown_at')->whereNull('dismissed_at')->where('created_at', '>=', $since)
-            ->whereNotIn('type', $resting)->orderByDesc('created_at')->orderByDesc('id')->limit(3)->get();
+            ->whereIn('type', array_diff($known, $resting))->orderByDesc('created_at')->orderByDesc('id')->limit(3)->get();
     }
 
     /**
@@ -399,7 +400,7 @@ class AssistantNudgeService
         foreach ($p as $key => $value) {
             $vars[':'.$key] = match (true) {
                 is_array($value) => implode(', ', $value),
-                in_array($key, ['price', 'old_price', 'low', 'high', 'amount', 'revenue', 'threshold', 'deposit', 'spot_price'], true) => PlatformFeeService::money((string) $value),
+                in_array($key, ['price', 'old_price', 'low', 'high', 'spot_price'], true) => Money::vnd((string) $value),
                 in_array($key, ['name', 'spot_name'], true) => '“'.$value.'”',
                 default => (string) $value,
             };
@@ -533,12 +534,6 @@ class AssistantNudgeService
         return $sent;
     }
 
-    /** Ký quỹ gian hàng chính thức còn thiếu (cùng lúc với thông báo yêu cầu nộp bù). */
-    public function depositLow(Shop $shop, string $shortfall, CarbonInterface $due): void
-    {
-        $this->push((int) $shop->owner_id, Type::DEPOSIT_LOW, ['amount' => $shortfall, 'deadline' => $this->clock($due)], 'deposit-low:'.$shop->id.':'.$due->format('YmdHis'));
-    }
-
     /**
      * Phiên đấu giá người dùng quan tâm sắp kết thúc: người đã trả giá, người theo dõi, người vừa xem món.
      */
@@ -573,14 +568,5 @@ class AssistantNudgeService
         $payload = ['auction_id' => (string) $auction->id, 'name' => $auction->product->name, 'time' => $this->clock($auction->starts_at), 'price' => bcadd((string) $auction->start_price, '0', 2)];
 
         return $this->push($userId, $opened ? Type::AUCTION_OPENED : Type::AUCTION_REMINDER, $payload, ($opened ? 'opened:' : 'remind:').$auction->id);
-    }
-
-    /** Doanh thu tháng vừa chạm mức cảnh báo của ngưỡng miễn phí (một lần mỗi tháng). */
-    public function officialThreshold(Shop $shop, string $revenue, string $threshold, string $period): void
-    {
-        $warning = bcmul($threshold, (string) config('assistant.fee_threshold_warning'), 2);
-        if (bccomp($revenue, $warning, 2) >= 0 && bccomp($revenue, $threshold, 2) < 0) {
-            $this->push((int) $shop->owner_id, Type::FEE_THRESHOLD, ['revenue' => $revenue, 'threshold' => $threshold, 'deposit' => ShopDepositService::minimum()], 'fee-threshold:'.$shop->id.':'.$period);
-        }
     }
 }

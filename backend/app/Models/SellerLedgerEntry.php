@@ -8,13 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Một dòng sổ công nợ giữa sàn và gian hàng.
  *
- * One movement between the platform and a shop. `amount` > 0: the platform owes the shop; < 0: the shop owes the platform.
+ * One movement between the platform and a shop. ORDER: a settled order; PAYMENT: money transferred to the shop (−);
+ * DEPOSIT: the former deposit given back (+). The commission columns hold history only (selling is free).
  */
 class SellerLedgerEntry extends Model
 {
     public const ORDER = 'ORDER';
 
     public const PAYMENT = 'PAYMENT';
+
+    public const DEPOSIT = 'DEPOSIT';
 
     protected $fillable = ['shop_id', 'type', 'shop_order_id', 'payment_method', 'gross', 'refunds', 'platform_subsidy', 'commission_rate', 'commission', 'fee_withheld', 'amount', 'reference', 'note', 'created_by'];
 

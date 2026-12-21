@@ -14,14 +14,8 @@ export async function mutate(method, path, data = {}, options = {}) {
 export function domainError(error) {
   const status = error.response?.status
   const code = error.response?.data?.code
-  if (code === 'COD_UNAVAILABLE')
-    return 'Một gian hàng trong đơn tạm thời chỉ nhận thanh toán ZaloPay. Vui lòng chọn ZaloPay.'
   if (code === 'SHOP_HAS_OPEN_WORK')
     return 'Gian hàng còn đơn, yêu cầu trả hàng hoặc phiên đấu giá chưa xong. Hoàn tất trước khi đóng.'
-  if (code === 'SHOP_NOT_TAKING_ORDERS')
-    return 'Một gian hàng trong đơn đang tạm ngưng nhận đơn mới. Vui lòng bỏ sản phẩm của gian hàng đó khỏi đơn hoặc quay lại sau.'
-  if (code === 'DEPOSIT_REQUIRED')
-    return 'Bạn cần nộp đủ ký quỹ trước khi mở lại gian hàng.'
   if (code === 'REPORT_DAILY_LIMIT')
     return 'Bạn đã gửi đủ số tố cáo cho hôm nay. Vui lòng quay lại vào ngày mai.'
   if (code === 'REPORTS_LIMITED')

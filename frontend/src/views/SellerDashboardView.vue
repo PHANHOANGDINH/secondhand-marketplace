@@ -311,7 +311,7 @@ useSellerIdentity(() => dashboard.value?.shop)
       <div class="lte-stack">
         <LteCard
           title="Doanh thu từ đơn hoàn tất trong kỳ"
-          :subtitle="`${revenue.completed_orders} đơn hoàn tất · không gồm phí giao hàng, chưa trừ hoa hồng`"
+          :subtitle="`${revenue.completed_orders} đơn hoàn tất · không gồm phí giao hàng`"
           class="dash-chart"
         >
           <template #tools>

@@ -17,8 +17,8 @@ use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
-use App\Services\CommissionService;
 use App\Services\ReturnService;
+use App\Services\SellerPayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -270,10 +270,10 @@ class ReturnTest extends TestCase
         $this->act('seller/', $id, 'refund', 'RECEIVED', ['reference' => 'CK-1'])->assertOk()->assertJsonPath('data.status', 'REFUNDED')
             ->assertJsonPath('data.refund_paid_by', 'SELLER');
 
-        // Settlement: the fee is on the revenue after the refund (here none: a personal seller), and the platform,
-        // which still holds the buyer's payment, pays the seller the refunded money back.
+        // Settlement: the platform, which still holds the buyer's payment, pays the seller the revenue left and the
+        // refunded money back.
         $this->travel((int) config('returns.window_days') + 1)->days();
-        $this->assertSame(1, app(CommissionService::class)->settleDue());
+        $this->assertSame(1, app(SellerPayoutService::class)->settleDue());
         $entry = SellerLedgerEntry::where('shop_order_id', $part->id)->sole();
         $this->assertSame('450000.00', (string) $entry->refunds);
         $this->assertSame('500000.00', (string) $entry->amount);
@@ -287,7 +287,7 @@ class ReturnTest extends TestCase
         ReturnRequest::whereKey($id)->update(['status' => 'REFUNDED', 'refunded_at' => now(), 'refund_reference' => 'ZP-OLD']);
 
         $this->travel((int) config('returns.window_days') + 1)->days();
-        app(CommissionService::class)->settleDue();
+        app(SellerPayoutService::class)->settleDue();
         $this->assertSame('50000.00', (string) SellerLedgerEntry::where('shop_order_id', $part->id)->sole()->amount);
     }
 

@@ -55,7 +55,7 @@ describe('AnimatedNumber', () => {
       props: {
         value: '-51500.00',
         format: (v) => `${Number(v) < 0 ? '−' : ''}${money(Math.abs(v))}`,
-        label: 'Ký quỹ còn',
+        label: 'Số dư',
         icon: 'wallet',
       },
       global: { stubs: { RouterLink: true } },

@@ -23,6 +23,7 @@ use Tests\TestCase;
 class AssistantGreetingTest extends TestCase
 {
     use RefreshDatabase;
+    use SanctionsShops;
 
     private Shop $shop;
 
@@ -118,11 +119,11 @@ class AssistantGreetingTest extends TestCase
         $this->assertStringContainsString('“Máy ảnh phim”', $back->json('data.replies.1.question'));
         $this->assertSame($user->id, AssistantNudge::sole()->user_id);
 
-        // A shop demoted for an overdue fee is not offered: nothing else to say, so no greeting.
-        $this->shop->forceFill(['fee_demoted_at' => now()])->save();
+        // A demoted shop is not offered: nothing else to say, so no greeting.
+        $this->sanction($this->shop);
         $this->greet('session-0000000000000002', null)->assertNoContent();
         // The account switch turns greetings off.
-        $this->shop->forceFill(['fee_demoted_at' => null])->save();
+        $this->liftSanctions($this->shop);
         $user->forceFill(['proactive_suggestions' => false])->save();
         $this->login($user->fresh());
         $this->greet('session-0000000000000003', null)->assertNoContent();
@@ -130,7 +131,8 @@ class AssistantGreetingTest extends TestCase
 
     public function test_auctions_opening_within_a_day_are_announced_naming_the_one_the_user_looked_at(): void
     {
-        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'fee_demoted_at' => now()]);
+        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE]);
+        $this->sanction($other);
         $make = fn (Product $product, string $start): Auction => Auction::factory()->create(['product_id' => $product->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => $start, 'ends_at' => '2026-12-03 23:00:00']);
         $first = $make($this->product(['name' => 'Đồng hồ cổ']), '2026-12-01 05:00:00');
         $looked = $make($this->product(['name' => 'Bình gốm']), '2026-12-01 18:00:00');
@@ -170,7 +172,8 @@ class AssistantGreetingTest extends TestCase
 
     public function test_home_and_listing_pages_introduce_the_live_auction_ending_first_or_the_next_to_open(): void
     {
-        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE, 'fee_demoted_at' => now()]);
+        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE]);
+        $this->sanction($other);
         $spot = ['type' => 'auction_spotlight'];
         // Nothing running or opening within a day: nothing to say.
         Auction::factory()->create(['product_id' => $this->product(['name' => 'Xa lắm'])->id, 'status' => AuctionStatus::SCHEDULED, 'starts_at' => '2026-12-03 01:00:00', 'ends_at' => '2026-12-03 05:00:00']);
@@ -221,7 +224,7 @@ class AssistantGreetingTest extends TestCase
             ->assertJsonPath('data.replies.0', ['label' => 'Nhắc tôi', 'action' => 'remind', 'auction_id' => (string) $auction->id]);
         // No auction coming: nothing to say. A demoted shop's listing: never offered.
         $this->ask('session-0000000000000002', ['type' => 'auction_upcoming', 'slug' => $cheap->slug], null)->assertNoContent();
-        $this->shop->forceFill(['fee_demoted_at' => now()])->save();
+        $this->sanction($this->shop);
         $this->ask('session-0000000000000003', ['type' => 'product_dwell', 'slug' => $cheap->slug], null)->assertNoContent();
     }
 

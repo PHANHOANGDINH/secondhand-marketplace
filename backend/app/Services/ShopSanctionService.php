@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  *
  * A report about a shop is decided once: dismissed, or upheld with a sanction (a reason always, a number of days
  * for the timed ones). Effects: DEMOTE ranks the shop after the others in suggestions and keeps it out of Passi's
- * invitations (Shop::demoted); REMOVE_BADGE takes the trusted badge away while in force (PlatformFeeService);
+ * invitations (Shop::demoted); REMOVE_BADGE takes the trusted badge away while in force (TrustedShopService);
  * HIDE takes the shop off the public pages (shops.sanction_hidden_at); LOCK suspends the shop (ShopService);
  * WARNING is a record. Timed sanctions are lifted by the scheduler when they end; an approved appeal lifts one
  * at once. Both sides hear the decision after the commit. Lock order: accounts (by id), report, shop.

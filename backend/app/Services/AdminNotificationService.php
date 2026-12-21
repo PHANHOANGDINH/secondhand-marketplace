@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * Gửi thông báo cho mọi quản trị viên khi có việc mới.
  *
  * Tells every active administrator that new work is waiting: a report, a listing to review, a shop appeal,
- * a disputed return, a payment to reconcile or a platform fee paid by transfer. Called inside the caller's
+ * a disputed return or a payment to reconcile. Called inside the caller's
  * transaction, so the rows commit (or roll back) with the work itself; the broadcast is sent after commit.
  * One row per admin and event.
  */
@@ -53,12 +53,6 @@ class AdminNotificationService
     public function paymentToReconcile(Payment $payment, string $orderCode): void
     {
         $this->send('ADMIN_PAYMENT_RECONCILE', 'payment:'.$payment->id.':reconcile', "Thanh toán ZaloPay của đơn {$orderCode} cần đối soát thủ công.", '/admin/orders?order='.$payment->order_id);
-    }
-
-    /** Báo có ký quỹ của gian hàng đã đóng cần hoàn thủ công. */
-    public function depositRefund(Shop $shop, string $amount): void
-    {
-        $this->send('ADMIN_DEPOSIT_REFUND', 'deposit-refund:'.$shop->id.':'.$shop->closed_at?->format('YmdHisu'), "Gian hàng \"{$shop->name}\" đã đóng, cần hoàn ".PlatformFeeService::money($amount).' ký quỹ cho người bán.', '/admin/finance?deposits=1');
     }
 
     /** Ghi một thông báo cho từng quản trị viên, không gửi trùng. */

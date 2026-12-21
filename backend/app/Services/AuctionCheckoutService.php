@@ -56,9 +56,6 @@ class AuctionCheckoutService
                 throw ValidationException::withMessages(['address_id' => ['Choose an address belonging to your account.']]);
             }
             abort_unless(! $lockedProduct->trashed() && $lockedProduct->status === ProductStatus::ACTIVE && $lockedProduct->stock_quantity >= 1 && $accounts->has($shop->owner_id) && $this->locks->eligible($shop, $accounts[$shop->owner_id], $categories, $lockedProduct->category_id), 409, 'Sản phẩm hoặc gian hàng hiện không thể giao hàng.');
-            if ($method === PaymentMethod::COD) {
-                $this->locks->assertCodAllowed([$shop]);
-            }
             $bid = $locked->bids()->whereKey($locked->winning_bid_id)->where('user_id', $buyer->id)->lockForUpdate()->first();
             abort_unless($bid, 409, 'Invalid winning bid.');
             $image = $lockedProduct->images()->where('is_primary', true)->lockForUpdate()->first();

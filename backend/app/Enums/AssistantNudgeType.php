@@ -12,8 +12,6 @@ enum AssistantNudgeType: string
     case PRICE_DROP = 'price_drop';
     case LOW_STOCK = 'low_stock';
     case CART_ABANDONED = 'cart_abandoned';
-    case FEE_DUE = 'fee_due';
-    case FEE_THRESHOLD = 'fee_threshold';
     case NEW_IN_CATEGORY = 'new_in_category';
     case GREET_NEW = 'greet_new';
     case GREET_RETURN = 'greet_return';
@@ -24,7 +22,6 @@ enum AssistantNudgeType: string
     case AUCTION_REMINDER = 'auction_reminder';
     case AUCTION_OPENED = 'auction_opened';
     case CART_COMBINE = 'cart_combine';
-    case DEPOSIT_LOW = 'deposit_low';
     case AUCTION_SPOTLIGHT = 'auction_spotlight';
 
     /** @return list<self> the types the browser may ask for (simple rules, no Gemini) */

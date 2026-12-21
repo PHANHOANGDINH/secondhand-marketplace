@@ -1,17 +1,16 @@
-<!-- Quản trị: doanh thu sàn và công nợ gian hàng. -->
+<!-- Quản trị: tiền cần chuyển cho gian hàng. -->
 <script setup>
 import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { adminFinance, adminShopLedger, recordLedgerPayment } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
-import { formatPrice, formatSignedPrice } from '../composables/productPresentation'
+import { formatPrice } from '../composables/productPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import LedgerTable from '../components/LedgerTable.vue'
-import DepositRefunds from '../components/admin/DepositRefunds.vue'
 
-// Platform revenue (commission minus the platform vouchers it pays for), the deposit the platform holds for each
-// shop (each order's fee is taken from it, so no shop owes the fee) and what the platform still pays each shop.
+// Selling is free: the platform holds the ZaloPay money of each shop and transfers all of it. Here an administrator sees
+// what is still to transfer and records each bank transfer.
 const data = ref(null)
 // This month in local time (toISOString is UTC: early on the 1st it would still give last month).
 const today = new Date()
@@ -19,9 +18,6 @@ const month = ref(`${today.getFullYear()}-${String(today.getMonth() + 1).padStar
 const selected = ref(null)
 const ledger = ref(null)
 const payment = reactive({ amount: '', reference: '', note: '' })
-const day = (value) => (value ? new Date(value).toLocaleDateString('vi-VN') : '')
-// A deposit can go below zero when one fee is larger than what is left.
-const money = (value) => formatSignedPrice(value, { plus: false })
 const whole = (amount) => String(Math.abs(Number(amount || 0)))
 // The whole payout, to be edited for a partial transfer.
 function prefill(row) {
@@ -67,9 +63,9 @@ onMounted(load)
 <template>
   <section>
     <PageHeader
-      title="Doanh thu sàn"
+      title="Tiền chuyển cho gian hàng"
       eyebrow="Quản trị"
-      description="Phí sàn thu được (trừ thẳng vào ký quỹ), phần sàn bù mã giảm giá, ký quỹ và tiền sàn cần chuyển cho từng gian hàng."
+      description="Tiền đơn ZaloPay sàn giữ hộ và phần sàn bù mã giảm giá, cần chuyển cho từng gian hàng."
     />
     <div class="d-flex gap-2 align-items-center mb-3">
       <label for="finance-month" class="form-label m-0">Tháng</label>
@@ -81,59 +77,24 @@ onMounted(load)
         <LteSmallBox
           :value="data.orders"
           :format="String"
-          label="Đơn đã tính phí"
+          label="Đơn đã ghi sổ"
           icon="receipt"
           tone="dark"
         />
         <LteSmallBox
-          :value="data.commission"
-          :format="formatPrice"
-          :label="`Phí sàn (${Number(data.commission_rate) * 100}%)`"
-          icon="wallet"
-          tone="warning"
-        />
-        <LteSmallBox
           :value="data.platform_subsidy"
-          :format="(v) => `−${formatPrice(v)}`"
+          :format="formatPrice"
           label="Sàn bù mã giảm giá"
           icon="ticket"
           tone="dark"
         />
-        <LteSmallBox
-          data-net
-          :value="data.net"
-          :format="(v) => formatSignedPrice(v, { plus: false })"
-          label="Lợi nhuận sàn"
-          icon="chart"
-          :tone="Number(data.net) >= 0 ? 'success' : 'danger'"
-        />
       </div>
-      <DepositRefunds />
-      <h2 class="h5 mt-4">Ký quỹ và tiền cần chuyển cho gian hàng</h2>
-      <p v-if="!data.shops.length">Không có gian hàng nào có ký quỹ hay tiền cần chuyển.</p>
+      <h2 class="h5 mt-4">Tiền cần chuyển cho gian hàng</h2>
+      <p v-if="!data.shops.length">Không có gian hàng nào đang chờ chuyển tiền.</p>
       <ul v-else class="finance-shops">
         <li v-for="row in data.shops" :key="row.shop.id" :data-shop-balance="row.shop.id">
-          <span
-            >{{ row.shop.name }}
-            <span v-if="!row.shop.taking_orders" class="badge text-bg-danger"
-              >Ngưng nhận đơn</span
-            ></span
-          >
-          <span class="small">
-            <span
-              v-if="row.shop.official"
-              :class="Number(row.deposit_balance) < 0 ? 'text-danger' : 'text-secondary'"
-              data-deposit-balance
-              >Ký quỹ còn {{ money(row.deposit_balance)
-              }}<template v-if="row.deposit_due_at">
-                (cần nạp trước {{ day(row.deposit_due_at) }})</template
-              ></span
-            >
-            <template v-if="row.shop.official"> · </template>
-            <span :class="Number(row.payout_owed) > 0 ? 'text-success' : 'text-secondary'"
-              >Sàn cần chuyển {{ formatPrice(row.payout_owed) }}</span
-            ></span
-          >
+          <span>{{ row.shop.name }}</span>
+          <span class="small text-success">Sàn cần chuyển {{ formatPrice(row.payout_owed) }}</span>
           <button type="button" class="btn btn-sm btn-outline-primary" @click="open(row)">
             Chi tiết
           </button>
@@ -205,14 +166,10 @@ onMounted(load)
           Ghi nhận thanh toán
         </button>
       </form>
-      <p v-if="ledger?.deposit && selected.shop.official" class="small" data-ledger-deposit>
-        Ký quỹ còn <strong>{{ money(ledger.deposit.balance) }}</strong
-        >, đã trừ phí sàn {{ formatPrice(ledger.deposit.fees_taken) }}.
-      </p>
-      <h3 class="h6 mt-4">Lịch sử phí sàn và chuyển khoản</h3>
+      <h3 class="h6 mt-4">Lịch sử chuyển khoản</h3>
       <p class="small text-secondary">
-        Chỉ gồm phần của sàn: phí tính trên từng đơn (trừ vào ký quỹ) và các lần chuyển khoản. Doanh
-        thu của gian hàng thuộc về gian hàng nên không hiển thị ở đây.
+        Các đơn đã ghi sổ và các lần chuyển khoản. Doanh thu của gian hàng thuộc về gian hàng nên
+        không hiển thị ở đây.
       </p>
       <LedgerTable v-if="ledger" :entries="ledger.entries" admin />
     </section>

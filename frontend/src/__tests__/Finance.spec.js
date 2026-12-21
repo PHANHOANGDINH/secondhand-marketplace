@@ -1,6 +1,9 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { createPinia } from 'pinia'
 import api from '../api/axios'
+import { domainError } from '../api/domain.api'
+import ProductCard from '../components/ProductCard.vue'
 import SellerFinanceView from '../views/SellerFinanceView.vue'
 import AdminFinanceView from '../views/AdminFinanceView.vue'
 import { formatSignedPrice, subtractPrice } from '../composables/productPresentation'
@@ -13,20 +16,35 @@ const router = () =>
 const entry = (over = {}) => ({
   id: '1',
   type: 'ORDER',
-  payment_method: 'COD',
+  payment_method: 'ZALOPAY',
   shop_order_id: '4',
   order_code: 'SHM-1',
   gross: '500000.00',
   refunds: '0.00',
   platform_subsidy: '0.00',
-  commission_rate: '0.0300',
-  commission: '25000.00',
-  amount: '-25000.00',
+  commission_rate: '0.0000',
+  commission: '0.00',
+  amount: '500000.00',
   reference: null,
   note: null,
   created_at: '2026-11-25T10:00:00Z',
   ...over,
 })
+const sellerData = (over = {}) => ({
+  payout_owed: '1000000.00',
+  shop: { id: '7', status: 'ACTIVE', is_trusted: false, closed_at: null },
+  trusted_criteria: { orders: 5, rating: '4.5', reviews: 2, open_days: 30, clean_days: 90 },
+  unfinished: { orders: 0, returns: 0, auctions: 0 },
+  return_window_days: 3,
+  entries: [entry()],
+  ...over,
+})
+const sellerView = async (data) => {
+  api.get.mockResolvedValue({ data: { data } })
+  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
+  await flushPromises()
+  return w
+}
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -43,165 +61,73 @@ it('tells an account without a shop to open one instead of showing an error', as
   expect(w.find('[role="alert"]').exists()).toBe(false)
 })
 
-const statement = [
-  {
-    id: '3',
-    type: 'OFFSET',
-    amount: '-30000.00',
-    balance_after: '155000.00',
-    reference: 'PHI-5',
-    note: null,
-    created_at: '2026-11-28T10:00:00Z',
-  },
-  {
-    id: '2',
-    type: 'OFFSET',
-    amount: '-15000.00',
-    balance_after: '185000.00',
-    reference: 'PHI-4',
-    note: null,
-    created_at: '2026-11-25T10:00:00Z',
-  },
-  {
-    id: '1',
-    type: 'DEPOSIT',
-    amount: '200000.00',
-    balance_after: '200000.00',
-    reference: 'KQ-1',
-    note: null,
-    created_at: '2026-11-01T10:00:00Z',
-  },
-]
-const sellerData = (over = {}) => ({
-  balance: '1000000.00',
-  payout_owed: '1000000.00',
-  shop: {
-    id: '7',
-    status: 'ACTIVE',
-    fee_locked: false,
-    official: true,
-    official_at: '2026-06-01T00:00:00Z',
-    taking_orders: true,
-    closed_at: null,
-    deposit_refund_due_at: null,
-  },
-  month_revenue: '1500000.00',
-  deposit: {
-    balance: '155000.00',
-    minimum: '200000.00',
-    low: '50000.00',
-    shortfall: '45000.00',
-    due_at: null,
-    fees_taken: '45000.00',
-    entries: statement,
-  },
-  unfinished: { orders: 0, returns: 0, auctions: 0 },
-  policy: {
-    official_threshold: '2000000.00',
-    deposit_minimum: '200000.00',
-    deposit_low: '50000.00',
-    deposit_grace_days: 7,
-    refund_hold_days: 15,
-    trusted_months: 3,
-  },
-  commission_rate: '0.0300',
-  return_window_days: 3,
-  entries: [
-    entry({ id: '2', type: 'PAYMENT', commission: null, amount: '15000.00', reference: 'PHI-4' }),
-    entry(),
-  ],
-  ...over,
-})
-
-it('shows the deposit like a bank statement, the fees taken from it and what the platform will pay', async () => {
-  api.get.mockResolvedValue({ data: { data: sellerData() } })
-  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
-  await flushPromises()
-  expect(w.get('[data-deposit-card]').text()).toContain('155.000 ₫')
-  expect(w.get('[data-fees-taken]').text()).toBe('Đã trừ phí sàn tổng cộng 45.000 ₫.')
+it('shows a seller what the platform transfers, with no fee and no deposit anywhere', async () => {
+  const w = await sellerView(sellerData())
   expect(w.get('[data-payout]').text()).toContain('1.000.000 ₫')
-  expect(w.get('[data-fee-policy]').text()).toContain('trả phí sàn 3% doanh thu thực')
-  expect(w.get('[data-fee-policy]').text()).toContain('phí trừ ngay vào ký quỹ')
-  const rows = w.findAll('[data-deposit-statement] tbody tr')
-  expect(rows).toHaveLength(3)
-  expect(rows[0].text()).toContain('Trừ phí sàn')
-  expect(rows[0].text()).toContain('−30.000 ₫')
-  expect(rows[0].text()).toContain('155.000 ₫')
-  expect(rows[2].text()).toContain('Nộp ký quỹ qua ZaloPay')
-  // Nothing is owed: no fee to pay, no QR code, no transfer to report.
-  expect(w.text()).not.toContain('Phí sàn cần nộp')
-  expect(w.find('[data-fee-payment]').exists()).toBe(false)
-  expect(w.find('[data-fee-claim]').exists()).toBe(false)
-  expect(w.get('[data-ledger="2"]').text()).toContain('Phí sàn trừ vào ký quỹ')
-  expect(w.get('[data-ledger="1"]').text()).toContain('COD (gian hàng giữ tiền)')
-  // Above the low mark: a top-up is offered, not asked for.
-  expect(w.get('[data-deposit-topup]').text()).toContain('nạp thêm 45.000 ₫')
-  expect(w.find('[data-deposit-shortfall]').exists()).toBe(false)
+  expect(w.get('[data-payout-policy]').text()).toContain('không thu phần trăm')
+  expect(w.get('[data-trusted-status]').text()).toContain('từ 5 đơn hoàn tất')
+  expect(w.get('[data-trusted-status]').text()).toContain('từ 4,5 với ít nhất 2 đánh giá')
+  expect(w.find('[data-trusted-shop]').exists()).toBe(false)
+  expect(w.get('[data-ledger="1"] [data-ledger-amount]').text()).toBe('+500.000 ₫')
+  expect(w.text().toLowerCase()).not.toContain('ký quỹ')
+  expect(w.text().toLowerCase()).not.toContain('phí sàn')
 })
 
-it('tells a seller whose top-up is overdue that the shop takes no new orders, never a lock', async () => {
-  api.get.mockResolvedValue({
-    data: {
-      data: sellerData({
-        payout_owed: '0.00',
-        shop: { ...sellerData().shop, taking_orders: false },
-        deposit: {
-          ...sellerData().deposit,
-          balance: '-51500.00',
-          shortfall: '251500.00',
-          due_at: '2026-12-20T03:00:00Z',
-          entries: [
-            {
-              id: '4',
-              type: 'TRANSFER',
-              amount: '50000.00',
-              balance_after: '-51500.00',
-              reference: 'BU-KQ-1',
-              note: null,
-              created_at: '2026-12-13T03:00:00Z',
-            },
-          ],
-        },
-      }),
-    },
-  })
-  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
-  await flushPromises()
-  expect(w.get('[data-tier-limits]').text()).toContain('tạm ngưng nhận đơn mới')
-  expect(w.get('[data-tier-limits]').text()).toContain('Sản phẩm vẫn hiển thị')
-  expect(w.get('[data-deposit-shortfall]').text()).toContain('Cần nộp thêm 251.500 ₫')
-  // Below zero, shown with its sign rather than "—".
-  expect(w.get('[data-deposit-card]').text()).toContain('−51.500 ₫')
-  expect(w.get('[data-deposit-entry="TRANSFER"]').text()).toContain(
-    'Bù từ tiền đơn ZaloPay sàn chưa chuyển',
+it('keeps the fee column only for rows from before, and names the deposit given back', async () => {
+  const w = await sellerView(
+    sellerData({
+      shop: { ...sellerData().shop, is_trusted: true },
+      entries: [
+        entry({ id: '4', type: 'DEPOSIT', amount: '147500.00', reference: 'TRA-KQ-7' }),
+        entry({ id: '3', type: 'PAYMENT', amount: '-200000.00', reference: 'CK-1' }),
+        entry({ id: '2', type: 'PAYMENT', amount: '15000.00', reference: 'PHI-4' }),
+        entry({ commission: '15000.00', amount: '485000.00' }),
+      ],
+    }),
   )
-  expect(w.find('#deposit-amount').exists()).toBe(true)
+  expect(w.find('[data-trusted-shop]').exists()).toBe(true)
+  expect(w.get('thead').text()).toContain('Phí sàn cũ')
+  expect(w.get('[data-ledger="1"] [data-ledger-fee]').text()).toBe('−15.000 ₫')
+  expect(w.get('[data-ledger="4"]').text()).toContain('Trả lại ký quỹ')
+  expect(w.get('[data-ledger="3"]').text()).toContain('Sàn chuyển tiền cho gian hàng')
 })
 
-it('shows a personal seller no deposit card', async () => {
-  api.get.mockResolvedValue({
-    data: {
-      data: sellerData({
-        shop: { ...sellerData().shop, official: false, official_at: null },
-        deposit: { ...sellerData().deposit, balance: '0.00', fees_taken: '0.00', entries: [] },
-      }),
-    },
-  })
-  const w = mount(SellerFinanceView, { global: { plugins: [router()] } })
+it('lets the seller close the shop with a reason once nothing is left open, and reopen it free', async () => {
+  const busy = await sellerView(sellerData({ unfinished: { orders: 1, returns: 0, auctions: 2 } }))
+  expect(busy.get('[data-shop-open-work]').text()).toContain('còn 1 đơn')
+  expect(busy.get('[data-shop-close]').attributes('disabled')).toBeDefined()
+  busy.unmount()
+  const w = await sellerView(sellerData())
+  await w.get('[data-shop-close]').trigger('click')
+  await w.get('#close-reason').setValue('Tạm nghỉ bán một thời gian')
+  api.request.mockResolvedValue({ data: { data: { id: '7', status: 'CLOSED' } } })
+  await w.get('[data-shop-close-form]').trigger('submit')
   await flushPromises()
-  expect(w.find('[data-deposit-card]').exists()).toBe(false)
-  expect(w.find('[data-deposit-statement]').exists()).toBe(false)
-  expect(w.get('[data-payout]').text()).toContain('1.000.000 ₫')
+  const sent = (path) => api.request.mock.calls.find(([c]) => c.url === `/api/v1/${path}`)[0].data
+  expect(sent('seller/shop/close')).toEqual({
+    expected_status: 'ACTIVE',
+    reason: 'Tạm nghỉ bán một thời gian',
+  })
+  w.unmount()
+  const closed = await sellerView(
+    sellerData({
+      shop: { ...sellerData().shop, status: 'CLOSED', closed_at: '2026-12-01T03:00:00Z' },
+    }),
+  )
+  expect(closed.get('[data-shop-closed]').text()).toContain('không mất phí')
+  await closed.get('[data-shop-reopen]').trigger('click')
+  await flushPromises()
+  expect(sent('seller/shop/reopen')).toEqual({ expected_status: 'CLOSED' })
 })
 
-// What the admin API returns: the platform's side only, without the shops' revenue or balance.
+// What the admin API returns: the platform's side only, without the shops' revenue.
 const adminEntry = (over = {}) => ({
   id: '1',
   type: 'ORDER',
-  payment_method: 'COD',
+  payment_method: 'ZALOPAY',
   order_code: 'SHM-1',
-  commission_rate: '0.0300',
-  commission: '25000.00',
+  commission_rate: '0.0000',
+  commission: '0.00',
   platform_subsidy: '0.00',
   amount: null,
   reference: null,
@@ -209,79 +135,48 @@ const adminEntry = (over = {}) => ({
   created_at: '2026-11-25T10:00:00Z',
   ...over,
 })
-const summary = (over = {}) => ({
-  month: '2026-11',
-  commission_rate: '0.0300',
-  orders: 2,
-  commission: '75000.00',
-  platform_subsidy: '0.00',
-  net: '75000.00',
-  shops: [
-    {
-      shop: { id: '9', name: 'Shop A', fee_locked: false, official: true, taking_orders: false },
-      payout_owed: '1000000.00',
-      deposit_balance: '-51500.00',
-      deposit_due_at: '2026-12-20T03:00:00Z',
-    },
-  ],
-  ...over,
-})
-function adminApi(data) {
+
+it('shows an administrator what to transfer and records money paid to a shop', async () => {
   api.get.mockImplementation((url) =>
     Promise.resolve({
       data: url.includes('/shops/9')
         ? {
             data: {
-              shop: { id: '9', official: true },
+              shop: { id: '9' },
               payout_owed: '1000000.00',
-              deposit: { balance: '-51500.00', fees_taken: '301500.00' },
               entries: [
-                adminEntry({
-                  id: '2',
-                  type: 'PAYMENT',
-                  commission: null,
-                  amount: '-1000000.00',
-                  reference: 'CK-0',
-                }),
+                adminEntry({ id: '2', type: 'PAYMENT', amount: '-1000000.00', reference: 'CK-0' }),
                 adminEntry(),
               ],
             },
           }
-        : url.includes('deposits/refunds')
-          ? { data: [] }
-          : url.includes('csrf')
-            ? {}
-            : { data },
+        : url.includes('csrf')
+          ? {}
+          : {
+              data: {
+                month: '2026-11',
+                orders: 2,
+                platform_subsidy: '0.00',
+                shops: [{ shop: { id: '9', name: 'Shop A' }, payout_owed: '1000000.00' }],
+              },
+            },
     }),
   )
-}
-
-it('shows an administrator each deposit and payout, and records money paid to a shop', async () => {
-  adminApi(summary())
   api.request.mockResolvedValue({ data: { data: entry({ type: 'PAYMENT' }) } })
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
-  expect(w.get('[data-net]').text()).toContain('75.000')
   expect(w.text()).not.toContain('Doanh thu gian hàng')
-  expect(w.text()).not.toContain('báo đã chuyển phí')
+  expect(w.text().toLowerCase()).not.toContain('ký quỹ')
   const row = w.get('[data-shop-balance="9"]')
-  expect(row.text()).toContain('Ngưng nhận đơn')
-  expect(row.get('[data-deposit-balance]').text()).toContain('Ký quỹ còn −51.500 ₫')
-  expect(row.get('[data-deposit-balance]').text()).toContain('cần nạp trước 20/12/2026')
   expect(row.text()).toContain('Sàn cần chuyển 1.000.000 ₫')
-  expect(row.text()).not.toContain('Nợ phí')
   await row.get('button').trigger('click')
   await flushPromises()
-  // One direction only: the platform pays the shop. The ledger shows the fee per order and the transfers, no revenue.
-  expect(w.find('[data-direction]').exists()).toBe(false)
   expect(w.get('[data-pay-hint]').text()).toContain('Sàn còn phải chuyển cho gian hàng 1.000.000 ₫')
   expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 1.000.000 ₫')
-  expect(w.get('[data-ledger-deposit]').text()).toContain('Ký quỹ còn −51.500 ₫')
-  expect(w.get('[data-ledger-deposit]').text()).toContain('301.500 ₫')
-  expect(w.get('[data-ledger-fee]').text()).toBe('25.000 ₫')
   expect(w.get('[data-ledger="2"] [data-ledger-amount]').text()).toBe('−1.000.000 ₫')
   expect(w.findAll('[data-ledger-amount]')).toHaveLength(1)
   expect(w.get('[data-shop-ledger] thead').text()).not.toContain('Doanh thu')
+  expect(w.get('[data-shop-ledger] thead').text()).not.toContain('Phí sàn')
   // "38.100" would be 38,1 ₫: the form refuses it instead of recording a wrong amount.
   await w.get('#pay-amount').setValue('38.100')
   expect(w.get('[data-pay-preview]').text()).toContain('không dùng dấu chấm')
@@ -301,25 +196,12 @@ it('asks for this month in local time and for the month the administrator picks'
   // 00:30 on 1 December, local time: in UTC+7 the UTC date is still 30 November.
   vi.setSystemTime(new Date(2026, 11, 1, 0, 30))
   api.get.mockResolvedValue({
-    data: {
-      data: {
-        month: '2026-12',
-        commission_rate: '0.0300',
-        orders: 0,
-        commission: '0.00',
-        platform_subsidy: '0.00',
-        net: '0.00',
-        shops: [],
-      },
-    },
+    data: { data: { month: '2026-12', orders: 0, platform_subsidy: '0.00', shops: [] } },
   })
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
   vi.useRealTimers()
-  // The deposit refunds list loads beside it: look for the finance call among all calls.
-  expect(api.get).toHaveBeenCalledWith('/api/v1/admin/finance', {
-    params: { month: '2026-12' },
-  })
+  expect(api.get).toHaveBeenCalledWith('/api/v1/admin/finance', { params: { month: '2026-12' } })
   await w.get('#finance-month').setValue('2026-10')
   await flushPromises()
   expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', {
@@ -328,6 +210,38 @@ it('asks for this month in local time and for the month the administrator picks'
   await w.get('#finance-month').setValue('')
   await flushPromises()
   expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', { params: {} })
+})
+
+it('marks the product card of a trusted shop, with the name for screen readers', async () => {
+  const card = async (is_trusted) => {
+    const r = router()
+    await r.push('/')
+    return mount(ProductCard, {
+      props: {
+        product: {
+          id: '5',
+          name: 'Máy ảnh phim',
+          slug: 'may-anh-phim',
+          price: '1500000.00',
+          condition: 'GOOD',
+          is_wishlisted: false,
+          published_at: '2026-10-13T09:00:00Z',
+          shop: { id: '2', name: 'Tiệm Cũ', slug: 'tiem-cu', is_trusted },
+        },
+      },
+      global: { plugins: [createPinia(), r] },
+    })
+  }
+  const trusted = await card(true)
+  expect(trusted.get('[data-trusted-shop]').text()).toBe('Gian hàng uy tín')
+  expect(trusted.get('[data-trusted-shop] .visually-hidden').exists()).toBe(true)
+  expect((await card(false)).find('[data-trusted-shop]').exists()).toBe(false)
+})
+
+it('explains the refusals of closing a shop in Vietnamese', () => {
+  const said = (code) => domainError({ response: { status: 409, data: { code } } })
+  expect(said('SHOP_HAS_OPEN_WORK')).toContain('chưa xong')
+  expect(domainError({ response: { status: 403, data: {} } })).toContain('Bạn không có quyền')
 })
 
 it('formats signed balances and subtracts money without float leftovers', () => {

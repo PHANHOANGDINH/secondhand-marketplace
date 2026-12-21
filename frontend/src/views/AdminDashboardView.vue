@@ -9,14 +9,13 @@ import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import LoadingState from '../components/ui/LoadingState.vue'
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { getAdminDashboard } from '../api/admin.api'
 import { useAuthStore } from '../stores/auth'
 import { useFeedback } from '../composables/useFeedback'
 import { formatPrice } from '../composables/productPresentation'
 import { orderStatuses } from '../composables/orderPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
-import RevenueChart from '../components/RevenueChart.vue'
 const auth = useAuthStore(),
   data = ref(null)
 const { busy, error, run } = useFeedback()
@@ -40,13 +39,6 @@ const reviews = [
   ['pending_shops', 'Gian hàng chờ duyệt (cũ)', 'store', '/admin/shops?status=PENDING'],
 ]
 const share = (part, whole) => (Number(whole) ? (Number(part) / Number(whole)) * 100 : 0)
-const revenueSeries = computed(() =>
-  (data.value?.platform_fee_by_month ?? []).map((row) => {
-    const [year, month] = row.period.split('-')
-    return { ...row, period: `T${Number(month)}/${year}` }
-  }),
-)
-const hasRecentRevenue = computed(() => revenueSeries.value.some((row) => row.completed_orders > 0))
 const load = () =>
   run(async () => {
     data.value = null
@@ -87,34 +79,6 @@ onMounted(load)
       </div>
       <div class="lte-grid">
         <div class="lte-stack">
-          <LteCard
-            title="Phí sàn thu được"
-            subtitle="Theo tháng ghi nhận phí, 6 tháng gần nhất (giờ Việt Nam)"
-            class="admin-revenue"
-          >
-            <p class="admin-revenue-total">
-              <strong data-platform-fee>{{ formatPrice(data.platform_fee) }}</strong>
-              <span>toàn thời gian</span>
-            </p>
-            <p v-if="!hasRecentRevenue" class="alert alert-info" data-no-recent-revenue>
-              Chưa có phí sàn nào trong 6 tháng gần nhất.
-            </p>
-            <RevenueChart
-              :series="revenueSeries"
-              amount-label="Phí sàn"
-              count-label="Đơn đã tính phí"
-              chart-label="Biểu đồ phí sàn theo tháng"
-            />
-            <template #footer>
-              <p class="admin-note">
-                Phí sàn tính trên các đơn đã qua hạn trả hàng. Doanh thu hàng hóa thuộc về từng gian
-                hàng nên không hiển thị cho quản trị viên.
-              </p>
-              <RouterLink to="/admin/finance" class="lte-footer-link"
-                >Xem Doanh thu sàn <AppIcon name="arrow-right" :size="14"
-              /></RouterLink>
-            </template>
-          </LteCard>
           <LteCard title="5 đơn mới nhất" tone="dark" flush>
             <EmptyState
               v-if="!data.recent_orders.length"

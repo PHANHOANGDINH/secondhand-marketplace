@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Payment;
-use App\Models\ShopDepositPayment;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -56,20 +55,6 @@ class ZaloPayGateway
         return $this->signed($data);
     }
 
-    /**
-     * Dữ liệu tạo giao dịch nộp ký quỹ, có chữ ký MAC.
-     *
-     * A deposit is paid by the seller ("seller-{id}") and returns to the finance page.
-     *
-     * @return array<string, int|string>
-     */
-    public function depositPayload(ShopDepositPayment $payment): array
-    {
-        $embed = json_encode(['redirecturl' => config('zalopay.deposit_redirect_url').'?deposit='.$payment->id, 'preferred_payment_method' => []], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-
-        return $this->signed(['app_id' => $payment->gateway_app_id, 'app_user' => 'seller-'.$payment->user_id, 'app_trans_id' => $payment->transaction_reference, 'app_time' => $payment->gateway_app_time, 'amount' => self::amount((string) $payment->amount), 'embed_data' => $embed, 'item' => '[]', 'bank_code' => '', 'description' => 'Ky quy gian hang '.$payment->shop_id, 'expire_duration_seconds' => config('zalopay.expire_seconds')]);
-    }
-
     /** Ký MAC (key1) và gắn địa chỉ nhận kết quả. */
     private function signed(array $data): array
     {
@@ -89,16 +74,8 @@ class ZaloPayGateway
         return $this->send('create', $this->payload($payment));
     }
 
-    /** Gửi yêu cầu tạo giao dịch nộp ký quỹ. */
-    public function createDeposit(ShopDepositPayment $payment): ?array
-    {
-        $this->configured();
-
-        return $this->send('create', $this->depositPayload($payment));
-    }
-
     /** Hỏi trạng thái giao dịch. */
-    public function query(Payment|ShopDepositPayment $payment): ?array
+    public function query(Payment $payment): ?array
     {
         $this->configured();
         abort_unless($payment->gateway_app_id === (int) config('zalopay.app_id'), 503, 'Payment belongs to a different merchant configuration.');

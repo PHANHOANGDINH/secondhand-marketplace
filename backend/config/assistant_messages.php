@@ -189,23 +189,4 @@ return [
             ['label' => 'Món nào đáng mua nhất?', 'ask' => 'Giỏ hàng của mình có: :names. Món nào đáng mua nhất?'],
         ],
     ],
-    'fee_due' => [
-        'message' => 'Gian hàng còn :amount phí sàn cần nộp trước hết ngày :deadline.',
-        'replies' => [
-            ['label' => 'Nộp phí sàn thế nào?', 'ask' => 'Mình cần nộp :amount phí sàn trước hết ngày :deadline. Nộp thế nào cho nhanh?'],
-        ],
-    ],
-    'fee_threshold' => [
-        'message' => 'Doanh thu tháng này của gian hàng đã đạt :revenue, sắp chạm :threshold để thành gian hàng chính thức, có thể nhận huy hiệu uy tín và được ưu tiên trong gợi ý.',
-        'replies' => [
-            ['label' => 'Gian hàng chính thức là gì?', 'ask' => 'Doanh thu tháng này của mình là :revenue. Khi đạt :threshold và thành gian hàng chính thức thì phí sàn và ký quỹ :deposit thế nào?'],
-        ],
-    ],
-    'deposit_low' => [
-        'message' => 'Ký quỹ gian hàng còn thiếu :amount, nộp trước :deadline để tiếp tục nhận đơn COD nhé.',
-        'replies' => [
-            ['label' => 'Nộp ký quỹ', 'to' => '/seller/finance'],
-            ['label' => 'Ký quỹ để làm gì?', 'ask' => 'Ký quỹ gian hàng chính thức dùng để làm gì và khi nào được hoàn lại?'],
-        ],
-    ],
 ];

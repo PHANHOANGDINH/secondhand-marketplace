@@ -47,7 +47,7 @@ use App\Http\Controllers\Api\V1\SellerOrderController;
 use App\Http\Controllers\Api\V1\SellerProductController;
 use App\Http\Controllers\Api\V1\SellerShopController;
 use App\Http\Controllers\Api\V1\ShopAppealController;
-use App\Http\Controllers\Api\V1\ShopDepositController;
+use App\Http\Controllers\Api\V1\ShopClosureController;
 use App\Http\Controllers\Api\V1\ShopReviewController;
 use App\Http\Controllers\Api\V1\VideoCommentController;
 use App\Http\Controllers\Api\V1\VoucherController;
@@ -207,14 +207,10 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
     Route::get('/seller/voucher-missions', [VoucherMissionController::class, 'sellerIndex']);
     Route::post('/seller/voucher-missions', [VoucherMissionController::class, 'sellerStore']);
     Route::patch('/seller/voucher-missions/{voucherMission}/status', [VoucherMissionController::class, 'sellerStatus']);
-    // Platform commission and the balance between the platform and each shop.
+    // The money the platform holds for the shop and will transfer, and closing or reopening the shop.
     Route::get('/seller/finance', [FinanceController::class, 'seller']);
-    // The platform fee is paid by bank transfer to the platform's QR code, then reported for an administrator to confirm.
-    // The official shop's deposit (ZaloPay), and closing or reopening the shop.
-    Route::post('/seller/deposits', [ShopDepositController::class, 'store'])->middleware('throttle:payment');
-    Route::post('/seller/deposits/{depositPayment}/query', [ShopDepositController::class, 'sync'])->whereNumber('depositPayment')->middleware('throttle:payment');
-    Route::post('/seller/shop/close', [ShopDepositController::class, 'close']);
-    Route::post('/seller/shop/reopen', [ShopDepositController::class, 'reopen']);
+    Route::post('/seller/shop/close', [ShopClosureController::class, 'close']);
+    Route::post('/seller/shop/reopen', [ShopClosureController::class, 'reopen']);
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
         Route::get('/shop-appeals', [ShopAppealController::class, 'adminIndex']);
         Route::post('/shop-appeals/{shopAppeal}/decide', [ShopAppealController::class, 'adminDecide']);
@@ -224,9 +220,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/finance', [FinanceController::class, 'admin']);
         Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
-        Route::get('/deposits/refunds', [ShopDepositController::class, 'refunds']);
         Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);
-        Route::post('/deposits/{shop}/refund', [ShopDepositController::class, 'refund'])->withTrashed();
     });
 });
 

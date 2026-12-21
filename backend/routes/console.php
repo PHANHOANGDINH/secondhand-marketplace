@@ -15,12 +15,10 @@ Schedule::command('auctions:sync --limit=100')->everyMinute()->withoutOverlappin
 // Mission vouchers are given once the return window of a completed order has passed.
 Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->withoutOverlapping();
 
-// Platform commission is settled per shop order after its return window.
+// What the platform owes each shop is booked per shop order after its return window (selling is free: no commission).
 Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
-// Shops reaching the monthly threshold become official (fee + deposit). Fees come straight out of the deposit at
-// settlement; this run takes any fee left from the old process, stops new orders for shops past their top-up
-// deadline, lists closed shops' refunds and refreshes the trusted badge.
-Schedule::command('fees:enforce --limit=500')->hourly()->withoutOverlapping();
+// The trusted badge follows completed orders, reviews, the shop's age and sanctions.
+Schedule::command('shops:refresh-trust')->hourly()->withoutOverlapping();
 // Passi offers help with a cart nobody touched for a day (a bubble, never a notification).
 Schedule::command('assistant:nudge-carts --limit=200')->hourly()->withoutOverlapping();
 

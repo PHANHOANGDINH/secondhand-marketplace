@@ -98,7 +98,7 @@ it('shows one bubble a page and five a visit, the rest wait for the next page', 
   realtime.handlers.AssistantNudgeCreated(nudge(2))
   realtime.handlers.AssistantNudgeCreated(nudge(3, 'outbid'))
   realtime.handlers.AssistantNudgeCreated(nudge(4, 'low_stock'))
-  realtime.handlers.AssistantNudgeCreated(nudge(5, 'fee_due'))
+  realtime.handlers.AssistantNudgeCreated(nudge(5, 'price_drop'))
   realtime.handlers.AssistantNudgeCreated(nudge(6, 'auction_ending'))
   expect(nudges.current.value).toBe(null)
   for (const [page, id] of [

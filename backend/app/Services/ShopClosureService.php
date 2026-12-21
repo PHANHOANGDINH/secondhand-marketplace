@@ -21,9 +21,8 @@ use Illuminate\Support\Str;
  *
  * Closing needs nothing left to finish: no order part still open, no return still open, no auction scheduled, live
  * or waiting for its winner to check out. The shop and its listings leave the public pages (listings go to HIDDEN,
- * for the seller to publish again later). The deposit is held for the hold days, then what is left is refunded
- * (ShopDepositService; the fee is never owed, it is taken from the deposit order by order). Reopening an official
- * shop needs the deposit back at the minimum. Lock order: account, shop, products.
+ * for the seller to publish again later). Money the platform still holds is transferred as usual
+ * (SellerPayoutService). Lock order: account, shop, products.
  */
 class ShopClosureService
 {
@@ -61,14 +60,10 @@ class ShopClosureService
             }
             $hidden = Product::where('shop_id', $shop->id)->where('status', ProductStatus::ACTIVE)->orderBy('id')->lockForUpdate()->pluck('id');
             Product::whereIn('id', $hidden)->update(['status' => ProductStatus::HIDDEN]);
-            $hold = max(0, (int) config('marketplace.shop_deposit_refund_hold_days'));
-            $shop->forceFill(['status' => ShopStatus::CLOSED, 'closed_at' => now(), 'deposit_refund_due_at' => now()->addDays($hold), 'deposit_due_at' => null, 'trusted_at' => null])->save();
+            $shop->forceFill(['status' => ShopStatus::CLOSED, 'closed_at' => now(), 'trusted_at' => null])->save();
             $reason = trim($data['reason']);
             $this->audit->record($owner, 'shops', $shop->id, 'shop.closed', ShopStatus::ACTIVE->value, ShopStatus::CLOSED->value, mb_substr($reason, 0, 900).' (ẩn '.$hidden->count().' tin)');
-            $deposit = ShopDepositService::balance($shop->id);
-            $this->notify($owner, 'SHOP_CLOSED', 'shop-closed|'.$shop->id.'|'.$shop->closed_at->format('Y-m-d H:i:s.u'), "Gian hàng \"{$shop->name}\" đã đóng.".(bccomp($deposit, '0', 2) > 0
-                ? ' Ký quỹ '.PlatformFeeService::money($deposit).' được giữ '.$hold.' ngày, sau đó sàn hoàn lại phần còn lại.'
-                : ''));
+            $this->notify($owner, 'SHOP_CLOSED', 'shop-closed|'.$shop->id.'|'.$shop->closed_at->format('Y-m-d H:i:s.u'), "Gian hàng \"{$shop->name}\" đã đóng. Tiền bán hàng sàn còn giữ vẫn được chuyển cho bạn như thường.");
 
             return $shop;
         }, 3);
@@ -82,12 +77,8 @@ class ShopClosureService
             $shop = Shop::where('owner_id', $owner->id)->lockForUpdate()->firstOrFail();
             abort_unless($shop->status->value === $data['expected_status'] && $shop->status === ShopStatus::CLOSED, 409, 'Shop status has changed. Reload and try again.');
             abort_unless($owner->status === UserStatus::ACTIVE, 403);
-            $missing = ShopDepositService::shortfall($shop);
-            if (bccomp($missing, '0', 2) > 0) {
-                abort(response()->json(['message' => 'Pay the deposit again before reopening.', 'code' => 'DEPOSIT_REQUIRED', 'deposit_missing' => $missing], 409));
-            }
-            $shop->forceFill(['status' => ShopStatus::ACTIVE, 'closed_at' => null, 'deposit_refund_due_at' => null])->save();
-            $this->audit->record($owner, 'shops', $shop->id, 'shop.reopened', ShopStatus::CLOSED->value, ShopStatus::ACTIVE->value, $shop->official_at ? 'Đã nộp đủ ký quỹ.' : 'Mở lại gian hàng.');
+            $shop->forceFill(['status' => ShopStatus::ACTIVE, 'closed_at' => null])->save();
+            $this->audit->record($owner, 'shops', $shop->id, 'shop.reopened', ShopStatus::CLOSED->value, ShopStatus::ACTIVE->value, 'Mở lại gian hàng.');
             $this->notify($owner, 'SHOP_REOPENED', 'shop-reopened|'.$shop->id.'|'.now()->format('Y-m-d H:i:s.u'), "Gian hàng \"{$shop->name}\" đã mở lại. Các tin đã ẩn khi đóng gian hàng có thể đăng lại ở trang Tin của tôi.");
 
             return $shop;

@@ -52,40 +52,6 @@ class OrderLocks
         return true;
     }
 
-    /**
-     * Đơn mới chỉ nhận khi mọi gian hàng trong đơn còn nhận đơn.
-     *
-     * A shop whose deposit top-up is overdue takes no new order until it tops up (ShopDepositService); its products
-     * stay on show. Call with the shop rows locked.
-     *
-     * @param  iterable<Shop>  $shops
-     */
-    public function assertTakingOrders(iterable $shops): void
-    {
-        foreach ($shops as $shop) {
-            if ($shop->deposit_cod_blocked_at !== null) {
-                abort(response()->json(['message' => 'This shop takes no new orders until its deposit is topped up.', 'code' => 'SHOP_NOT_TAKING_ORDERS', 'shop_id' => (string) $shop->id], 409));
-            }
-        }
-    }
-
-    /**
-     * Đơn COD chỉ nhận khi mọi gian hàng trong đơn còn nhận COD.
-     *
-     * Only a shop left at the former "ZaloPay only" overdue-fee step (lifted by the next fees:enforce run).
-     * Call with the shop rows locked.
-     *
-     * @param  iterable<Shop>  $shops
-     */
-    public function assertCodAllowed(iterable $shops): void
-    {
-        foreach ($shops as $shop) {
-            if (! $shop->codAvailable()) {
-                abort(response()->json(['message' => 'This shop accepts ZaloPay payments only for now.', 'code' => 'COD_UNAVAILABLE', 'shop_id' => (string) $shop->id], 409));
-            }
-        }
-    }
-
     /** Chạy giao dịch DB, thử lại khi deadlock; vẫn lỗi thì trả 409. */
     public function transaction(callable $callback): mixed
     {

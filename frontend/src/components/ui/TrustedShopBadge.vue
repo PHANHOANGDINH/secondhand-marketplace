@@ -2,7 +2,7 @@
 <script setup>
 import AppIcon from './AppIcon.vue'
 
-// The shop paid the platform fee on time in every recent period (worked out by the server). `compact` shows
+// Completed orders, reviews, the shop's age and no recent sanction (worked out by the server). `compact` shows
 // only the icon, for tight places such as a product card; the name stays available to screen readers.
 defineProps({ compact: { type: Boolean, default: false } })
 </script>
@@ -10,7 +10,7 @@ defineProps({ compact: { type: Boolean, default: false } })
   <span
     class="trusted-shop"
     :class="{ 'is-compact': compact }"
-    title="Gian hàng uy tín: luôn thanh toán phí sàn đúng hạn"
+    title="Gian hàng uy tín: nhiều đơn hoàn tất, được đánh giá cao, không vi phạm"
     data-trusted-shop
     ><AppIcon name="shield" :size="14" /><span :class="{ 'visually-hidden': compact }"
       >Gian hàng uy tín</span

@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AssistantNudgeType;
-use App\Enums\PaymentMethod;
 use App\Enums\ProductStatus;
-use App\Enums\ShopOrderStatus;
 use App\Enums\ShopStatus;
 use App\Enums\UserActivityAction;
 use App\Events\AssistantNudgeCreated;
@@ -15,16 +13,12 @@ use App\Models\Bid;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Category;
-use App\Models\Order;
 use App\Models\Product;
 use App\Models\Shop;
-use App\Models\ShopOrder;
 use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\AssistantNudgeService;
 use App\Services\AuctionNotificationService;
-use App\Services\CommissionService;
-use App\Services\PlatformFeeService;
 use App\Services\ProductService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -219,42 +213,13 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame(1, app(AssistantNudgeService::class)->abandonedCarts());
     }
 
-    public function test_sellers_hear_about_the_official_threshold_coming_up_and_the_deposit_never_a_fee_due(): void
+    public function test_rows_of_the_removed_fee_invitations_are_never_read(): void
     {
-        config(['marketplace.official_shop_revenue_threshold' => '2000000']);
-        $this->travelTo('2026-10-15 03:00:00');
-        $settle = function (string $subtotal): void {
-            $order = Order::factory()->create(['subtotal' => $subtotal, 'discount_amount' => '0.00', 'payment_method' => PaymentMethod::COD]);
-            $part = ShopOrder::factory()->create(['order_id' => $order->id, 'shop_id' => $this->shop->id, 'subtotal' => $subtotal, 'discount_amount' => '0.00', 'discount_shop' => '0.00', 'discount_platform' => '0.00']);
-            $part->forceFill(['status' => ShopOrderStatus::COMPLETED, 'completed_at' => now()->subDays(4)])->save();
-            app(CommissionService::class)->settleDue();
-        };
-        $fees = app(PlatformFeeService::class);
-        $settle('1500000.00');
-        $fees->enforce();
-        $this->assertSame(0, $this->nudges($this->seller, AssistantNudgeType::FEE_THRESHOLD));
-        // 1.7M of a personal seller's month is past 80 % of the 2M threshold: one word, once a month.
-        $settle('200000.00');
-        $fees->enforce();
-        $fees->enforce();
-        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::FEE_THRESHOLD));
-        $question = app(AssistantNudgeService::class)->present(AssistantNudge::where('type', AssistantNudgeType::FEE_THRESHOLD)->sole())['replies'][0]['question'];
-        $this->assertStringContainsString('ký quỹ 200.000 ₫', $question);
-        // Official from now on: the deposit is asked for, once; each later fee comes out of it.
-        $settle('300000.00');
-        $fees->enforce();
-        $this->assertNotNull($this->shop->fresh()->official_at);
-        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::DEPOSIT_LOW));
-        $this->travelTo('2026-10-25 03:00:00');
-        $settle('1000000.00');
-
-        // Nothing is ever owed, so there is no fee to remind of.
-        $this->travelTo('2026-11-07 03:00:00');
-        $fees->enforce();
-        $fees->enforce();
-        $this->assertSame(0, $this->nudges($this->seller, AssistantNudgeType::FEE_DUE));
-        $this->assertSame(0, $this->seller->notifications()->where('type', 'FEE_DUE')->count());
-        $this->assertSame(1, $this->nudges($this->seller, AssistantNudgeType::DEPOSIT_LOW));
+        foreach (['fee_due', 'fee_threshold', 'deposit_low'] as $type) {
+            DB::table('assistant_nudges')->insert(['user_id' => $this->user->id, 'type' => $type, 'payload' => '{}', 'dedupe_key' => $type, 'dismissed_at' => $type === 'fee_due' ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->assertCount(0, app(AssistantNudgeService::class)->pending($this->user));
+        $this->assertSame([], array_values(array_filter(AssistantNudgeService::stats(7), fn (array $row): bool => $row['total'] > 0)));
     }
 
     public function test_shown_invitations_are_looked_up_by_person_or_guest_kind_and_time(): void

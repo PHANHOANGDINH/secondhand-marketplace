@@ -1,10 +1,24 @@
 <!-- Bảng sổ công nợ. -->
 <script setup>
+import { computed } from 'vue'
 import { formatPrice, formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 
-// Ledger rows: settled orders (revenue, commission) and payments between the platform and the shop.
-// For an administrator (admin) an order row has no revenue: only the fee the platform charged.
-defineProps({ entries: { type: Array, default: () => [] }, seller: Boolean, admin: Boolean })
+// Ledger rows: settled orders and transfers between the platform and the shop. For an administrator (admin) an order
+// row has no revenue. Selling is free; rows from before keep the platform fee they were charged ("Phí sàn cũ"), and the
+// column shows only when such a row is listed.
+const props = defineProps({
+  entries: { type: Array, default: () => [] },
+  seller: Boolean,
+  admin: Boolean,
+})
+const hadFee = computed(() => props.entries.some((row) => Number(row.commission) > 0))
+// Transfers and deposit movements, in words.
+function movement(row) {
+  if (row.type === 'DEPOSIT') return 'Trả lại ký quỹ (sàn bỏ ký quỹ)'
+  if (Number(row.amount) > 0) return 'Phí sàn cũ trừ vào ký quỹ'
+  if (row.reference?.startsWith('BU-KQ-')) return 'Chuyển vào ký quỹ (cách tính cũ)'
+  return 'Sàn chuyển tiền cho gian hàng'
+}
 const day = (value) => new Date(value).toLocaleDateString('vi-VN')
 </script>
 <template>
@@ -15,7 +29,7 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
           <th scope="col">Ngày</th>
           <th scope="col">Nội dung</th>
           <th v-if="!admin" scope="col" class="text-end">Doanh thu</th>
-          <th scope="col" class="text-end">Phí sàn</th>
+          <th v-if="hadFee" scope="col" class="text-end">Phí sàn cũ</th>
           <th scope="col" class="text-end">{{ admin ? 'Chuyển khoản' : 'Số dư thay đổi' }}</th>
         </tr>
       </thead>
@@ -46,13 +60,7 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
               >
             </template>
             <template v-else>
-              {{
-                Number(row.amount) > 0
-                  ? 'Phí sàn trừ vào ký quỹ'
-                  : row.reference?.startsWith('BU-KQ-')
-                    ? 'Chuyển vào ký quỹ (bù ký quỹ)'
-                    : 'Sàn chuyển tiền cho gian hàng'
-              }}
+              {{ movement(row) }}
               <small class="d-block text-secondary"
                 >Mã {{ row.reference }}<template v-if="row.note"> · {{ row.note }}</template></small
               >
@@ -61,8 +69,12 @@ const day = (value) => new Date(value).toLocaleDateString('vi-VN')
           <td v-if="!admin" class="text-end">
             {{ row.type === 'ORDER' ? formatPrice(subtractPrice(row.gross, row.refunds)) : '' }}
           </td>
-          <td class="text-end" :data-ledger-fee="row.type === 'ORDER' ? '' : undefined">
-            {{ row.type === 'ORDER' ? (admin ? '' : '−') + formatPrice(row.commission) : '' }}
+          <td
+            v-if="hadFee"
+            class="text-end"
+            :data-ledger-fee="row.type === 'ORDER' ? '' : undefined"
+          >
+            {{ Number(row.commission) > 0 ? '−' + formatPrice(row.commission) : '' }}
           </td>
           <td v-if="admin && row.type === 'ORDER'" class="text-end"></td>
           <td

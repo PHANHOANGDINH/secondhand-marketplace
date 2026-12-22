@@ -10,7 +10,6 @@ import ShopMoreListings from '../components/ShopMoreListings.vue'
 import ProductSuggestions from '../components/ProductSuggestions.vue'
 import ProductVideos from '../components/ProductVideos.vue'
 import * as videoApi from '../api/productVideo.api'
-import StaticPageView from '../views/StaticPageView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
 const wrappers = []
@@ -115,19 +114,6 @@ it('one review video takes the whole row with its note beside it', async () => {
   expect(wrapper.get('.product-video-card').classes()).toContain('is-single')
   expect(wrapper.get('.product-video-text').text()).toContain('Âm thanh thật')
   expect(wrapper.get('video').attributes('preload')).toBe('none')
-})
-
-it('help and about fill the last half-empty row with the next step; contact (even) does not', async () => {
-  for (const [page, path, target] of [
-    ['help', '/help', '/contact'],
-    ['about', '/about', '/products'],
-  ]) {
-    const { wrapper } = await mountAt(StaticPageView, { props: { page }, path })
-    expect(wrapper.get('[data-static-closing] a').attributes('href')).toBe(target)
-  }
-  const contact = (await mountAt(StaticPageView, { props: { page: 'contact' }, path: '/contact' }))
-    .wrapper
-  expect(contact.find('[data-static-closing]').exists()).toBe(false)
 })
 
 it('404 searches the catalogue and offers the main areas', async () => {

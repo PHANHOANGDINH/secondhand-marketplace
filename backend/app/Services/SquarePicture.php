@@ -25,7 +25,7 @@ class SquarePicture
     private const MAX_PIXELS = 20000000;
 
     /** Folders this class writes to: only files in them may be deleted. */
-    private const FOLDERS = ['avatars/', 'shop-logos/', 'shop-covers/'];
+    private const FOLDERS = ['avatars/', 'shop-logos/', 'home-banners/', 'shop-covers/'];
 
     /**
      * Cắt vuông, vẽ lại rồi lưu ảnh.
@@ -37,7 +37,7 @@ class SquarePicture
         return $this->save($file, $folder, self::SIZE, self::SIZE);
     }
 
-    /** Cắt ngang 3:1, vẽ lại rồi lưu ảnh bìa. */
+    /** Cắt ngang 3:1, vẽ lại rồi lưu ảnh bìa hoặc banner. */
     public function storeWide(UploadedFile $file, string $folder): string
     {
         return $this->save($file, $folder, ...self::WIDE);

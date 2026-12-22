@@ -16,6 +16,9 @@ const fields = {
   bid_increment: 'Bước giá', starts_at: 'Thời gian bắt đầu', ends_at: 'Thời gian kết thúc',
   payment_method: 'Phương thức thanh toán', file: 'Tệp', video: 'Video', images: 'Ảnh',
   from: 'Ngày bắt đầu', to: 'Ngày kết thúc', min_price: 'Giá thấp nhất', max_price: 'Giá cao nhất',
+  message: 'Nội dung', link: 'Liên kết', image: 'Ảnh', question: 'Câu hỏi', answer: 'Trả lời', group_name: 'Nhóm',
+  duration_days: 'Số ngày', bump_count: 'Số lần đẩy', benefits: 'Quyền lợi', sort_order: 'Thứ tự', replies: 'Nút trả lời',
+  expected_updated_at: 'Phiên bản', is_published: 'Hiển thị', is_active: 'Bật',
 }
 /** Đổi một câu lỗi. */
 export function localizeValidationMessage(message, field = '') {

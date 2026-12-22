@@ -1,7 +1,7 @@
-<!-- Xác nhận trước khi xóa địa chỉ. -->
+<!-- Xác nhận trước khi xóa (mặc định: một địa chỉ). -->
 <script setup>
 import { nextTick, ref } from 'vue'
-defineProps({ disabled: Boolean })
+defineProps({ disabled: Boolean, subject: { type: String, default: 'địa chỉ này' } })
 const emit = defineEmits(['confirm'])
 const confirming = ref(false),
   trigger = ref(null),
@@ -33,8 +33,8 @@ function confirm() {
     >
       Xóa
     </button>
-    <div v-else class="confirm-delete-panel" role="group" aria-label="Xác nhận xóa địa chỉ">
-      <p>Xóa địa chỉ này? Thao tác này không thể hoàn tác.</p>
+    <div v-else class="confirm-delete-panel" role="group" :aria-label="`Xác nhận xóa ${subject}`">
+      <p>Xóa {{ subject }}? Thao tác này không thể hoàn tác.</p>
       <div class="d-flex gap-2 flex-wrap">
         <button
           ref="cancel"

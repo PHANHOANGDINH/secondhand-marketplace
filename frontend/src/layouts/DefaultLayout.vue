@@ -3,6 +3,7 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { provideNotifications } from '../composables/useNotifications'
 import NotificationBell from '../components/notifications/NotificationBell.vue'
+import SiteAnnouncement from '../components/layout/SiteAnnouncement.vue'
 import { provideMessaging } from '../composables/useMessaging'
 import ChatDrawer from '../components/chat/ChatDrawer.vue'
 import ChatLauncher from '../components/chat/ChatLauncher.vue'
@@ -174,6 +175,7 @@ function closeAccountMenu(event) {
 }
 </script>
 <template>
+  <SiteAnnouncement v-if="!sellerPage && !adminPage && !authPage" />
   <header
     v-if="!sellerPage && !adminPage && !authPage"
     class="marketplace-header"

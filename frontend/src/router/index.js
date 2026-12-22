@@ -243,6 +243,12 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
+      path: '/admin/content',
+      name: 'admin-content',
+      component: () => import('../views/AdminContentView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
       path: '/admin/assistant',
       name: 'admin-assistant',
       component: () => import('../views/AdminAssistantView.vue'),

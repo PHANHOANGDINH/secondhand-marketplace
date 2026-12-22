@@ -7,7 +7,6 @@ import * as domainApi from '../api/domain.api'
 import * as shopApi from '../api/shop.api'
 import * as catalog from '../api/catalogOptions'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
-import StaticPageView from '../views/StaticPageView.vue'
 import { areaPickerOpen, useArea } from '../composables/useArea'
 vi.mock('../composables/useNotifications', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -243,12 +242,7 @@ it('footer has four columns whose links all lead to real pages, and the static p
   expect(signedIn.wrapper.get('footer').findAll('a').map((a) => a.attributes('href'))).toEqual(
     expect.arrayContaining(['/account', '/orders', '/wishlist']),
   )
-  for (const page of ['help', 'safety', 'contact', 'about', 'terms', 'privacy']) {
-    const view = mount(StaticPageView, { props: { page } })
-    expect(view.get('h1').text().length).toBeGreaterThan(3)
-    expect(view.findAll('article').length).toBeGreaterThan(1)
-    view.unmount()
-  }
+  // The six pages themselves (content from the API): StaticPages.spec.js.
   // Workspaces keep their own shell: no marketplace header or footer there.
   const seller = await setup({ role: 'USER', path: '/seller/shop' })
   expect(seller.wrapper.find('footer.site-footer').exists()).toBe(false)

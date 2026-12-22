@@ -32,7 +32,8 @@ use Illuminate\Support\Facades\DB;
  * Lời chào và gợi ý chủ động của Passi.
  *
  * A nudge is a short bubble by the chat button with quick replies; a reply opens a page, sets "Nhắc tôi" or opens
- * the chat with a question filled in (only then is Gemini asked). The words come from config/assistant_messages.php.
+ * the chat with a question filled in (only then is Gemini asked). The words, and which types are on, come from AssistantMessages
+ * (edited in /admin/content).
  * A greeting when a visit starts (one a browser session), simple-rule nudges the browser asks for (three a session),
  * and server nudges broadcast on the user's private channel after the transaction commits. Never for an account
  * with the switch off; a type the user (or guest key) closed or put off rests for 24 hours; the same event is never
@@ -45,6 +46,9 @@ class AssistantNudgeService
      */
     public function allowed(?User $user, Type $type, ?string $guest = null): bool
     {
+        if (! AssistantMessages::enabled($type)) {
+            return false;
+        }
         $since = now()->subHours((int) config('assistant.cooldown_hours'));
         if ($user) {
             return $user->status === UserStatus::ACTIVE && ! $user->trashed() && $user->proactive_suggestions !== false
@@ -358,7 +362,8 @@ class AssistantNudgeService
         }
         $since = now()->subHours((int) config('assistant.cooldown_hours'));
         // Rows of invitation types that no longer exist stay in the table and are never read.
-        $known = array_column(Type::cases(), 'value');
+        // Nor are types an administrator turned off since.
+        $known = array_values(array_map(fn (Type $type): string => $type->value, array_filter(Type::cases(), AssistantMessages::enabled(...))));
         $resting = AssistantNudge::where('user_id', $user->id)->whereIn('type', $known)->where('dismissed_at', '>=', $since)->distinct()->pluck('type')
             ->map(fn ($type): Type => $type instanceof Type ? $type : Type::from($type))->reject(fn (Type $type): bool => $type->asked())->map(fn (Type $type): string => $type->value)->all();
 
@@ -396,31 +401,36 @@ class AssistantNudgeService
      */
     public function present(AssistantNudge $nudge): array
     {
-        $templates = config('assistant_messages');
         $p = $nudge->payload;
-        $entry = $templates[$nudge->type->value.(isset($p['variant']) ? '.'.$p['variant'] : '')] ?? $templates[$nudge->type->value];
+        $entry = AssistantMessages::get($nudge->type->value.(isset($p['variant']) ? '.'.$p['variant'] : '')) ?? AssistantMessages::get($nudge->type->value);
         $vars = [];
         foreach ($p as $key => $value) {
-            $vars[':'.$key] = match (true) {
+            $text = match (true) {
                 is_array($value) => implode(', ', $value),
                 in_array($key, ['price', 'old_price', 'low', 'high', 'spot_price'], true) => Money::vnd((string) $value),
                 in_array($key, ['name', 'spot_name'], true) => '“'.$value.'”',
                 default => (string) $value,
             };
+            // ':slug' in the pages a reply opens, '{tên}' in the words.
+            $vars[':'.$key] = $text;
+            if (isset(AssistantMessages::PLACEHOLDERS[$key])) {
+                $vars[AssistantMessages::PLACEHOLDERS[$key]] = $text;
+            }
         }
         if (isset($p['hello'])) {
-            $vars[':hello'] = $templates['hello'][$p['hello']] ?? $templates['hello']['morning'];
+            $vars[AssistantMessages::PLACEHOLDERS['hello']] = (AssistantMessages::get('hello.'.$p['hello']) ?? AssistantMessages::get('hello.morning'))['message'];
         }
         if ($nudge->type === Type::PRICE_HINT) {
             $side = bccomp($p['price'], (string) $p['high'], 2) > 0 ? 'high' : (bccomp($p['price'], (string) $p['low'], 2) < 0 ? 'low' : 'within');
-            $vars[':note'] = strtr($templates['price_hint.notes'][$side], $vars);
+            $vars[AssistantMessages::PLACEHOLDERS['note']] = strtr(AssistantMessages::get('price_note.'.$side)['message'], $vars);
         }
         $message = strtr($entry['message'], $vars);
         $choices = $entry['replies'];
         if (isset($p['spot']) && in_array($nudge->type, Type::greetings(), true)) {
             // A greeting that also introduces an auction: one more sentence, and its quick reply among the three.
-            $message .= ' '.strtr($templates['auction_line.'.$p['spot']], $vars);
-            $choices = [...array_slice($choices, 0, 2), $templates['auction_line.reply']];
+            $line = AssistantMessages::get('auction_line.'.$p['spot']);
+            $message .= ' '.strtr($line['message'], $vars);
+            $choices = [...array_slice($choices, 0, 2), ...$line['replies']];
         }
         $replies = [];
         foreach ($choices as $reply) {

@@ -47,6 +47,10 @@ onMounted(load)
       eyebrow="Quản trị"
       description="Số lần Passi chào và mời, số lần được bấm hoặc bị đóng, theo từng loại."
     />
+    <p class="text-secondary">
+      Sửa câu chữ và bật, tắt từng loại lời mời ở
+      <RouterLink :to="{ path: '/admin/content', query: { tab: 'passi' } }">Quản lý nội dung</RouterLink>.
+    </p>
     <div class="d-flex gap-2 align-items-center mb-3">
       <label for="nudge-days" class="form-label m-0">Trong</label>
       <select id="nudge-days" v-model.number="days" class="form-select w-auto">

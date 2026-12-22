@@ -1,4 +1,4 @@
-<!-- Quản trị: tiền cần chuyển cho gian hàng. -->
+<!-- Quản trị: doanh thu dịch vụ của sàn và tiền cần chuyển cho gian hàng. -->
 <script setup>
 import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -8,8 +8,9 @@ import { formatPrice } from '../composables/productPresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import LedgerTable from '../components/LedgerTable.vue'
+import ServiceRevenue from '../components/admin/ServiceRevenue.vue'
 
-// Selling is free: the platform holds the ZaloPay money of each shop and transfers all of it. Here an administrator sees
+// Selling is free: the platform earns from the listing services sellers buy (top), and it holds the ZaloPay money of each shop and transfers all of it. Here an administrator sees
 // what is still to transfer and records each bank transfer.
 const data = ref(null)
 // This month in local time (toISOString is UTC: early on the 1st it would still give last month).
@@ -63,9 +64,9 @@ onMounted(load)
 <template>
   <section>
     <PageHeader
-      title="Tiền chuyển cho gian hàng"
+      title="Doanh thu và chuyển tiền"
       eyebrow="Quản trị"
-      description="Tiền đơn ZaloPay sàn giữ hộ và phần sàn bù mã giảm giá, cần chuyển cho từng gian hàng."
+      description="Doanh thu từ dịch vụ tin đăng, và tiền đơn ZaloPay sàn giữ hộ cần chuyển cho từng gian hàng."
     />
     <div class="d-flex gap-2 align-items-center mb-3">
       <label for="finance-month" class="form-label m-0">Tháng</label>
@@ -73,6 +74,8 @@ onMounted(load)
     </div>
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <template v-if="data">
+      <ServiceRevenue v-if="data.services" :report="data.services" />
+      <h2 class="h5 mt-5">Tiền đơn hàng sàn giữ hộ</h2>
       <div class="finance-kpis">
         <LteSmallBox
           :value="data.orders"

@@ -1,6 +1,6 @@
 <?php
 
-// Passi's greetings and proactive suggestions. The words are in config/assistant_messages.php. One greeting and
+// Passi's greetings and proactive suggestions. The words are edited in /admin/content. One greeting and
 // three invitations a browser session (checked here too), one bubble a page, none while paying, and the 20-second
 // product dwell are browser rules: frontend src/composables/useAssistantNudges.js.
 return [

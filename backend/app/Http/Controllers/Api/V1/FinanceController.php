@@ -11,12 +11,13 @@ use App\Http\Resources\LedgerEntryResource;
 use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Services\SellerPayoutService;
+use App\Services\ServiceRevenue;
 use App\Services\ShopClosureService;
 use App\Services\TrustedShopService;
 use Illuminate\Http\JsonResponse;
 
 /**
- * API tiền bán hàng sàn giữ hộ và chuyển cho gian hàng.
+ * API doanh thu dịch vụ của sàn, và tiền bán hàng sàn giữ hộ rồi chuyển cho gian hàng.
  *
  * Selling is free: the seller sees what the platform will transfer to them and why, administrators see what is still
  * to transfer to each shop and record the transfers.
@@ -40,12 +41,12 @@ class FinanceController extends Controller
     }
 
     /**
-     * Tiền cần chuyển cho các gian hàng.
+     * Doanh thu dịch vụ của tháng và tiền cần chuyển cho các gian hàng.
      *
-     * What the platform still pays each shop, and for a month (YYYY-MM, default this month) the orders settled and the
+     * What sellers paid for listing services, what the platform still pays each shop, and for a month (YYYY-MM, default this month) the orders settled and the
      * platform-voucher subsidy it bears. Never a shop's revenue.
      */
-    public function admin(FinanceMonthRequest $request): array
+    public function admin(FinanceMonthRequest $request, ServiceRevenue $revenue): array
     {
         $month = $request->validated('month') ?: now()->format('Y-m');
         $from = $month.'-01 00:00:00';
@@ -57,6 +58,7 @@ class FinanceController extends Controller
 
         return ['data' => [
             'month' => $month,
+            'services' => $revenue->report($month),
             'orders' => (int) $totals->orders,
             'platform_subsidy' => bcadd((string) $totals->subsidy, '0', 2),
             'shops' => $payouts->map(fn ($payout, $id): array => ['shop' => $this->shopSummary($shops[$id] ?? null, (int) $id), 'payout_owed' => bcadd((string) $payout, '0', 2)])->values()->all(),

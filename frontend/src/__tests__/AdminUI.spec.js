@@ -41,7 +41,9 @@ it('Admin shell retains existing sections and adds the report workflow and activ
   const { wrapper } = await shell()
   // D5 adds auctions to the eight original sections; returns, shop appeals and platform revenue add three more.
   // The Action Center page is gone: new admin work arrives as notifications. Payment reconciliation lives in Orders.
-  expect(wrapper.findAll('nav a')).toHaveLength(14)
+  // Site content (packages, pages, banners, announcement, FAQ, Passi's words) has its own page.
+  expect(wrapper.findAll('nav a')).toHaveLength(15)
+  expect(wrapper.get('nav a[href="/admin/content"]').text()).toContain('Quản lý nội dung')
   expect(wrapper.find('nav a[href="/admin/payments"]').exists()).toBe(false)
   expect(wrapper.get('main [data-design-credit]').text()).toBe('Designed by PHAN HOANG DINH')
   expect(wrapper.text()).not.toContain('Việc cần xử lý')

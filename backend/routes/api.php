@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\AdminActionCenterController;
 use App\Http\Controllers\Api\V1\AdminAuctionController;
 use App\Http\Controllers\Api\V1\AdminCategoryController;
+use App\Http\Controllers\Api\V1\AdminContentController;
 use App\Http\Controllers\Api\V1\AdminDashboardController;
 use App\Http\Controllers\Api\V1\AdminOrderController;
 use App\Http\Controllers\Api\V1\AdminPaymentController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\V1\Auth\GoogleAuthController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CheckoutController;
+use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\ConversationController;
 use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -269,6 +271,38 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureActiveAccount::class, 
     Route::patch('/reviews/{review}/status', [AdminReviewController::class, 'updateStatus']);
     Route::get('/orders', [AdminOrderController::class, 'index']);
     Route::get('/orders/{order}', [AdminOrderController::class, 'show']);
+});
+
+// Content administrators edit (/admin/content), read by everybody from the cache.
+Route::prefix('content')->middleware('throttle:public-read')->group(function (): void {
+    Route::get('/pages/{slug}', [ContentController::class, 'page']);
+    Route::get('/faqs', [ContentController::class, 'faqs']);
+    Route::get('/site', [ContentController::class, 'site']);
+});
+Route::prefix('admin/content')->middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, EnsureAdmin::class, 'throttle:domain'])->group(function (): void {
+    Route::get('/packages', [AdminContentController::class, 'packages']);
+    Route::post('/packages', [AdminContentController::class, 'storePackage']);
+    Route::patch('/packages/{package}', [AdminContentController::class, 'updatePackage'])->whereNumber('package');
+    Route::get('/pages', [AdminContentController::class, 'pages']);
+    Route::patch('/pages/{page}', [AdminContentController::class, 'updatePage'])->whereNumber('page');
+    Route::get('/pages/{page}/revisions', [AdminContentController::class, 'revisions'])->whereNumber('page');
+    Route::post('/pages/{page}/restore', [AdminContentController::class, 'restorePage'])->whereNumber('page');
+    Route::get('/banners', [AdminContentController::class, 'banners']);
+    Route::post('/banners', [AdminContentController::class, 'storeBanner'])->middleware('throttle:upload');
+    // POST, not PATCH: PHP reads an uploaded file only from a POST.
+    Route::post('/banners/{banner}', [AdminContentController::class, 'updateBanner'])->whereNumber('banner')->middleware('throttle:upload');
+    Route::delete('/banners/{banner}', [AdminContentController::class, 'destroyBanner'])->whereNumber('banner');
+    Route::get('/announcements', [AdminContentController::class, 'announcements']);
+    Route::post('/announcements', [AdminContentController::class, 'storeAnnouncement']);
+    Route::patch('/announcements/{announcement}', [AdminContentController::class, 'updateAnnouncement'])->whereNumber('announcement');
+    Route::delete('/announcements/{announcement}', [AdminContentController::class, 'destroyAnnouncement'])->whereNumber('announcement');
+    Route::get('/faqs', [AdminContentController::class, 'faqs']);
+    Route::post('/faqs', [AdminContentController::class, 'storeFaq']);
+    Route::patch('/faqs/{faq}', [AdminContentController::class, 'updateFaq'])->whereNumber('faq');
+    Route::delete('/faqs/{faq}', [AdminContentController::class, 'destroyFaq'])->whereNumber('faq');
+    Route::get('/assistant', [AdminContentController::class, 'assistant']);
+    Route::patch('/assistant/templates/{template}', [AdminContentController::class, 'updateTemplate'])->whereNumber('template');
+    Route::patch('/assistant/switches/{type}', [AdminContentController::class, 'updateSwitch']);
 });
 
 Route::post('/payments/zalopay/callback', [ZaloPayController::class, 'callback'])->middleware('throttle:public-read');

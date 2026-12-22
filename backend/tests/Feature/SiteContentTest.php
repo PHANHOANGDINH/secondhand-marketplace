@@ -1,0 +1,287 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\AssistantNudgeType;
+use App\Enums\ShopStatus;
+use App\Models\AssistantNudge;
+use App\Models\AssistantTemplate;
+use App\Models\AuditLog;
+use App\Models\ContentPage;
+use App\Models\ContentPageRevision;
+use App\Models\FaqItem;
+use App\Models\HomeBanner;
+use App\Models\ServicePackage;
+use App\Models\Shop;
+use App\Models\SiteAnnouncement;
+use App\Models\User;
+use App\Services\AssistantMessages;
+use App\Services\AssistantNudgeService;
+use App\Services\ContentHtml;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+/** Content administrators edit: packages, pages with revisions, banners, announcement, questions, Passi's words. */
+class SiteContentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/api/v1/admin/content/';
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Cache::flush();
+        $this->admin = User::factory()->create(['role' => 'ADMIN']);
+        $this->login($this->admin);
+    }
+
+    private function login(User $user): void
+    {
+        $this->app['session']->flush();
+        Auth::forgetGuards();
+        $this->actingAs($user, 'web');
+    }
+
+    private function row(string $section, string $field, string $value): array
+    {
+        return collect($this->getJson(self::API.$section)->assertOk()->json('data'))->firstWhere($field, $value);
+    }
+
+    private function savePage(array $page, array $change): TestResponse
+    {
+        return $this->patchJson(self::API.'pages/'.$page['id'], [...['title' => $page['title'], 'body' => $page['body'], 'is_published' => $page['is_published'], 'expected_updated_at' => $page['updated_at']], ...$change]);
+    }
+
+    public function test_only_administrators_reach_the_content_api(): void
+    {
+        $page = ContentPage::where('slug', 'about')->firstOrFail();
+        $calls = [['GET', 'packages'], ['POST', 'packages'], ['PATCH', 'packages/'.ServicePackage::value('id')], ['GET', 'pages'], ['PATCH', 'pages/'.$page->id], ['GET', "pages/{$page->id}/revisions"], ['POST', "pages/{$page->id}/restore"],
+            ['GET', 'banners'], ['POST', 'banners'], ['GET', 'announcements'], ['POST', 'announcements'], ['GET', 'faqs'], ['POST', 'faqs'], ['DELETE', 'faqs/'.FaqItem::value('id')], ['GET', 'assistant'], ['PATCH', 'assistant/templates/'.AssistantTemplate::value('id')], ['PATCH', 'assistant/switches/product_dwell']];
+        $this->login(User::factory()->create());
+        foreach ($calls as [$method, $path]) {
+            $this->json($method, self::API.$path)->assertForbidden();
+        }
+        Auth::forgetGuards();
+        $this->app['session']->flush();
+        foreach ($calls as [$method, $path]) {
+            $this->json($method, self::API.$path)->assertUnauthorized();
+        }
+        $this->assertSame(0, AuditLog::where('action', 'like', 'content.%')->count());
+    }
+
+    public function test_the_six_pages_are_public_and_an_edit_shows_at_once(): void
+    {
+        foreach (['help', 'safety', 'contact', 'about', 'terms', 'privacy'] as $slug) {
+            $this->assertNotSame('', $this->getJson("/api/v1/content/pages/$slug")->assertOk()->json('data.body'));
+        }
+        $this->getJson('/api/v1/content/pages/nope')->assertNotFound();
+        $this->savePage($this->row('pages', 'slug', 'about'), ['title' => 'Về chúng tôi', 'body' => '<p>Nội dung mới.</p>'])->assertOk();
+        $this->getJson('/api/v1/content/pages/about')->assertJsonPath('data.title', 'Về chúng tôi')->assertJsonPath('data.body', '<p>Nội dung mới.</p>');
+        $log = AuditLog::where('action', 'content.updated')->sole();
+        $this->assertSame([$this->admin->id, 'content_pages'], [(int) $log->actor_id, $log->entity_type]);
+        $this->assertStringContainsString('title: "Giới thiệu" → "Về chúng tôi"', $log->reason);
+        $this->savePage($this->row('pages', 'slug', 'about'), ['is_published' => false])->assertOk();
+        $this->getJson('/api/v1/content/pages/about')->assertNotFound();
+        // Hiding a page is not a new version of its text.
+        $this->assertSame(2, ContentPageRevision::where('content_page_id', ContentPage::where('slug', 'about')->value('id'))->count());
+    }
+
+    public function test_saving_over_somebody_elses_edit_is_refused(): void
+    {
+        $page = $this->row('pages', 'slug', 'terms');
+        $this->savePage($page, ['title' => 'Người thứ nhất'])->assertOk();
+        $this->savePage($page, ['title' => 'Người thứ hai'])->assertConflict();
+        $this->assertSame('Người thứ nhất', ContentPage::where('slug', 'terms')->value('title'));
+        $this->patchJson(self::API.'pages/'.$page['id'], ['title' => 'Không nêu phiên bản', 'body' => '<p>x</p>', 'is_published' => true])->assertJsonValidationErrors('expected_updated_at');
+    }
+
+    public function test_harmful_html_is_removed_before_it_is_stored(): void
+    {
+        $dirty = '<p onclick="steal()">Chào <strong style="color:red">bạn</strong></p><script>alert(1)</script><img src="x" onerror="alert(1)"><iframe src="https://evil.example"></iframe>'
+            .'<a href="javascript:alert(1)">Bấm</a><a href="JaVa&#115;cript:alert(1)">Bấm</a><a href="data:text/html,1">Dữ liệu</a><a href="/products" target="_blank">Sản phẩm</a><a href="https://example.com">Ngoài</a>'
+            .'<svg><script>alert(1)</script></svg><form action="/x"><input name="password"></form><style>body{display:none}</style><div><h2>Mục</h2></div><ul><li>Một</li></ul>';
+        $body = $this->savePage($this->row('pages', 'slug', 'help'), ['body' => $dirty])->assertOk()->json('data.body');
+        $this->assertSame($body, ContentPage::where('slug', 'help')->value('body'));
+        foreach (['script', 'onclick', 'onerror', 'style', 'iframe', '<img', 'svg', '<form', '<input', '<div', 'data:', 'target', 'display:none', 'alert'] as $bad) {
+            $this->assertStringNotContainsStringIgnoringCase($bad, $body);
+        }
+        foreach (['<strong>bạn</strong>', '<h2>Mục</h2>', '<li>Một</li>', 'href="/products"', 'href="https://example.com"', 'Bấm'] as $good) {
+            $this->assertStringContainsString($good, $body);
+        }
+    }
+
+    public function test_the_first_pages_pass_the_cleaner_unchanged(): void
+    {
+        foreach (ContentPage::get() as $page) {
+            $text = fn (string $html): string => trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))));
+            $clean = app(ContentHtml::class)->clean($page->body);
+            $this->assertSame($text($page->body), $text($clean));
+            $this->assertSame(substr_count($page->body, '<h2>'), substr_count($clean, '<h2>'));
+            $this->assertSame(substr_count($page->body, '<a href='), substr_count($clean, '<a href='));
+        }
+    }
+
+    public function test_an_older_version_of_a_page_can_be_seen_and_restored(): void
+    {
+        $page = $this->row('pages', 'slug', 'privacy');
+        $first = $page['body'];
+        $page = $this->savePage($page, ['title' => 'Bản hai', 'body' => '<p>Hai</p>'])->assertOk()->json('data');
+        $list = $this->getJson(self::API."pages/{$page['id']}/revisions")->assertOk()->json('data');
+        $this->assertSame(['Bản hai', 'Chính sách bảo mật'], array_column($list, 'title'));
+        $this->assertSame([$this->admin->name, null], array_column($list, 'edited_by'));
+        $restore = fn (string $revision, string $version): TestResponse => $this->postJson(self::API."pages/{$page['id']}/restore", ['revision_id' => $revision, 'expected_updated_at' => $version]);
+        $restore($list[1]['id'], now()->subYear()->toISOString())->assertConflict();
+        $restore((string) ContentPageRevision::whereNot('content_page_id', $page['id'])->value('id'), $page['updated_at'])->assertNotFound();
+        $restore($list[1]['id'], $page['updated_at'])->assertOk()->assertJsonPath('data.title', 'Chính sách bảo mật');
+        $text = fn (string $html): string => trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))));
+        $this->assertSame($text($first), $text($this->getJson('/api/v1/content/pages/privacy')->json('data.body')));
+        // Restoring adds a version, the ones before stay.
+        $this->assertSame(3, ContentPageRevision::where('content_page_id', $page['id'])->count());
+        $this->assertStringContainsString('restored revision '.$list[1]['id'], AuditLog::where('action', 'content.updated')->latest('id')->first()->reason);
+    }
+
+    private function package(array $change = []): array
+    {
+        return [...['name' => 'Tin Ưu Tiên 14 ngày', 'type' => 'PRIORITY', 'price' => '100000', 'duration_days' => 14, 'benefits' => 'Đứng đầu danh mục', 'is_active' => true, 'sort_order' => 70], ...$change];
+    }
+
+    public function test_packages_are_added_changed_and_hidden(): void
+    {
+        $row = $this->postJson(self::API.'packages', $this->package())->assertCreated()->assertJsonPath('data.price', '100000.00')->json('data');
+        $this->assertStringStartsWith('PRIORITY_', $row['code']);
+        $change = ['name' => $row['name'], 'price' => '90000', 'duration_days' => 14, 'benefits' => null, 'is_active' => false, 'sort_order' => 5];
+        $this->patchJson(self::API.'packages/'.$row['id'], [...$change, 'expected_updated_at' => $row['updated_at']])->assertOk()->assertJsonPath('data.price', '90000.00')->assertJsonPath('data.is_active', false);
+        $this->patchJson(self::API.'packages/'.$row['id'], [...$change, 'price' => '80000', 'expected_updated_at' => $row['updated_at']])->assertConflict();
+        $this->patchJson(self::API.'packages/'.$row['id'], [...$change, 'type' => 'BUMP', 'expected_updated_at' => $row['updated_at']])->assertJsonValidationErrors('type');
+        $this->assertStringContainsString('price: "100000.00" → "90000', AuditLog::where('action', 'content.updated')->sole()->reason);
+        foreach ([[['price' => '0'], 'price'], [['price' => '1000.50'], 'price'], [['price' => '-5000'], 'price'], [['duration_days' => null], 'duration_days'], [['bump_count' => 3], 'bump_count'], [['type' => 'FREE'], 'type'],
+            [['type' => 'BUMP'], 'bump_count'], [['type' => 'BUMP', 'bump_count' => 3, 'duration_days' => null], 'duration_days']] as [$bad, $field]) {
+            $this->postJson(self::API.'packages', $this->package($bad))->assertJsonValidationErrors($field);
+        }
+        $this->postJson(self::API.'packages', $this->package(['type' => 'BUMP', 'bump_count' => 1, 'duration_days' => null]))->assertCreated();
+        // On sale to sellers at once, the hidden one is not.
+        $seller = User::factory()->create();
+        Shop::factory()->create(['owner_id' => $seller->id, 'status' => ShopStatus::ACTIVE]);
+        $this->login($seller);
+        $this->assertCount(7, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
+    }
+
+    public function test_banners_show_within_their_dates_in_order(): void
+    {
+        Storage::fake('public');
+        $image = fn (): UploadedFile => UploadedFile::fake()->image('banner.png', 600, 200);
+        $send = fn (array $data): TestResponse => $this->post(self::API.'banners', [...['title' => 'Khuyến mãi', 'link' => '/products', 'is_active' => '1', 'sort_order' => 10, 'image' => $image()], ...$data]);
+        $now = now();
+        $second = $send(['title' => 'Thứ hai', 'sort_order' => 20])->assertCreated()->json('data');
+        $send(['title' => 'Thứ nhất', 'starts_at' => $now->copy()->subDay()->toISOString(), 'ends_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
+        $send(['title' => 'Chưa tới', 'starts_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
+        $send(['title' => 'Đang tắt', 'is_active' => '0'])->assertCreated();
+        $titles = fn (): array => array_column($this->getJson('/api/v1/content/site')->assertOk()->json('data.banners'), 'title');
+        $this->assertSame(['Thứ nhất', 'Thứ hai'], $titles());
+        // The dates decide when it is read, not when it was cached.
+        $this->travel(25)->hours();
+        $this->assertSame(['Chưa tới', 'Thứ hai'], $titles());
+        $send(['link' => 'javascript:alert(1)'])->assertJsonValidationErrors('link');
+        $send(['link' => '//evil.example'])->assertJsonValidationErrors('link');
+        $send(['image' => UploadedFile::fake()->create('x.svg', 4, 'image/svg+xml')])->assertJsonValidationErrors('image');
+        $send(['starts_at' => '2026-01-02', 'ends_at' => '2026-01-01'])->assertJsonValidationErrors('ends_at');
+        $old = HomeBanner::find($second['id'])->image_path;
+        $this->post(self::API.'banners/'.$second['id'], ['title' => 'Đổi ảnh', 'is_active' => '1', 'sort_order' => 1, 'image' => $image(), 'expected_updated_at' => $second['updated_at']])->assertOk();
+        $this->assertSame('Đổi ảnh', $titles()[0]);
+        Storage::disk('public')->assertMissing($old);
+        $new = HomeBanner::find($second['id'])->image_path;
+        Storage::disk('public')->assertExists($new);
+        $this->deleteJson(self::API.'banners/'.$second['id'])->assertNoContent();
+        Storage::disk('public')->assertMissing($new);
+        $this->assertSame(['Chưa tới'], $titles());
+    }
+
+    public function test_the_announcement_ends_by_itself(): void
+    {
+        $this->assertNull($this->getJson('/api/v1/content/site')->json('data.announcement'));
+        $data = ['message' => 'Sàn bảo trì lúc 23:00 tối nay.', 'link' => '/help', 'is_active' => true, 'ends_at' => now()->addHours(2)->toISOString()];
+        $this->postJson(self::API.'announcements', [...$data, 'ends_at' => null])->assertJsonValidationErrors('ends_at');
+        $row = $this->postJson(self::API.'announcements', $data)->assertCreated()->json('data');
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement.message', $data['message'])->assertJsonMissingPath('data.announcement.ends_at');
+        $this->travel(3)->hours();
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement', null);
+        $this->patchJson(self::API.'announcements/'.$row['id'], [...$data, 'ends_at' => now()->addHour()->toISOString(), 'expected_updated_at' => $row['updated_at']])->assertOk();
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement.message', $data['message']);
+        $this->deleteJson(self::API.'announcements/'.$row['id'])->assertNoContent();
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement', null);
+        $this->assertSame([0, 1], [SiteAnnouncement::count(), AuditLog::where('action', 'content.deleted')->count()]);
+    }
+
+    public function test_questions_are_grouped_and_edited(): void
+    {
+        $this->assertSame(['Bán hàng', 'Mua hàng'], array_column($this->getJson('/api/v1/content/faqs')->assertOk()->json('data'), 'group'));
+        $data = ['group_name' => 'Tài khoản', 'question' => 'Đổi mật khẩu ở đâu?', 'answer' => 'Ở trang Tài khoản.', 'sort_order' => 1, 'is_active' => true];
+        $row = $this->postJson(self::API.'faqs', $data)->assertCreated()->json('data');
+        $this->getJson('/api/v1/content/faqs')->assertJsonPath('data.0.group', 'Tài khoản')->assertJsonPath('data.0.items.0.answer', 'Ở trang Tài khoản.');
+        $this->patchJson(self::API.'faqs/'.$row['id'], [...$data, 'is_active' => false, 'expected_updated_at' => $row['updated_at']])->assertOk();
+        $this->getJson('/api/v1/content/faqs')->assertJsonPath('data.0.group', 'Bán hàng');
+        $this->deleteJson(self::API.'faqs/'.$row['id'])->assertNoContent();
+        $this->assertSame(6, FaqItem::count());
+    }
+
+    public function test_passis_words_are_edited_and_unknown_placeholders_refused(): void
+    {
+        $all = $this->getJson(self::API.'assistant')->assertOk()->json('data');
+        $this->assertCount(count(AssistantMessages::defaults()), $all['templates']);
+        $row = collect($all['templates'])->firstWhere('code', 'product_dwell');
+        $this->assertSame(['{tên}', '{giá}'], $row['placeholders']);
+        $save = fn (array $change): TestResponse => $this->patchJson(self::API.'assistant/templates/'.$row['id'], [...['message' => $row['message'], 'replies' => $row['replies'], 'expected_updated_at' => $row['updated_at']], ...$change]);
+        foreach (['Món {ten} hay đấy', 'Món {số mã} hay đấy', 'Món {tên hay đấy'] as $bad) {
+            $save(['message' => $bad])->assertJsonValidationErrors('message');
+        }
+        $save(['replies' => [$row['replies'][0]]])->assertJsonValidationErrors('replies');
+        $save(['replies' => [[...$row['replies'][0], 'to' => 'https://evil.example'], $row['replies'][1]]])->assertJsonValidationErrors('replies.0');
+        $replies = $row['replies'];
+        $replies[0]['label'] = 'So giá nhé';
+        $save(['message' => 'Bạn thích {tên} chứ, giá {giá}?', 'replies' => $replies])->assertOk();
+        $nudge = AssistantNudge::create(['user_id' => $this->admin->id, 'type' => 'product_dwell', 'payload' => ['name' => 'Xe đạp', 'price' => '1500000.00', 'slug' => 'xe']]);
+        $shown = app(AssistantNudgeService::class)->present($nudge);
+        $this->assertStringStartsWith('Bạn thích “Xe đạp” chứ, giá 1.500.000', $shown['message']);
+        $this->assertSame('So giá nhé', $shown['replies'][0]['label']);
+        $this->assertStringContainsString('“Xe đạp”', $shown['replies'][0]['question']);
+        $save([])->assertConflict();
+    }
+
+    public function test_every_set_of_words_fills_all_its_placeholders(): void
+    {
+        $this->assertSame([], array_diff(array_merge(...array_map(AssistantMessages::allowed(...), array_keys(AssistantMessages::defaults()))), AssistantMessages::PLACEHOLDERS));
+        foreach (AssistantMessages::defaults() as $code => $set) {
+            $this->assertEquals($set, AssistantMessages::get($code), $code);
+            $this->assertDoesNotMatchRegularExpression('/:[a-z]/', $set['message'], $code);
+        }
+    }
+
+    public function test_an_invitation_type_can_be_turned_off_but_not_a_reminder(): void
+    {
+        $service = app(AssistantNudgeService::class);
+        $user = User::factory()->create();
+        $payload = ['slug' => 'x', 'name' => 'Xe', 'price' => '1.00', 'old_price' => '2.00'];
+        $service->push($user->id, AssistantNudgeType::PRICE_DROP, $payload, 'one');
+        $this->assertCount(1, $service->pending($user));
+        $this->patchJson(self::API.'assistant/switches/price_drop', ['is_enabled' => false])->assertOk()->assertJsonPath('data.is_enabled', false);
+        $this->assertCount(0, $service->pending($user));
+        $this->assertNull($service->push($user->id, AssistantNudgeType::PRICE_DROP, $payload, 'two'));
+        $this->assertFalse(collect($this->getJson(self::API.'assistant')->json('data.switches'))->firstWhere('type', 'price_drop')['is_enabled']);
+        $this->patchJson(self::API.'assistant/switches/price_drop', ['is_enabled' => true])->assertOk();
+        $this->assertNotNull($service->push($user->id, AssistantNudgeType::PRICE_DROP, $payload, 'three'));
+        $this->patchJson(self::API.'assistant/switches/auction_reminder', ['is_enabled' => false])->assertNotFound();
+        $this->patchJson(self::API.'assistant/switches/fee_due', ['is_enabled' => false])->assertNotFound();
+        $this->assertSame(2, AuditLog::where('entity_type', 'assistant_switches')->count());
+    }
+}

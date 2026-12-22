@@ -85,6 +85,8 @@ class AuctionService
                 app(FixedPriceEligibility::class)->assertAvailable($product->id);
                 $auction = new Auction;
                 $auction->forceFill(['product_id' => $product->id, 'seller_id' => $actor->id, 'start_price' => bcadd($data['start_price'], '0', 2), 'current_price' => bcadd($data['start_price'], '0', 2), 'bid_increment' => bcadd($data['bid_increment'], '0', 2), 'starts_at' => $start, 'ends_at' => $end, 'status' => $start->lessThanOrEqualTo($time) ? AuctionStatus::LIVE : AuctionStatus::SCHEDULED])->save();
+                // One credit an auction: the free one of the month, then one bought (409 when none is left).
+                app(AuctionCreditService::class)->take($actor, $shop, $auction);
 
                 return $auction;
             }, 3);
@@ -164,7 +166,7 @@ class AuctionService
                 return $locked;
             }
             abort_unless(in_array($locked->status, [AuctionStatus::SCHEDULED, AuctionStatus::LIVE], true) && now()->lessThan($locked->ends_at) && ! $locked->bids()->lockForUpdate()->first(['id']), 409, 'Auction cannot be cancelled after bidding or expiry.');
-            $this->close($locked, null, false);
+            $this->close($locked, null, false, $actor);
 
             return $locked;
         }, 3);
@@ -184,7 +186,7 @@ class AuctionService
             Gate::forUser($actor)->authorize('cancelAsAdmin', $locked);
             $from = $locked->status;
             abort_unless($from->value === $data['expected_status'] && in_array($from, [AuctionStatus::SCHEDULED, AuctionStatus::LIVE], true), 409, 'Trạng thái phiên đã thay đổi hoặc phiên không còn hủy được. Vui lòng tải lại.');
-            $this->close($locked, $data['reason'], true);
+            $this->close($locked, $data['reason'], true, $actor);
             app(AuditService::class)->record($actor, 'auctions', $locked->id, 'auction.cancelled_by_admin', $from->value, AuctionStatus::CANCELLED->value, $data['reason']);
 
             return $locked;
@@ -201,7 +203,7 @@ class AuctionService
         $auctions = Auction::whereIn('status', [AuctionStatus::SCHEDULED, AuctionStatus::LIVE])->whereIn('product_id', Product::withTrashed()->where('shop_id', $shop->id)->select('id'))->orderBy('id')->lockForUpdate()->get();
         foreach ($auctions as $locked) {
             $from = $locked->status;
-            $this->close($locked, $reason, true);
+            $this->close($locked, $reason, true, $admin);
             app(AuditService::class)->record($admin, 'auctions', $locked->id, 'auction.cancelled_shop_suspended', $from->value, AuctionStatus::CANCELLED->value, $reason);
         }
 
@@ -211,11 +213,16 @@ class AuctionService
     /**
      * Nơi duy nhất chuyển phiên sang trạng thái đã hủy.
      *
-     * The single place an auction becomes CANCELLED; the generated active_product_id frees the product.
+     * The single place an auction becomes CANCELLED; the generated active_product_id frees the product. One that had
+     * not opened yet gives back the credit it used.
      */
-    private function close(Auction $locked, ?string $reason, bool $notifyBidders): void
+    private function close(Auction $locked, ?string $reason, bool $notifyBidders, ?User $actor = null): void
     {
+        $opened = $locked->status !== AuctionStatus::SCHEDULED || ! now()->lessThan($locked->starts_at);
         $locked->forceFill(['status' => AuctionStatus::CANCELLED])->save();
+        if (! $opened) {
+            app(AuctionCreditService::class)->release($actor, $locked);
+        }
         app(AuctionNotificationService::class)->cancelled($locked, $reason, $notifyBidders);
         $this->statusChanged($locked);
     }

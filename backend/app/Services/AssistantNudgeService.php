@@ -11,6 +11,7 @@ use App\Enums\UserActivityAction;
 use App\Enums\UserStatus;
 use App\Events\AssistantNudgeCreated;
 use App\Models\AssistantNudge;
+use App\Models\AssistantSituation;
 use App\Models\Auction;
 use App\Models\AuctionWatcher;
 use App\Models\Bid;
@@ -52,11 +53,12 @@ class AssistantNudgeService
         $since = now()->subHours((int) config('assistant.cooldown_hours'));
         if ($user) {
             return $user->status === UserStatus::ACTIVE && ! $user->trashed() && $user->proactive_suggestions !== false
-                && ($type->asked() || ! AssistantNudge::where('user_id', $user->id)->where('type', $type)->where('dismissed_at', '>=', $since)->exists());
+                && ($type->asked() || $type === Type::CUSTOM || ! AssistantNudge::where('user_id', $user->id)->where('type', $type)->where('dismissed_at', '>=', $since)->exists());
         }
 
+        // Situations administrators made rest one by one (situation()), not all together.
         return $guest !== null && in_array($type, Type::forGuests(), true)
-            && ! AssistantNudge::where('guest_key', $guest)->whereNull('user_id')->where('type', $type)->where('dismissed_at', '>=', $since)->exists();
+            && ($type === Type::CUSTOM || ! AssistantNudge::where('guest_key', $guest)->whereNull('user_id')->where('type', $type)->where('dismissed_at', '>=', $since)->exists());
     }
 
     /**
@@ -211,11 +213,40 @@ class AssistantNudgeService
         if ($count === 0) {
             return null;
         }
+
+        return ['count' => $count, 'hello' => self::hello()];
+    }
+
+    /** Buổi trong ngày (giờ Việt Nam) cho {lời chào}: trước 11 giờ, trước 14 giờ, trước 18 giờ, rồi buổi tối. */
+    private static function hello(): string
+    {
         $hour = (int) now()->setTimezone(SellerReportRange::TIMEZONE)->format('G');
 
-        return ['count' => $count, 'hello' => match (true) {
+        return match (true) {
             $hour < 11 => 'morning', $hour < 14 => 'noon', $hour < 18 => 'afternoon', default => 'evening',
-        }];
+        };
+    }
+
+    /**
+     * Tình huống quản trị viên tạo: đang bật, trong thời gian hiển thị, đúng người xem, chưa nói trong lượt truy cập này.
+     *
+     * The page and the seconds of waiting are the browser's to keep (as for the other invitations it asks for). Closed
+     * or put off, this situation (not the others) rests for the cooldown.
+     */
+    private function situation(?User $user, ?string $guest, ?string $session, int $id): ?array
+    {
+        $situation = AssistantSituation::find($id);
+        if (! $situation || ! $situation->running() || ($situation->audience === 'USERS' && ! $user) || ($situation->audience === 'GUESTS' && $user)) {
+            return null;
+        }
+        $said = fn (): Builder => ($user ? AssistantNudge::where('user_id', $user->id) : AssistantNudge::where('guest_key', $guest)->whereNull('user_id'))
+            ->where('type', Type::CUSTOM)->where('payload->situation', $id);
+        if ($said()->where('dismissed_at', '>=', now()->subHours((int) config('assistant.cooldown_hours')))->exists()
+            || ($session !== null && $said()->where('session_key', $session)->exists())) {
+            return null;
+        }
+
+        return ['situation' => $id, 'user' => $user?->name ?? 'bạn', 'hello' => self::hello()];
     }
 
     /**
@@ -243,6 +274,8 @@ class AssistantNudgeService
             Type::AUCTION_UPCOMING => $this->upcoming($product()),
             Type::CART_COMBINE => $user ? $this->cart($user) : null,
             Type::AUCTION_SPOTLIGHT => ($spot = $this->spotlight($user)) ? [...$spot, 'variant' => $spot['spot'], 'auction_id' => $spot['spot_id']] : null,
+            Type::PRODUCT_SPOTLIGHT => $this->productSpotlight($user, $guest, $session, isset($data['slug']) ? $product() : null),
+            Type::CUSTOM => $this->situation($user, $guest, $session, (int) ($data['situation'] ?? 0)),
         };
         if ($payload === null || ($payload['keyword'] ?? null) === '') {
             return null;
@@ -250,6 +283,44 @@ class AssistantNudgeService
 
         return AssistantNudge::create(['user_id' => $user?->id, 'guest_key' => $user ? null : $guest, 'session_key' => $session,
             'type' => $type, 'payload' => $payload, 'shown_at' => now()]);
+    }
+
+    /**
+     * Mời một món khác sau khi lời mời trước không được trả lời (15 giây).
+     *
+     * A listing for sale now (not held by an auction) from a shop Passi may promote, not offered before in this browser
+     * session and not the one on screen. Paid listings come first (Tin ưu tiên or Tin nổi bật running, or a running
+     * Pro shop), then the kind of item being looked at (the listing on screen, else what the user viewed lately),
+     * then the most recently renewed. Null when nothing is left to offer.
+     */
+    private function productSpotlight(?User $user, ?string $guest, ?string $session, ?Product $current): ?array
+    {
+        $offered = [];
+        if ($session !== null) {
+            $owner = $user ? AssistantNudge::where('user_id', $user->id) : AssistantNudge::where('guest_key', $guest)->whereNull('user_id');
+            $offered = $owner->where('session_key', $session)->where('type', Type::PRODUCT_SPOTLIGHT)->get(['payload'])
+                ->map(fn (AssistantNudge $row): ?string => $row->payload['slug'] ?? null)->filter()->values()->all();
+        }
+        $categories = $current ? [(int) $current->category_id] : ($user ? Product::withTrashed()->whereIn('id', UserActivity::where('user_id', $user->id)
+            ->where('action', UserActivityAction::VIEW_PRODUCT)->orderByDesc('id')->limit(20)->pluck('target_id'))->pluck('category_id')->map(fn ($id): int => (int) $id)->unique()->values()->all() : []);
+        $listing = ListingBoost::selectRaw('COUNT(*)')->running()->whereColumn('listing_boosts.product_id', 'products.id')
+            ->whereIn('listing_boosts.type', [ServicePackageType::PRIORITY->value, ServicePackageType::HIGHLIGHT->value]);
+        $pro = ListingBoost::selectRaw('COUNT(*)')->running()->whereColumn('listing_boosts.shop_id', 'products.shop_id')->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value);
+        $query = app(AdvisorCatalog::class)->listings()->whereNotIn('products.slug', $offered)
+            ->when($current, fn (Builder $q): Builder => $q->where('products.id', '!=', $current->id))
+            ->select('products.*')->selectSub($listing, 'paid_listing')->selectSub($pro, 'paid_shop')
+            ->orderByRaw('(paid_listing + paid_shop > 0) DESC');
+        if ($categories !== []) {
+            $query->orderByRaw('products.category_id IN ('.implode(',', array_map('intval', $categories)).') DESC');
+        }
+        $pick = $query->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC')->orderByDesc('products.id')->limit(30)->get()
+            ->first(fn (Product $product): bool => self::promotable((int) $product->shop_id));
+        if (! $pick) {
+            return null;
+        }
+        $paid = (int) $pick->paid_listing + (int) $pick->paid_shop > 0;
+
+        return [...$this->productPayload($pick), ...($paid ? ['variant' => 'sponsored'] : [])];
     }
 
     /**
@@ -402,7 +473,11 @@ class AssistantNudgeService
     public function present(AssistantNudge $nudge): array
     {
         $p = $nudge->payload;
-        $entry = AssistantMessages::get($nudge->type->value.(isset($p['variant']) ? '.'.$p['variant'] : '')) ?? AssistantMessages::get($nudge->type->value);
+        // One of the set's lines that are on, the same one each time this invitation is shown.
+        $seed = crc32((string) $nudge->id);
+        $entry = ($nudge->type === Type::CUSTOM ? AssistantMessages::get('custom_'.(int) ($p['situation'] ?? 0), $seed)
+            : AssistantMessages::get($nudge->type->value.(isset($p['variant']) ? '.'.$p['variant'] : ''), $seed) ?? AssistantMessages::get($nudge->type->value, $seed))
+            ?? ['message' => '', 'replies' => []];
         $vars = [];
         foreach ($p as $key => $value) {
             $text = match (true) {
@@ -444,8 +519,8 @@ class AssistantNudgeService
             }];
         }
 
-        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => $message,
-            'replies' => $replies, 'created_at' => $nudge->created_at?->toISOString()];
+        return ['id' => (string) $nudge->id, 'type' => $nudge->type->value, 'message' => $message, 'replies' => $replies,
+            ...($nudge->type === Type::CUSTOM ? ['situation' => (string) ($p['situation'] ?? '')] : []), 'created_at' => $nudge->created_at?->toISOString()];
     }
 
     /** Giờ Việt Nam dạng 19:30 hôm nay, hoặc 19:30 25/12 với ngày khác. */

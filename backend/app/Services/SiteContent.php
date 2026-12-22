@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AssistantSituation;
 use App\Models\ContentPage;
 use App\Models\FaqItem;
-use App\Models\HomeBanner;
+use App\Models\HomeSlide;
 use App\Models\SiteAnnouncement;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -39,19 +40,23 @@ class SiteContent
             ->map(fn ($rows, $group): array => ['group' => (string) $group, 'items' => $rows->map(fn (FaqItem $row): array => ['id' => (string) $row->id, 'question' => $row->question, 'answer' => $row->answer])->values()->all()])->values()->all());
     }
 
-    /** Dòng thông báo (một dòng: mức ưu tiên cao nhất, cùng mức thì mới nhất) và banner đang trong thời gian hiển thị. */
+    /** Dòng thông báo (một dòng: mức ưu tiên cao nhất, cùng mức thì mới nhất), slide trang chủ và tình huống Passi đang trong thời gian hiển thị. */
     public function site(): array
     {
         $rows = Cache::rememberForever('content.site', fn (): array => [
             'announcements' => SiteAnnouncement::where('is_active', true)->orderByDesc('priority')->latest('id')->get()->map(fn (SiteAnnouncement $row): array => ['id' => (string) $row->id, 'message' => $row->message, 'link' => $row->link, ...self::dates($row)])->all(),
-            'banners' => HomeBanner::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get()->map(fn (HomeBanner $row): array => ['id' => (string) $row->id, 'title' => $row->title, 'image_url' => $row->imageUrl(), 'link' => $row->link, ...self::dates($row)])->all(),
+            'slides' => HomeSlide::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get()->map(fn (HomeSlide $row): array => ['id' => (string) $row->id, 'eyebrow' => $row->eyebrow, 'title' => $row->title,
+                'text' => $row->text, 'icon' => $row->icon, 'tone' => $row->tone, 'points' => $row->points, 'cta' => $row->cta, 'link' => $row->link, ...self::dates($row)])->all(),
+            'situations' => AssistantSituation::where('is_active', true)->orderBy('id')->get()->map(fn (AssistantSituation $row): array => ['id' => (string) $row->id, 'page' => $row->page, 'delay_seconds' => $row->delay_seconds, 'audience' => $row->audience, ...self::dates($row)])->all(),
         ]);
         $now = now()->toISOString();
         $running = fn (array $row): bool => ($row['starts_at'] === null || $row['starts_at'] <= $now) && ($row['ends_at'] === null || $row['ends_at'] > $now);
         $public = fn (array $row): array => array_diff_key($row, ['starts_at' => 1, 'ends_at' => 1]);
         $announcement = collect($rows['announcements'])->first($running);
 
-        return ['announcement' => $announcement ? $public($announcement) : null, 'banners' => collect($rows['banners'])->filter($running)->map($public)->values()->all()];
+        // Passi's situations made by administrators: the browser waits on the page, the server checks again when asked.
+        return ['announcement' => $announcement ? $public($announcement) : null, 'slides' => collect($rows['slides'] ?? [])->filter($running)->map($public)->values()->all(),
+            'passi' => collect($rows['situations'] ?? [])->filter($running)->map($public)->values()->all()];
     }
 
     private static function dates(Model $row): array

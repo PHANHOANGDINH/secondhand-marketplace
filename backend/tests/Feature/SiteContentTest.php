@@ -10,7 +10,6 @@ use App\Models\AuditLog;
 use App\Models\ContentPage;
 use App\Models\ContentPageRevision;
 use App\Models\FaqItem;
-use App\Models\HomeBanner;
 use App\Models\ServicePackage;
 use App\Models\Shop;
 use App\Models\SiteAnnouncement;
@@ -19,15 +18,13 @@ use App\Services\AssistantMessages;
 use App\Services\AssistantNudgeService;
 use App\Services\ContentHtml;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
-/** Content administrators edit: packages, pages with revisions, banners, announcement, questions, Passi's words. */
+/** Content administrators edit: packages, pages with revisions, home slides, announcement, questions, Passi's words. */
 class SiteContentTest extends TestCase
 {
     use RefreshDatabase;
@@ -58,6 +55,11 @@ class SiteContentTest extends TestCase
         return collect($this->getJson(self::API.$section)->assertOk()->json('data'))->firstWhere($field, $value);
     }
 
+    private function line(string $code): array
+    {
+        return collect($this->getJson(self::API.'assistant')->assertOk()->json('data.templates'))->firstWhere('code', $code);
+    }
+
     private function savePage(array $page, array $change): TestResponse
     {
         return $this->patchJson(self::API.'pages/'.$page['id'], [...['title' => $page['title'], 'body' => $page['body'], 'is_published' => $page['is_published'], 'expected_updated_at' => $page['updated_at']], ...$change]);
@@ -67,7 +69,8 @@ class SiteContentTest extends TestCase
     {
         $page = ContentPage::where('slug', 'about')->firstOrFail();
         $calls = [['GET', 'packages'], ['POST', 'packages'], ['PATCH', 'packages/'.ServicePackage::value('id')], ['GET', 'pages'], ['PATCH', 'pages/'.$page->id], ['GET', "pages/{$page->id}/revisions"], ['POST', "pages/{$page->id}/restore"],
-            ['GET', 'banners'], ['POST', 'banners'], ['GET', 'announcements'], ['POST', 'announcements'], ['GET', 'faqs'], ['POST', 'faqs'], ['DELETE', 'faqs/'.FaqItem::value('id')], ['GET', 'assistant'], ['PATCH', 'assistant/templates/'.AssistantTemplate::value('id')], ['PATCH', 'assistant/switches/product_dwell']];
+            ['GET', 'slides'], ['POST', 'slides'], ['GET', 'announcements'], ['POST', 'announcements'], ['GET', 'faqs'], ['POST', 'faqs'], ['DELETE', 'faqs/'.FaqItem::value('id')], ['GET', 'assistant'], ['PATCH', 'assistant/templates/'.AssistantTemplate::value('id')], ['PATCH', 'assistant/switches/product_dwell'],
+            ['POST', 'assistant/templates'], ['DELETE', 'assistant/templates/'.AssistantTemplate::value('id')], ['POST', 'assistant/situations']];
         $this->login(User::factory()->create());
         foreach ($calls as [$method, $path]) {
             $this->json($method, self::API.$path)->assertForbidden();
@@ -180,37 +183,38 @@ class SiteContentTest extends TestCase
         $seller = User::factory()->create();
         Shop::factory()->create(['owner_id' => $seller->id, 'status' => ShopStatus::ACTIVE]);
         $this->login($seller);
-        $this->assertCount(7, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
+        $this->assertCount(8, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
     }
 
-    public function test_banners_show_within_their_dates_in_order(): void
+    public function test_home_slides_start_with_the_three_messages_and_show_within_their_dates_in_order(): void
     {
-        Storage::fake('public');
-        $image = fn (): UploadedFile => UploadedFile::fake()->image('banner.png', 600, 200);
-        $send = fn (array $data): TestResponse => $this->post(self::API.'banners', [...['title' => 'Khuyến mãi', 'link' => '/products', 'is_active' => '1', 'sort_order' => 10, 'image' => $image()], ...$data]);
+        $titles = fn (): array => array_column($this->getJson('/api/v1/content/site')->assertOk()->json('data.slides'), 'title');
+        $first = ['Đăng là hiện ngay, không chờ duyệt', 'Phiên đấu giá đang chạy, trả giá trực tiếp', 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD'];
+        $this->assertSame($first, $titles());
+        $this->assertSame(['/?quick-listing=1', '/auctions', '/products?sort=newest'], array_column($this->getJson(self::API.'slides')->assertOk()->json('data'), 'link'));
+        $send = fn (array $data): TestResponse => $this->postJson(self::API.'slides', [...['eyebrow' => 'Tuần lễ đồ cũ', 'title' => 'Khuyến mãi', 'text' => 'Giảm đến 50%.', 'icon' => 'gift', 'tone' => 'primary',
+            'points' => [['icon' => 'tag', 'text' => 'Giá tốt']], 'cta' => 'Xem ngay', 'link' => '/products', 'is_active' => true, 'sort_order' => 15], ...$data]);
         $now = now();
-        $second = $send(['title' => 'Thứ hai', 'sort_order' => 20])->assertCreated()->json('data');
-        $send(['title' => 'Thứ nhất', 'starts_at' => $now->copy()->subDay()->toISOString(), 'ends_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
-        $send(['title' => 'Chưa tới', 'starts_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
-        $send(['title' => 'Đang tắt', 'is_active' => '0'])->assertCreated();
-        $titles = fn (): array => array_column($this->getJson('/api/v1/content/site')->assertOk()->json('data.banners'), 'title');
-        $this->assertSame(['Thứ nhất', 'Thứ hai'], $titles());
+        $second = $send(['title' => 'Thứ hai'])->assertCreated()->json('data');
+        $send(['title' => 'Chưa tới', 'sort_order' => 5, 'starts_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
+        $send(['title' => 'Đang tắt', 'is_active' => false])->assertCreated();
+        $this->assertSame([$first[0], 'Thứ hai', $first[1], $first[2]], $titles());
         // The dates decide when it is read, not when it was cached.
         $this->travel(25)->hours();
-        $this->assertSame(['Chưa tới', 'Thứ hai'], $titles());
-        $send(['link' => 'javascript:alert(1)'])->assertJsonValidationErrors('link');
-        $send(['link' => '//evil.example'])->assertJsonValidationErrors('link');
-        $send(['image' => UploadedFile::fake()->create('x.svg', 4, 'image/svg+xml')])->assertJsonValidationErrors('image');
+        $this->assertSame(['Chưa tới', $first[0], 'Thứ hai', $first[1], $first[2]], $titles());
+        foreach (['javascript:alert(1)', '//evil.example', ''] as $link) {
+            $send(['link' => $link])->assertJsonValidationErrors('link');
+        }
+        $send(['icon' => 'skull'])->assertJsonValidationErrors('icon');
+        $send(['points' => [['icon' => 'skull', 'text' => 'x']]])->assertJsonValidationErrors('points.0.icon');
+        $send(['points' => array_fill(0, 4, ['icon' => 'tag', 'text' => 'x'])])->assertJsonValidationErrors('points');
+        $send(['tone' => 'pink'])->assertJsonValidationErrors('tone');
         $send(['starts_at' => '2026-01-02', 'ends_at' => '2026-01-01'])->assertJsonValidationErrors('ends_at');
-        $old = HomeBanner::find($second['id'])->image_path;
-        $this->post(self::API.'banners/'.$second['id'], ['title' => 'Đổi ảnh', 'is_active' => '1', 'sort_order' => 1, 'image' => $image(), 'expected_updated_at' => $second['updated_at']])->assertOk();
-        $this->assertSame('Đổi ảnh', $titles()[0]);
-        Storage::disk('public')->assertMissing($old);
-        $new = HomeBanner::find($second['id'])->image_path;
-        Storage::disk('public')->assertExists($new);
-        $this->deleteJson(self::API.'banners/'.$second['id'])->assertNoContent();
-        Storage::disk('public')->assertMissing($new);
-        $this->assertSame(['Chưa tới'], $titles());
+        $this->patchJson(self::API.'slides/'.$second['id'], [...array_diff_key($second, ['id' => 1, 'updated_at' => 1]), 'title' => 'Đổi chữ', 'sort_order' => 1, 'points' => [], 'expected_updated_at' => $second['updated_at']])->assertOk();
+        $this->assertSame('Đổi chữ', $titles()[0]);
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.slides.0.points', [])->assertJsonMissingPath('data.slides.0.ends_at');
+        $this->deleteJson(self::API.'slides/'.$second['id'])->assertNoContent();
+        $this->assertNotContains('Đổi chữ', $titles());
     }
 
     public function test_the_announcement_ends_by_itself(): void
@@ -266,7 +270,7 @@ class SiteContentTest extends TestCase
         foreach (['Món {ten} hay đấy', 'Món {số mã} hay đấy', 'Món {tên hay đấy'] as $bad) {
             $save(['message' => $bad])->assertJsonValidationErrors('message');
         }
-        $save(['replies' => [$row['replies'][0]]])->assertJsonValidationErrors('replies');
+        $save(['replies' => array_fill(0, 4, $row['replies'][0])])->assertJsonValidationErrors('replies');
         $save(['replies' => [[...$row['replies'][0], 'to' => 'https://evil.example'], $row['replies'][1]]])->assertJsonValidationErrors('replies.0');
         $replies = $row['replies'];
         $replies[0]['label'] = 'So giá nhé';
@@ -277,6 +281,99 @@ class SiteContentTest extends TestCase
         $this->assertSame('So giá nhé', $shown['replies'][0]['label']);
         $this->assertStringContainsString('“Xe đạp”', $shown['replies'][0]['question']);
         $save([])->assertConflict();
+    }
+
+    public function test_lines_are_added_to_a_situation_switched_and_removed_and_one_is_said_per_invitation(): void
+    {
+        $first = $this->line('greet_new');
+        $this->assertSame(['/products?sort=newest', '/products?sort=price_asc', '/seller/shop'], array_column($first['replies'], 'to'));
+        $add = fn (array $data): TestResponse => $this->postJson(self::API.'assistant/templates', ['set' => 'greet_new', 'message' => 'Xin chào, mình là Passi!', 'replies' => [], ...$data]);
+        foreach (['hello.morning', 'greet_new#2', 'nope', 'custom_99', [], 5] as $set) {
+            $add(['set' => $set])->assertJsonValidationErrors('set');
+        }
+        foreach ([['label' => 'Ra ngoài', 'to' => 'https://evil.example'], ['label' => 'Ra ngoài', 'to' => '//evil.example'], ['label' => 'Món', 'to' => '/products/:slug'],
+            ['label' => 'Nhắc', 'remind' => true], ['label' => 'Hai việc', 'to' => '/products', 'ask' => 'Có gì mới?'], ['label' => 'Không làm gì']] as $bad) {
+            $add(['replies' => [$bad]])->assertJsonValidationErrors('replies.0');
+        }
+        $add(['replies' => array_fill(0, 4, ['label' => 'Xem', 'to' => '/products'])])->assertJsonValidationErrors('replies');
+        $add(['message' => 'Chào {tên}'])->assertJsonValidationErrors('message');
+        $line = $add(['replies' => [['label' => 'Xem đấu giá', 'to' => '/auctions'], ['label' => 'Hỏi Passi', 'ask' => 'Có gì mới?', 'users' => true]]])
+            ->assertCreated()->assertJsonPath('data.code', 'greet_new#2')->assertJsonPath('data.added', true)->json('data');
+        $this->assertEquals([['label' => 'Xem đấu giá', 'to' => '/auctions'], ['ask' => 'Có gì mới?', 'label' => 'Hỏi Passi', 'users' => true]], AssistantTemplate::find($line['id'])->replies);
+        $this->assertSame('greet_new#3', $add([])->assertCreated()->json('data.code'));
+
+        $service = app(AssistantNudgeService::class);
+        $say = fn (): array => $service->present(AssistantNudge::create(['guest_key' => 'g', 'type' => 'greet_new', 'payload' => ['first' => true]]));
+        $switch = fn (array $row, bool $on): TestResponse => $this->patchJson(self::API.'assistant/templates/'.$row['id'], ['message' => $row['message'], 'replies' => $row['replies'], 'is_enabled' => $on, 'expected_updated_at' => $row['updated_at']]);
+        $switch($first, false)->assertOk()->assertJsonPath('data.is_enabled', false);
+        $third = $this->line('greet_new#3');
+        $this->deleteJson(self::API.'assistant/templates/'.$third['id'])->assertNoContent();
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertSame('Xin chào, mình là Passi!', $say()['message']);
+        }
+        $this->assertSame([['label' => 'Xem đấu giá', 'to' => '/auctions']], $say()['replies'], 'a reply for signed-in people only is not shown to a guest');
+        $switch($this->line('greet_new#2'), false)->assertJsonValidationErrors('is_enabled');
+        $this->deleteJson(self::API.'assistant/templates/'.$line['id'])->assertJsonValidationErrors('is_enabled');
+        $this->deleteJson(self::API.'assistant/templates/'.$first['id'])->assertConflict();
+        $switch($this->line('greet_new'), true)->assertOk();
+        $nudge = AssistantNudge::create(['guest_key' => 'g', 'type' => 'greet_new', 'payload' => ['first' => true]]);
+        $this->assertSame($service->present($nudge), $service->present($nudge), 'an invitation keeps its line');
+        $said = collect(range(1, 30))->map(fn (): string => $say()['message'])->unique()->sort()->values()->all();
+        $this->assertSame([$first['message'], 'Xin chào, mình là Passi!'], $said);
+
+        $one = $this->line('greet_new');
+        $this->patchJson(self::API.'assistant/templates/'.$one['id'], ['message' => $one['message'], 'replies' => [['label' => 'Đấu giá', 'to' => '/auctions']], 'expected_updated_at' => $one['updated_at']])->assertOk();
+        $this->assertEquals(['message' => $one['message'], 'replies' => [['label' => 'Đấu giá', 'to' => '/auctions']]], AssistantMessages::get('greet_new'));
+        $this->assertSame(['content.created' => 2, 'content.deleted' => 1, 'content.updated' => 3], AuditLog::where('entity_type', 'assistant_templates')->get()->countBy('action')->sortKeys()->all());
+    }
+
+    public function test_an_administrator_creates_a_situation_that_passi_says_once_a_visit_to_the_people_chosen(): void
+    {
+        $this->travelTo(now()->setTimezone('Asia/Ho_Chi_Minh')->setTime(9, 0)->utc());
+        $make = fn (array $data): TestResponse => $this->postJson(self::API.'assistant/situations', ['name' => 'Chào Tết', 'page' => 'HOME', 'delay_seconds' => 5, 'audience' => 'ALL', 'is_active' => true,
+            'starts_at' => null, 'ends_at' => now()->addDay()->toISOString(), 'message' => '{lời chào} {khách}! Tết này sàn có nhiều quà.',
+            'replies' => [['label' => 'Xem quà', 'to' => '/my-vouchers', 'users' => true], ['label' => 'Hỏi Passi', 'ask' => 'Tết có ưu đãi gì?']], ...$data]);
+        $make(['message' => 'Món {tên} đây'])->assertJsonValidationErrors('message');
+        $make(['delay_seconds' => 1])->assertJsonValidationErrors('delay_seconds');
+        $make(['page' => 'CHECKOUT'])->assertJsonValidationErrors('page');
+        $make(['replies' => [['label' => 'Món', 'to' => '/products/:slug']]])->assertJsonValidationErrors('replies.0');
+        $situation = $make([])->assertCreated()->json('data');
+        $code = 'custom_'.$situation['id'];
+        $this->assertSame($code, $situation['code']);
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.passi', [['id' => $situation['id'], 'page' => 'HOME', 'delay_seconds' => 5, 'audience' => 'ALL']]);
+        $all = $this->getJson(self::API.'assistant')->json('data');
+        $this->assertSame(['{khách}', '{lời chào}'], collect($all['templates'])->firstWhere('code', $code)['placeholders']);
+        $this->assertNotContains('custom', array_column($all['switches'], 'type'));
+        $this->patchJson(self::API.'assistant/switches/custom', ['is_enabled' => false])->assertNotFound();
+
+        $service = app(AssistantNudgeService::class);
+        $ask = fn (?User $user, string $session): ?AssistantNudge => $service->fromClient($user, $user ? null : 'guest', $session, AssistantNudgeType::CUSTOM, ['situation' => (int) $situation['id']]);
+        $guest = $service->present($ask(null, 'visit-1'));
+        $this->assertSame('Chào buổi sáng bạn! Tết này sàn có nhiều quà.', $guest['message']);
+        $this->assertSame([['label' => 'Hỏi Passi', 'question' => 'Tết có ưu đãi gì?']], $guest['replies']);
+        $this->assertNull($ask(null, 'visit-1'), 'once a visit');
+        $this->assertSame($situation['id'], $guest['situation']);
+        $other = $make(['name' => 'Chào giỏ hàng', 'page' => 'CART', 'message' => 'Giỏ hàng của {khách} đây.', 'replies' => []])->assertCreated()->json('data');
+        // Closing one situation rests it, not the others.
+        AssistantNudge::where('guest_key', 'guest')->where('type', 'custom')->update(['dismissed_at' => now()]);
+        $this->assertNull($ask(null, 'visit-2'));
+        $this->assertNotNull($service->fromClient(null, 'guest', 'visit-2', AssistantNudgeType::CUSTOM, ['situation' => (int) $other['id']]));
+        $this->postJson(self::API.'assistant/templates', ['set' => $code, 'message' => 'Năm mới vui nhé {khách}!', 'replies' => []])->assertCreated()->assertJsonPath('data.code', $code.'#2');
+
+        $this->patchJson(self::API.'assistant/situations/'.$situation['id'], [...array_intersect_key($situation, array_flip(['name', 'page', 'delay_seconds', 'starts_at', 'ends_at', 'is_active'])),
+            'audience' => 'USERS', 'expected_updated_at' => $situation['updated_at']])->assertOk()->assertJsonPath('data.audience', 'USERS');
+        $this->assertNull($ask(null, 'visit-3'));
+        $buyer = User::factory()->create(['name' => 'Lan']);
+        $said = $service->present($ask($buyer, 'visit-3'));
+        $this->assertContains($said['message'], ['Chào buổi sáng Lan! Tết này sàn có nhiều quà.', 'Năm mới vui nhé Lan!']);
+
+        $this->travel(2)->days();
+        $this->assertNull($ask($buyer, 'visit-4'));
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.passi', []);
+        $this->deleteJson(self::API.'assistant/situations/'.$situation['id'])->assertNoContent();
+        $this->deleteJson(self::API.'assistant/situations/'.$other['id'])->assertNoContent();
+        $this->assertSame(0, AssistantTemplate::where('code', 'like', 'custom%')->count());
+        $this->assertSame([], $this->getJson(self::API.'assistant')->json('data.situations'));
     }
 
     public function test_every_set_of_words_fills_all_its_placeholders(): void

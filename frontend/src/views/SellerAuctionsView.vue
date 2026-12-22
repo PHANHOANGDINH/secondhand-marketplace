@@ -2,6 +2,7 @@
 <script setup>
 import WorkspaceCounts from '../components/lte/WorkspaceCounts.vue'
 import IconButton from '../components/ui/IconButton.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import * as api from '../api/auction.api'
@@ -56,7 +57,13 @@ const rows = ref([]),
   open = ref(false),
   confirmation = ref(null),
   // "Bán ngay": the auction row, the highest bid read when the panel opened and an optional note.
-  sale = ref(null)
+  sale = ref(null),
+  // Credits to open an auction: one free a month, more bought on the services page.
+  credits = ref(null)
+const outOfCredits = computed(
+  () => !!credits.value && credits.value.free_left + credits.value.paid_left < 1,
+)
+const BUY_CREDIT = '/seller/services?package=AUCTION_1'
 const form = ref({ product_id: '', start_price: '', bid_increment: '', starts_at: '', ends_at: '' })
 const publicIds = ref(new Set()),
   reservedIds = ref(new Set())
@@ -119,6 +126,7 @@ async function refresh(page = 1) {
   clock.sync(result.server_time || result.data[0]?.server_time)
   rows.value = result.data
   meta.value = result.meta
+  credits.value = result.credits || null
 }
 const load = (page) => run(() => refresh(page))
 async function prepare() {
@@ -207,6 +215,13 @@ const activeFilters = computed(() => [
         {{ open ? 'Đóng biểu mẫu' : '+ Tạo đấu giá' }}
       </button></PageHeader
     >
+    <p v-if="credits" class="auction-credits small" data-auction-credits>
+      <AppIcon name="gavel" :size="16" />
+      <span v-if="credits.free_left">Tháng này còn 1 lượt mở phiên miễn phí</span>
+      <span v-else>Tháng này đã dùng lượt mở phiên miễn phí</span
+      ><span v-if="credits.paid_left">, còn {{ credits.paid_left }} lượt đã mua</span>.
+      <RouterLink :to="BUY_CREDIT" data-buy-auction-credit>Mua thêm lượt</RouterLink>
+    </p>
     <WorkspaceCounts
       source="seller"
       :items="[['auctions_ending_soon', 'Sắp kết thúc', 'clock', 'warning', '/seller/auctions?ending_soon=1'], ['live_auctions', 'Đang diễn ra', 'gavel', 'success', '/seller/auctions?live_now=1']]"
@@ -286,12 +301,16 @@ const activeFilters = computed(() => [
           <span :id="'error-' + key" class="text-danger small">{{ errors[key]?.join(' ') }}</span>
         </label>
       </div>
+      <p v-if="outOfCredits" class="alert alert-warning" role="status" data-no-auction-credit>
+        Bạn đã dùng lượt mở phiên miễn phí của tháng này. Mua thêm lượt để mở phiên khác.
+        <RouterLink :to="BUY_CREDIT" class="alert-link">Mua thêm lượt</RouterLink>
+      </p>
       <p v-if="!eligible.length" class="text-muted">
         Chưa có sản phẩm đủ điều kiện.
         <RouterLink to="/my-ads">Quản lý tin</RouterLink>
       </p>
       <div class="d-flex gap-2 mt-3">
-        <button class="btn btn-primary" :disabled="busy || !eligible.length">
+        <button class="btn btn-primary" :disabled="busy || !eligible.length || outOfCredits">
           {{ busy ? 'Đang tạo…' : 'Tạo phiên đấu giá' }}</button
         ><button
           type="button"

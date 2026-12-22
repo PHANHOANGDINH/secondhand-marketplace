@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\AuctionStatus;
+use App\Enums\ServicePackageType;
 use App\Models\Auction;
 use App\Models\Category;
+use App\Models\ListingBoost;
 use App\Models\Product;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,6 +86,7 @@ class AdvisorCatalog
         $auctions = $auctionIds ? $this->auctions()->whereIn('auctions.id', $auctionIds)->get()->keyBy('id') : collect();
         $auctionProducts = Product::with('images')->whereIn('id', $auctions->pluck('product_id'))->get()->keyBy('id');
         $this->preload($products->values()->concat($auctionProducts->values()));
+        $paid = array_flip($this->paid($products->keys()->all()));
         $out = [];
         foreach ($refs as $ref) {
             $key = $ref['type'].':'.$ref['id'];
@@ -91,9 +94,10 @@ class AdvisorCatalog
                 $price = $this->money($product->price);
                 $was = $product->compare_at_price && bccomp((string) $product->compare_at_price, (string) $product->price, 2) > 0 ? ' (giá gốc '.$this->money($product->compare_at_price).')' : '';
                 $out[$key] = [
-                    'text' => "Tin đang bán (mua được ngay): {$product->name}\nGiá: {$price}{$was}\nCòn: {$product->stock_quantity}\n".$this->stable($product),
+                    'text' => (isset($paid[$product->id]) ? "Tin ưu tiên (người bán mua gói nâng cấp để được giới thiệu)\n" : '')
+                        ."Tin đang bán (mua được ngay): {$product->name}\nGiá: {$price}{$was}\nCòn: {$product->stock_quantity}\n".$this->stable($product),
                     'source' => ['kind' => 'LISTING', 'product_name' => $product->name, 'price' => (string) $product->price, 'route' => '/products/'.$product->slug,
-                        'condition' => $this->condition($product), 'image' => self::photo($product)],
+                        'condition' => $this->condition($product), 'image' => self::photo($product), 'sponsored' => isset($paid[$product->id])],
                 ];
             }
             if ($ref['type'] === 'AUCTION' && ($auction = $auctions->get($ref['id'])) && ($product = $auctionProducts->get($auction->product_id))) {
@@ -169,6 +173,40 @@ class AdvisorCatalog
             ->whereIn('auctions.product_id', Product::query()->select('id')->whereIn('category_id', $categoryIds))
             ->orderBy('ends_at')->orderBy('auctions.id')->limit($limit)->pluck('auctions.id')
             ->map(fn ($id): array => ['type' => 'AUCTION', 'id' => (int) $id])->all();
+    }
+
+    /**
+     * Tin trả phí: đang chạy Tin ưu tiên hoặc Tin nổi bật, hoặc thuộc Cửa hàng Pro đang chạy.
+     *
+     * @param  list<int>  $productIds
+     * @return list<int>
+     */
+    public function paid(array $productIds): array
+    {
+        return $productIds === [] ? [] : $this->paidOnly(Product::query()->whereIn('products.id', $productIds))->pluck('products.id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    /**
+     * Các tin trả phí cùng danh mục, làm mới gần nhất trước, để giới thiệu thêm.
+     *
+     * @return list<array{type: string, id: int}>
+     */
+    public function sponsored(int $limit, array $categoryIds, array $exceptIds = []): array
+    {
+        if ($limit < 1 || $categoryIds === []) {
+            return [];
+        }
+
+        return $this->paidOnly($this->listings())->whereIn('products.category_id', $categoryIds)->whereNotIn('products.id', $exceptIds)
+            ->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC')->orderByDesc('products.id')->limit($limit)->pluck('products.id')
+            ->map(fn ($id): array => ['type' => 'PRODUCT', 'id' => (int) $id])->all();
+    }
+
+    private function paidOnly(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $paid) => $paid
+            ->whereHas('boosts', fn (Builder $boost) => $boost->running()->whereIn('listing_boosts.type', [ServicePackageType::PRIORITY->value, ServicePackageType::HIGHLIGHT->value]))
+            ->orWhereIn('products.shop_id', ListingBoost::running()->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->select('listing_boosts.shop_id')));
     }
 
     private array $categories = [];

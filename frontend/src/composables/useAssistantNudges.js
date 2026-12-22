@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { fetchGreeting, markNudge, pendingNudges, requestNudge } from '../api/assistant.api'
 import { useAuthStore } from '../stores/auth'
+import { useSiteContent } from './useSiteContent'
 
 // A nudge is a short bubble by the chat button with quick replies (a page to open, "Nhắc tôi", or a question for
 // Passi: only that one asks Gemini). Passi greets once a visit (browser session), then makes at most five
@@ -17,6 +18,10 @@ export const CART_PAUSE_MS = 1_500
 export const SPOTLIGHT_MS = 5_000
 const SPOTLIGHT_PATHS = ['/', '/products']
 export const REST_MS = 24 * 60 * 60 * 1000
+// An invitation nobody answers closes by itself after this long (not counted as "dismissed", no rest) and Passi
+// offers another listing on the same page, a paid one first, within the five a visit. Hovering or focusing the
+// bubble holds it open; × or "Để sau" stops it.
+export const IDLE_MS = 15_000
 const SHOWN_KEY = 'passi-nudges-shown'
 const GREETED_KEY = 'passi-greeted'
 const REST_KEY = 'passi-nudge-rest'
@@ -25,6 +30,17 @@ const PRODUCT_PATH = /^\/products\/([^/?#]+)\/?$/
 const PAYING_PATH = /^\/(?:checkout|auctions\/[^/]+\/checkout)\/?$/
 // Asked for with "Nhắc tôi": not counted, not resting.
 const ASKED = ['auction_reminder', 'auction_opened']
+// Situations administrators made (/admin/content): the page they belong to, then their seconds of waiting there.
+// Once a visit each (the server checks again), counted in the five.
+const SAID_KEY = 'passi-situations-said'
+const SITUATION_PAGES = {
+  ANY: () => true,
+  HOME: (to) => to === '/',
+  PRODUCTS: (to) => to === '/products',
+  PRODUCT: (to) => PRODUCT_PATH.test(to),
+  AUCTIONS: (to) => to === '/auctions',
+  CART: (to) => to === '/cart',
+}
 
 let instance = null
 
@@ -39,8 +55,18 @@ function restingTypes() {
   }
 }
 
+function saidSituations() {
+  try {
+    const said = JSON.parse(sessionStorage.getItem(SAID_KEY) || '[]')
+    return Array.isArray(said) ? said : []
+  } catch {
+    return []
+  }
+}
+
 function createNudges() {
   const auth = useAuthStore()
+  const site = useSiteContent()
   const current = ref(null)
   const queue = []
   let path = ''
@@ -52,6 +78,11 @@ function createNudges() {
   let priceTimer = null
   let cartTimer = null
   let spotTimer = null
+  let idleTimer = null
+  let situationTimers = []
+  let held = false
+  // Which bubble the idle timer belongs to (current.value is a reactive copy, not the object shown).
+  let shownSeq = 0
   let release = () => {}
 
   // Signed in with the switch on, or a guest once the session check is done.
@@ -67,6 +98,8 @@ function createNudges() {
   function show(nudge, alreadyShown, counted = true) {
     current.value = nudge
     shownOn = path
+    shownSeq++
+    idle(nudge)
     if (counted && !ASKED.includes(nudge.type))
       sessionStorage.setItem(SHOWN_KEY, String(shownCount() + 1))
     if (!alreadyShown && nudge.id) markNudge(nudge.id, 'shown').catch(() => {})
@@ -116,12 +149,39 @@ function createNudges() {
     }
     return false
   }
+  // Reminders asked for with "Nhắc tôi" and Passi's own notices stay until closed.
+  function idle(nudge) {
+    clearTimeout(idleTimer)
+    held = false
+    if (nudge.type === 'notice' || ASKED.includes(nudge.type)) return
+    const on = path
+    const seq = shownSeq
+    idleTimer = setTimeout(() => unanswered(seq, on), IDLE_MS)
+  }
+  function unanswered(seq, on) {
+    if (!current.value || seq !== shownSeq || path !== on || held) return
+    current.value = null
+    if (document.visibilityState === 'hidden') return
+    // The one-a-page rule gives way here: this page may have the next invitation.
+    shownOn = null
+    const slug = PRODUCT_PATH.exec(on)?.[1]
+    ask('product_spotlight', slug ? { slug: decodeURIComponent(slug) } : {}, on)
+  }
+  // The pointer or the keyboard is on the bubble: someone is reading it.
+  function hold(on) {
+    held = on
+    if (!on && current.value) idle(current.value)
+    else clearTimeout(idleTimer)
+  }
   async function pageChanged(to) {
     path = to
+    clearTimeout(idleTimer)
     clearTimeout(dwellTimer)
     clearTimeout(priceTimer)
     clearTimeout(cartTimer)
     clearTimeout(spotTimer)
+    situationTimers.forEach(clearTimeout)
+    situationTimers = []
     // A bubble belongs to its page: leaving hides it without counting as "dismissed".
     current.value = null
     if (await greet(to)) return
@@ -141,6 +201,25 @@ function createNudges() {
       spotTimer = setTimeout(() => {
         if (path === to && document.visibilityState !== 'hidden') ask('auction_spotlight', {}, to)
       }, SPOTLIGHT_MS)
+    situations(to)
+  }
+  // Scheduled on each page, and again when the list arrives after the first page (the wait starts then).
+  function situations(to) {
+    situationTimers.forEach(clearTimeout)
+    situationTimers = []
+    const said = saidSituations()
+    // Who is looking is known for sure only once the session check is done: asked again when the time comes.
+    const forMe = (situation) => situation.audience === 'ALL' || (situation.audience === 'USERS') === !!auth.user
+    for (const situation of site.value.passi || []) {
+      if (!SITUATION_PAGES[situation.page]?.(to) || said.includes(situation.id) || resting(`custom:${situation.id}`)) continue
+      situationTimers.push(
+        setTimeout(async () => {
+          if (path !== to || document.visibilityState === 'hidden' || !forMe(situation)) return
+          if (await ask('custom', { situation: Number(situation.id) }, to))
+            sessionStorage.setItem(SAID_KEY, JSON.stringify([...saidSituations(), situation.id]))
+        }, situation.delay_seconds * 1000),
+      )
+    }
   }
   const searchedEmpty = (keyword) =>
     keyword?.trim() ? ask('search_empty', { keyword: keyword.trim() }) : null
@@ -159,15 +238,18 @@ function createNudges() {
   // × or "Để sau": this type rests for 24 hours. A notice of Passi's own just closes.
   function dismiss() {
     const nudge = current.value
+    clearTimeout(idleTimer)
     if (!nudge) return
     current.value = null
     if (!nudge.id) return
-    rest(nudge.type)
+    // A situation an administrator made rests on its own, not with the others.
+    rest(nudge.type === 'custom' && nudge.situation ? `custom:${nudge.situation}` : nudge.type)
     markNudge(nudge.id, 'dismissed').catch(() => {})
   }
   // A quick reply: recorded as clicked; the caller opens the page, sets the reminder or asks Passi.
   function reply(answer) {
     const nudge = current.value
+    clearTimeout(idleTimer)
     if (!nudge) return null
     current.value = null
     if (nudge.id) markNudge(nudge.id, 'clicked').catch(() => {})
@@ -186,6 +268,8 @@ function createNudges() {
   }
   // A short line from Passi after a quick reply (for example "Đã đặt nhắc"), on the same page.
   function notice(message) {
+    clearTimeout(idleTimer)
+    shownSeq++
     current.value = { id: null, type: 'notice', message, replies: [] }
   }
   // Signed in: listen on the user's private channel and fetch what arrived while away.
@@ -210,6 +294,10 @@ function createNudges() {
     },
     { immediate: true },
   )
+  watch(
+    () => site.value.passi,
+    () => path && situations(path),
+  )
   // A guest's first page may come before the session check: greet once it is done.
   watch(
     () => auth.initialized,
@@ -222,6 +310,7 @@ function createNudges() {
     priceEntered,
     dismiss,
     reply,
+    hold,
     offer,
     notice,
     chatChanged,

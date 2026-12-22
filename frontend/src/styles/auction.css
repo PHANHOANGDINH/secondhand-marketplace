@@ -581,3 +581,11 @@
 .auction-rail .buyer-status {
   font-size: 0.75rem;
 }
+/* Seller: credits to open an auction (one free a month, more bought). */
+.auction-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  margin: 0 0 0.75rem;
+}

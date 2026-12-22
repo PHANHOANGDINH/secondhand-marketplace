@@ -4,12 +4,21 @@ import AppIcon from '../ui/AppIcon.vue'
 
 // One short message and up to three quick replies. A reply opens a page, sets "Nhắc tôi" or opens the chat with
 // the question filled in; "Để sau" and × put this kind of suggestion to rest for a day. A notice of Passi's own
-// (no id) only has ×.
+// (no id) only has ×. "hold" tells when the pointer or the keyboard is on it (an unanswered one closes by itself).
 defineProps({ nudge: { type: Object, required: true } })
-const emit = defineEmits(['reply', 'dismiss'])
+const emit = defineEmits(['reply', 'dismiss', 'hold'])
 </script>
 <template>
-  <div class="assistant-nudge" role="status" aria-live="polite" :data-assistant-nudge="nudge.type">
+  <div
+    class="assistant-nudge"
+    role="status"
+    aria-live="polite"
+    :data-assistant-nudge="nudge.type"
+    @pointerenter="emit('hold', true)"
+    @pointerleave="emit('hold', false)"
+    @focusin="emit('hold', true)"
+    @focusout="emit('hold', false)"
+  >
     <p class="assistant-nudge-text">{{ nudge.message }}</p>
     <div class="assistant-nudge-actions">
       <button

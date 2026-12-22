@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ServicePackageType;
+use App\Models\AuctionCredit;
 use App\Models\ListingBoost;
 use App\Models\Product;
 use App\Models\ServicePayment;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * went through ZaloPay goes back through ZaloPay's refund API (outside any transaction, the m_refund_id kept for a
  * retry, so it is never refunded twice); otherwise an administrator pays it back by hand and records it. The purchase
  * becomes REFUNDED when the refund is done; the seller is told after the commit.
- * Lock order: account, shop, product, payment, purchase, boost, refund.
+ * Lock order: account, shop, product, payment, purchase, boost, auction credit, refund.
  */
 class ServiceRefundService
 {
@@ -34,13 +35,14 @@ class ServiceRefundService
     public function __construct(private ZaloPayGateway $gateway, private AuditService $audit, private ShopNotifier $notifier) {}
 
     /** Vì sao lượt mua này không hoàn được (null: hoàn được). */
-    public static function refusal(ServicePurchase $purchase, ?ListingBoost $boost, ?ServiceRefund $refund): ?string
+    public static function refusal(ServicePurchase $purchase, ?ListingBoost $boost, ?ServiceRefund $refund, ?AuctionCredit $credit = null): ?string
     {
         return match (true) {
             $purchase->status === ServicePurchase::REFUNDED => 'Lượt mua này đã được hoàn tiền.',
             $purchase->status !== ServicePurchase::PAID => 'Chỉ hoàn tiền lượt mua đã thanh toán.',
             // A refund already under way stopped the service before it started.
             $refund === null && $boost !== null && $boost->started() => 'Dịch vụ đã chạy nên không hoàn tiền.',
+            $refund === null && $credit !== null && $credit->spent() => 'Lượt mở phiên đã được dùng hoặc đã hết hạn nên không hoàn tiền.',
             default => null,
         };
     }
@@ -56,19 +58,19 @@ class ServiceRefundService
         $manual = (bool) ($data['manual'] ?? false);
         $refund = DB::transaction(function () use ($admin, $purchase, $data, $manual): ServiceRefund {
             Shop::withTrashed()->whereKey($purchase->shop_id)->lockForUpdate()->firstOrFail();
-            [$payment, $locked, $boost, $refund] = $this->lock($purchase);
+            [$payment, $locked, $boost, $refund, $credit] = $this->lock($purchase);
             if ($locked->status === ServicePurchase::REFUNDED && $refund !== null) {
                 return $refund;
             }
             abort_unless($locked->status === $data['expected_status'], 409, 'Trạng thái lượt mua vừa thay đổi. Vui lòng tải lại.');
-            $refusal = self::refusal($locked, $boost, $refund);
+            $refusal = self::refusal($locked, $boost, $refund, $credit);
             abort_if($refusal !== null, 409, (string) $refusal);
             // Never by hand while ZaloPay may still be refunding: the money would go back twice.
             abort_if($refund?->status === ServiceRefund::PENDING && $refund->method === ServiceRefund::ZALOPAY && $refund->updated_at->gt(now()->subMinutes(self::IN_FLIGHT_MINUTES)),
                 409, 'Đang chờ ZaloPay trả lời yêu cầu hoàn tiền. Vui lòng thử lại sau ít phút.');
             abort_if(! $manual && ! $this->gateway->canRefund($payment), 422, 'Lượt này không hoàn được qua ZaloPay. Hãy chuyển tiền cho người bán rồi chọn "Đã hoàn thủ công".');
 
-            return $this->open($locked, $payment, $boost, $refund, $admin, $data['reason'], $manual);
+            return $this->open($locked, $payment, $boost, $refund, $admin, $data['reason'], $manual, $credit);
         }, 3);
 
         return $refund->status !== ServiceRefund::DONE && $refund->method === ServiceRefund::ZALOPAY ? $this->send($refund) : $refund;
@@ -113,13 +115,14 @@ class ServiceRefundService
         $payment = ServicePayment::whereKey($purchase->payment_id)->lockForUpdate()->firstOrFail();
         $locked = ServicePurchase::whereKey($purchase->id)->lockForUpdate()->firstOrFail();
         $boost = ListingBoost::where('service_purchase_id', $locked->id)->lockForUpdate()->first();
+        $credit = AuctionCredit::where('service_purchase_id', $locked->id)->lockForUpdate()->first();
         $refund = ServiceRefund::where('service_purchase_id', $locked->id)->lockForUpdate()->first();
 
-        return [$payment, $locked, $boost, $refund];
+        return [$payment, $locked, $boost, $refund, $credit];
     }
 
     /** Mở (hoặc mở lại) lần hoàn tiền và dừng dịch vụ chưa chạy. Tiền trả tay được ghi nhận xong ngay. */
-    private function open(ServicePurchase $purchase, ServicePayment $payment, ?ListingBoost $boost, ?ServiceRefund $refund, ?User $actor, string $reason, bool $manual): ServiceRefund
+    private function open(ServicePurchase $purchase, ServicePayment $payment, ?ListingBoost $boost, ?ServiceRefund $refund, ?User $actor, string $reason, bool $manual, ?AuctionCredit $credit = null): ServiceRefund
     {
         $method = ! $manual && $this->gateway->canRefund($payment) ? ServiceRefund::ZALOPAY : ServiceRefund::MANUAL;
         if ($refund === null) {
@@ -131,6 +134,9 @@ class ServiceRefundService
         $this->audit->record($actor, 'service_purchases', $purchase->id, 'service.refund_requested', $purchase->status, $purchase->status, $method.' '.$purchase->amount.' '.$reason);
         if ($boost !== null && $boost->status !== ListingBoost::EXPIRED) {
             $this->stop($boost, $actor);
+        }
+        if ($credit !== null) {
+            app(AuctionCreditService::class)->revoke($actor, $credit);
         }
         if ($manual) {
             $this->complete($refund, $purchase, $actor);

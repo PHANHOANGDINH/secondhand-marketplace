@@ -19,6 +19,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import ProShopPanel from '../components/seller/ProShopPanel.vue'
+import AuctionCreditsPanel from '../components/seller/AuctionCreditsPanel.vue'
 import ServicePicker from '../components/seller/ServicePicker.vue'
 
 // The service starts on the server once ZaloPay confirms the money; this page only asks for the result.
@@ -41,8 +42,13 @@ const data = ref(null),
 let revision = 0
 const running = computed(() => (data.value?.boosts || []).filter((row) => row.status !== 'EXPIRED'))
 const ended = computed(() => (data.value?.boosts || []).filter((row) => row.status === 'EXPIRED'))
-const listingPackages = computed(() => packages.value.filter((row) => row.type !== 'PRO_SHOP'))
+const listingPackages = computed(() =>
+  packages.value.filter((row) => !['PRO_SHOP', 'AUCTION'].includes(row.type)),
+)
 const proPackages = computed(() => packages.value.filter((row) => row.type === 'PRO_SHOP'))
+const auctionPackages = computed(() => packages.value.filter((row) => row.type === 'AUCTION'))
+// "Mua thêm lượt" on the auctions page opens this page with ?package=AUCTION_1.
+const wantedPackage = computed(() => String(route.query.package || ''))
 const productId = computed(() =>
   /^[1-9]\d*$/.test(String(route.query.product || '')) ? String(route.query.product) : '',
 )
@@ -199,6 +205,15 @@ onUnmounted(() => {
         :disabled="Boolean(data.refusal)"
         @buy="buy"
         @changed="load"
+      />
+
+      <AuctionCreditsPanel
+        :credits="data.shop.auction_credits"
+        :packages="auctionPackages"
+        :wanted="wantedPackage"
+        :busy="buying"
+        :disabled="Boolean(data.refusal)"
+        @buy="buy"
       />
 
       <section v-if="ended.length" class="workspace-panel" aria-labelledby="ended-title">

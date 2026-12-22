@@ -15,8 +15,7 @@ const groups = computed(() => [...new Set((rows.value || []).map((row) => row.gr
 </script>
 <template>
   <div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <p class="content-hint">Hiện ở trang Trợ giúp, theo nhóm. Câu trả lời là chữ thuần.</p>
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
       <button type="button" class="btn btn-primary" data-new-faq @click="open()">Thêm câu hỏi</button>
     </div>
     <DomainFeedback :busy="busy && !rows" :error="editing ? '' : error" :success="success" />

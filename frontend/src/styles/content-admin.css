@@ -29,6 +29,8 @@
 .content-row-actions {
   display: flex;
   flex-wrap: wrap;
+  /* The delete confirmation is taller than the buttons: the badge and buttons keep their own height beside it. */
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
 }

@@ -6,8 +6,15 @@ export const serviceTypeLabels = {
   PRIORITY: 'Tin ưu tiên',
   HIGHLIGHT: 'Tin nổi bật',
   PRO_SHOP: 'Cửa hàng Pro',
+  AUCTION: 'Lượt mở phiên đấu giá',
 }
-export const serviceTypeIcons = { BUMP: 'chevronUp', PRIORITY: 'bolt', HIGHLIGHT: 'star', PRO_SHOP: 'store' }
+export const serviceTypeIcons = {
+  BUMP: 'chevronUp',
+  PRIORITY: 'bolt',
+  HIGHLIGHT: 'star',
+  PRO_SHOP: 'store',
+  AUCTION: 'gavel',
+}
 export const purchaseStatusLabels = {
   PENDING: 'Chờ thanh toán',
   PAID: 'Đã thanh toán',
@@ -22,6 +29,7 @@ export const benefitLines = (text) =>
     .filter(Boolean)
 /** "3 lần trong 3 ngày", "7 ngày", "1 lần". */
 export function packageLength(item) {
+  if (item.type === 'AUCTION') return `1 phiên, dùng trong ${item.duration_days} ngày`
   if (item.type !== 'BUMP') return `${item.duration_days} ngày`
   return item.bump_count > 1
     ? `${item.bump_count} lần trong ${item.duration_days} ngày`

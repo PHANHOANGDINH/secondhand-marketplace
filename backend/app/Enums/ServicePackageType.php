@@ -9,11 +9,18 @@ enum ServicePackageType: string
     case PRIORITY = 'PRIORITY';
     case HIGHLIGHT = 'HIGHLIGHT';
     case PRO_SHOP = 'PRO_SHOP';
+    case AUCTION = 'AUCTION';
 
     /** Mua cho một tin đăng (còn lại: cho cả gian hàng). */
     public function forListing(): bool
     {
-        return $this !== self::PRO_SHOP;
+        return ! in_array($this, [self::PRO_SHOP, self::AUCTION], true);
+    }
+
+    /** Lượt mở phiên đấu giá: thanh toán xong thành một lượt (auction_credits), không chạy như dịch vụ tin đăng. */
+    public function isAuctionCredit(): bool
+    {
+        return $this === self::AUCTION;
     }
 
     public function label(): string
@@ -23,6 +30,7 @@ enum ServicePackageType: string
             self::PRIORITY => 'Tin ưu tiên',
             self::HIGHLIGHT => 'Tin nổi bật',
             self::PRO_SHOP => 'Cửa hàng Pro',
+            self::AUCTION => 'Lượt mở phiên đấu giá',
         };
     }
 }

@@ -9,10 +9,12 @@ import AuctionWatchBar from '../components/auction/AuctionWatchBar.vue'
 import AdminAssistantView from '../views/AdminAssistantView.vue'
 import {
   DWELL_MS,
+  IDLE_MS,
   SPOTLIGHT_MS,
   resetAssistantNudges,
   useAssistantNudges,
 } from '../composables/useAssistantNudges'
+import { refreshSiteContent } from '../composables/useSiteContent'
 import { useAuthStore } from '../stores/auth'
 
 let realtime = null
@@ -192,6 +194,81 @@ it('asks about an upcoming auction at once and after 8 seconds on a product page
   expect(nudges.current.value).toBe(null)
 })
 
+it('says a situation an administrator made on its page after its seconds, to the people chosen, once a visit', async () => {
+  vi.useFakeTimers()
+  sessionStorage.setItem('passi-greeted', '1')
+  const passi = [
+    { id: '3', page: 'CART', delay_seconds: 7, audience: 'ALL' },
+    { id: '4', page: 'CART', delay_seconds: 3, audience: 'GUESTS' },
+    { id: '5', page: 'HOME', delay_seconds: 3, audience: 'ALL' },
+  ]
+  api.get.mockImplementation(async (url) =>
+    url === '/api/v1/content/site' ? { data: { data: { announcement: null, slides: [], passi } } } : { data: {} },
+  )
+  refreshSiteContent()
+  auth.user = { id: 7, proactive_suggestions: true }
+  const nudges = useAssistantNudges()
+  await flushPromises()
+  api.request.mockImplementation(async (config) =>
+    config.method === 'post' && config.data.type === 'custom' ? { data: { data: nudge(40, 'custom') } } : { data: '' },
+  )
+  const asked = () => calls('post').filter((config) => config.data.type === 'custom')
+
+  await nudges.pageChanged('/cart')
+  vi.advanceTimersByTime(6_999)
+  await flushPromises()
+  expect(asked()).toHaveLength(0)
+  vi.advanceTimersByTime(1)
+  await flushPromises()
+  // Not the one for guests, not the one for the home page.
+  expect(asked().map((config) => config.data)).toEqual([{ type: 'custom', situation: 3 }])
+  expect(nudges.current.value.id).toBe('40')
+  await nudges.pageChanged('/orders')
+  await nudges.pageChanged('/cart')
+  vi.advanceTimersByTime(10_000)
+  await flushPromises()
+  expect(asked()).toHaveLength(1)
+
+  api.get.mockResolvedValue({ data: {} })
+  refreshSiteContent()
+  await flushPromises()
+})
+
+it('a situation is still said when the list arrives after the first page, and a guest one waits for the session check', async () => {
+  vi.useFakeTimers()
+  sessionStorage.setItem('passi-greeted', '1')
+  let answer
+  api.get.mockImplementation((url) =>
+    url === '/api/v1/content/site' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve({ data: {} }),
+  )
+  refreshSiteContent()
+  auth.user = null
+  auth.initialized = true
+  const nudges = useAssistantNudges()
+  api.request.mockImplementation(async (config) =>
+    config.method === 'post' && config.data.type === 'custom' ? { data: { data: nudge(41, 'custom', { situation: '7' }) } } : { data: '' },
+  )
+  const asked = () => calls('post').filter((config) => config.data.type === 'custom').map((config) => config.data.situation)
+  await nudges.pageChanged('/cart')
+  answer({ data: { data: { announcement: null, slides: [], passi: [
+    { id: '6', page: 'CART', delay_seconds: 4, audience: 'GUESTS' },
+    { id: '7', page: 'CART', delay_seconds: 5, audience: 'ALL' },
+  ] } } })
+  await flushPromises()
+  // Signed in while waiting: the guests' one is not asked for.
+  auth.user = { id: 7, proactive_suggestions: true }
+  vi.advanceTimersByTime(5_000)
+  await flushPromises()
+  expect(asked()).toEqual([7])
+  // Closed: this situation rests, the others do not.
+  nudges.dismiss()
+  expect(Object.keys(JSON.parse(localStorage.getItem('passi-nudge-rest')))).toEqual(['custom:7'])
+
+  api.get.mockResolvedValue({ data: {} })
+  refreshSiteContent()
+  await flushPromises()
+})
+
 it('introduces an auction 5 seconds into the home and listing pages, not on other pages or after leaving', async () => {
   vi.useFakeTimers()
   const nudges = await signIn()
@@ -223,6 +300,69 @@ it('introduces an auction 5 seconds into the home and listing pages, not on othe
   vi.advanceTimersByTime(SPOTLIGHT_MS)
   await flushPromises()
   expect(spot()).toHaveLength(1)
+})
+
+it('an invitation nobody answers closes after 15 seconds and another listing is offered on the same page', async () => {
+  vi.useFakeTimers()
+  const nudges = await signIn()
+  sessionStorage.setItem('passi-greeted', '1')
+  let next = 40
+  api.request.mockImplementation(async (config) => {
+    if (config.method !== 'post') return { data: '' }
+    if (config.data.type === 'auction_spotlight') return { data: { data: nudge(30, 'auction_spotlight') } }
+    if (config.data.type === 'product_spotlight') return { data: { data: nudge(++next, 'product_spotlight') } }
+    return { data: '' }
+  })
+  const offers = () => calls('post').filter((config) => config.data.type === 'product_spotlight')
+  await nudges.pageChanged('/')
+  vi.advanceTimersByTime(SPOTLIGHT_MS)
+  await flushPromises()
+  expect(nudges.current.value.id).toBe('30')
+  // Someone reading it (pointer or keyboard on the bubble) holds it open.
+  nudges.hold(true)
+  vi.advanceTimersByTime(IDLE_MS * 2)
+  expect(nudges.current.value.id).toBe('30')
+  nudges.hold(false)
+  vi.advanceTimersByTime(IDLE_MS - 1)
+  expect(nudges.current.value.id).toBe('30')
+  vi.advanceTimersByTime(1)
+  await flushPromises()
+  // Closed by itself: not "dismissed" (no rest), and another listing is offered here.
+  expect(calls('patch').some((config) => config.data.event === 'dismissed')).toBe(false)
+  expect(offers()).toHaveLength(1)
+  expect(offers()[0].data).toEqual({ type: 'product_spotlight' })
+  expect(nudges.current.value.id).toBe('41')
+  vi.advanceTimersByTime(IDLE_MS)
+  await flushPromises()
+  expect(nudges.current.value.id).toBe('42')
+  // × stops it, and this kind rests for a day like the others.
+  nudges.dismiss()
+  vi.advanceTimersByTime(IDLE_MS * 2)
+  await flushPromises()
+  expect(offers()).toHaveLength(2)
+  expect(nudges.current.value).toBe(null)
+  await nudges.pageChanged('/products/may-anh-phim')
+  nudges.offer(nudge(49))
+  vi.advanceTimersByTime(IDLE_MS)
+  await flushPromises()
+  expect(offers()).toHaveLength(2)
+  // A day later, on a product page: Passi sends the one on screen, so another is offered.
+  localStorage.clear()
+  await nudges.pageChanged('/products/may-anh-phim')
+  sessionStorage.setItem('passi-nudges-shown', '0')
+  nudges.offer(nudge(50))
+  expect(nudges.current.value.id).toBe('50')
+  vi.advanceTimersByTime(IDLE_MS)
+  await flushPromises()
+  expect(offers().at(-1).data).toEqual({ type: 'product_spotlight', slug: 'may-anh-phim' })
+})
+
+it('the bubble tells when someone is on it', async () => {
+  const wrapper = mount(AssistantNudgeBubble, { props: { nudge: nudge(1) } })
+  await wrapper.trigger('pointerenter')
+  await wrapper.trigger('pointerleave')
+  await wrapper.trigger('focusin')
+  expect(wrapper.emitted('hold')).toEqual([[true], [false], [true]])
 })
 
 it('a quick reply opens the chat and asks Passi the question it carries', async () => {

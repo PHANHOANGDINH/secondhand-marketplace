@@ -1,7 +1,8 @@
-<!-- Banner tin nổi bật: thông điệp của sàn xen kẽ quảng cáo tin mới lên sàn. -->
+<!-- Banner tin nổi bật: thông điệp của sàn (quản trị viên sửa ở /admin/content) xen kẽ quảng cáo tin mới lên sàn. -->
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '../../stores/auth'
+import { linkProps, useSiteContent } from '../../composables/useSiteContent'
 import AppIcon from '../ui/AppIcon.vue'
 import ProductPhoto from '../ProductPhoto.vue'
 import { conditionLabel, formatPrice } from '../../composables/productPresentation'
@@ -9,58 +10,30 @@ import { conditionLabel, formatPrice } from '../../composables/productPresentati
 // messages; with "reduce motion", or where matchMedia is missing, it is a plain banner with dots and no autoplay.
 // Real listings (newest with a photo, passed in by the hero so they never repeat its fan) are advertised between
 // the marketplace's own messages: message, two listings, message, two listings, message. The first message stays
-// first, so the banner does not jump when the listings arrive.
+// first, so the banner does not jump when the listings arrive. The messages are the slides administrators keep in
+// /admin/content (home_slides); until they arrive the banner waits rather than flash other words.
 const props = defineProps({ products: { type: Array, default: () => [] } })
 const auth = useAuthStore()
-const messages = computed(() => [
-  {
-    key: 'post',
-    tone: 'band',
-    icon: 'upload',
-    eyebrow: 'Đăng tin miễn phí',
-    title: 'Đăng là hiện ngay, không chờ duyệt',
-    text: 'Chụp ảnh, đặt giá, bấm Đăng bán: người mua gần bạn thấy liền.',
-    points: [
-      { icon: 'image', text: 'Chụp ảnh món đồ' },
-      { icon: 'tag', text: 'Đặt giá bạn muốn' },
-      { icon: 'bolt', text: 'Bấm Đăng bán là hiện ngay' },
-    ],
-    cta: 'Đăng tin',
-    to: auth.isAuthenticated
-      ? { path: '/', query: { 'quick-listing': '1' } }
-      : { path: '/login', query: { redirect: '/?quick-listing=1' } },
-  },
-  {
-    key: 'auction',
-    tone: 'auction',
-    icon: 'gavel',
-    eyebrow: 'Sàn đấu giá',
-    title: 'Phiên đấu giá đang chạy, trả giá trực tiếp',
-    text: 'Giá cập nhật theo thời gian thực; thắng phiên là thanh toán ngay.',
-    points: [
-      { icon: 'clock', text: 'Giá cập nhật theo thời gian thực' },
-      { icon: 'gavel', text: 'Trả giá trực tiếp trong phiên' },
-      { icon: 'wallet', text: 'Thắng phiên là thanh toán ngay' },
-    ],
-    cta: 'Vào sàn đấu giá',
-    to: '/auctions',
-  },
-  {
-    key: 'safe',
-    tone: 'primary',
-    icon: 'shield',
-    eyebrow: 'Mua bán an toàn',
-    title: 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD',
-    text: 'Không chuyển khoản riêng cho người bán; thấy tin đáng ngờ, báo cáo một chạm.',
-    points: [
-      { icon: 'cart', text: 'Thanh toán qua giỏ hàng' },
-      { icon: 'wallet', text: 'ZaloPay hoặc COD' },
-      { icon: 'flag', text: 'Báo cáo tin đáng ngờ một chạm' },
-    ],
-    cta: 'Xem tin mới',
-    to: { path: '/products', query: { sort: 'newest' } },
-  },
-])
+const site = useSiteContent()
+// A page of the site opens in the app, an https address in a new tab; posting asks a guest to sign in first.
+function slideLink(link) {
+  const target = linkProps(link)
+  if (target.to && !auth.isAuthenticated && /[?&]quick-listing=1\b/.test(link)) return { to: { path: '/login', query: { redirect: link } } }
+  return target
+}
+const messages = computed(() =>
+  (site.value.slides || []).map((slide) => ({
+    key: `slide-${slide.id}`,
+    tone: slide.tone,
+    icon: slide.icon,
+    eyebrow: slide.eyebrow,
+    title: slide.title,
+    text: slide.text,
+    points: slide.points || [],
+    cta: slide.cta,
+    link: slideLink(slide.link),
+  })),
+)
 const advert = (product) => {
   const discount = Number(product.discount_percent)
   return {
@@ -78,12 +51,13 @@ const advert = (product) => {
     place: [product.shop?.name, product.shop?.province_name].filter(Boolean).join(' · '),
     cta: 'Xem ngay',
     to: `/products/${product.slug}`,
+    link: { to: `/products/${product.slug}` },
   }
 }
 const slides = computed(() => {
   const ads = props.products.filter((product) => product?.slug && product.primary_image?.url).map(advert)
   const [first, ...rest] = messages.value
-  const out = [first]
+  const out = first ? [first] : []
   while (ads.length || rest.length) {
     out.push(...ads.splice(0, 2))
     if (rest.length) out.push(rest.shift())
@@ -95,7 +69,17 @@ const index = ref(0),
   content = ref(null),
   extra = ref(null),
   icon = ref(null)
-const current = computed(() => slides.value[index.value])
+const current = computed(() => slides.value[index.value] ?? slides.value[0])
+// Listings arriving, or slides edited meanwhile: stay on the slide being read, or go back to the first. Before
+// anything moved, the first slide stays the first one (the administrators' first message once it is there).
+watch(
+  () => slides.value.map((slide) => slide.key),
+  (keys, before) => {
+    if (!index.value) return
+    const at = keys.indexOf(before?.[index.value])
+    index.value = at < 0 ? 0 : at
+  },
+)
 // The middle of a wide banner: beside a listing, the next few new listings (each opens its own page); beside a
 // message, its three points. Narrower screens have no room for it and leave it out.
 const more = computed(() => {
@@ -114,6 +98,7 @@ let gsap = null,
   switching = false
 
 async function show(target) {
+  if (!slides.value.length) return
   const next = (target + slides.value.length) % slides.value.length
   if (next === index.value || switching) return
   if (!animate || !gsap) {
@@ -157,14 +142,19 @@ function select(position) {
 const pause = () => (paused = true)
 const resume = () => (paused = false)
 
-onMounted(async () => {
-  if (typeof window.matchMedia !== 'function') return
+// The banner appears once there is something to show: the animation starts then.
+let starting = false
+async function start() {
+  if (starting || context || typeof window.matchMedia !== 'function') return
+  starting = true
   try {
     ;({ gsap } = await import('gsap'))
   } catch {
     return
+  } finally {
+    starting = false
   }
-  if (!root.value) return
+  if (!root.value || context) return
   context = gsap.context(() => {
     gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
       animate = true
@@ -179,7 +169,9 @@ onMounted(async () => {
       }
     })
   }, root.value)
-})
+}
+onMounted(start)
+watch(root, (element) => element && start())
 onUnmounted(() => {
   stopAutoplay()
   context?.revert()
@@ -187,6 +179,7 @@ onUnmounted(() => {
 </script>
 <template>
   <section
+    v-if="current"
     ref="root"
     class="home-promo"
     :class="`is-${current.tone}`"
@@ -243,15 +236,15 @@ onUnmounted(() => {
         >
       </template>
       <template v-else-if="current.points">
-        <p v-for="point in current.points" :key="point.text" class="promo-point" data-promo-point>
+        <p v-for="(point, position) in current.points" :key="position" class="promo-point" data-promo-point>
           <span class="promo-point-icon" aria-hidden="true"><AppIcon :name="point.icon" :size="18" /></span
           >{{ point.text }}
         </p>
       </template>
     </div>
-    <RouterLink :to="current.to" class="promo-cta" data-promo-cta
+    <component :is="current.link.to ? 'RouterLink' : 'a'" v-bind="current.link" class="promo-cta" data-promo-cta
       >{{ current.cta }}<AppIcon name="arrowRight" :size="16"
-    /></RouterLink>
+    /></component>
     <div class="promo-dots" role="group" aria-label="Chọn tin nổi bật">
       <button
         v-for="(slide, position) in slides"

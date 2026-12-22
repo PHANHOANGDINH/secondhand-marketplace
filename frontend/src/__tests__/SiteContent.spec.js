@@ -5,7 +5,6 @@ import api from '../api/axios'
 import StaticPageView from '../views/StaticPageView.vue'
 import AdminContentView from '../views/AdminContentView.vue'
 import SiteAnnouncement from '../components/layout/SiteAnnouncement.vue'
-import HomeAdminBanners from '../components/home/HomeAdminBanners.vue'
 import { refreshSiteContent } from '../composables/useSiteContent'
 import { scheduleState } from '../composables/useContentSection'
 
@@ -19,10 +18,13 @@ const packages = [
 ]
 const assistant = {
   templates: [
-    { id: '7', code: 'product_dwell', message: 'Bạn đang cân nhắc {tên}?', placeholders: ['{tên}', '{giá}'], replies: [{ ask: 'Món {tên} giá {giá} có hợp lý không?', label: 'Giá hợp lý không?' }], updated_at: iso(0) },
-    { id: '8', code: 'hello.morning', message: 'Chào buổi sáng', placeholders: [], replies: [], updated_at: iso(0) },
+    { id: '7', code: 'product_dwell', set: 'product_dwell', situation_id: null, added: false, part: false, is_enabled: true, message: 'Bạn đang cân nhắc {tên}?', placeholders: ['{tên}', '{giá}'], path_tokens: [':slug'], can_remind: false, replies: [{ ask: 'Món {tên} giá {giá} có hợp lý không?', label: 'Giá hợp lý không?' }], updated_at: iso(0) },
+    { id: '9', code: 'product_dwell#2', set: 'product_dwell', situation_id: null, added: true, part: false, is_enabled: true, message: 'Món {tên} vẫn chờ bạn.', placeholders: ['{tên}', '{giá}'], path_tokens: [':slug'], can_remind: false, replies: [{ label: 'Xem món', to: '/products/:slug' }], updated_at: iso(0) },
+    { id: '8', code: 'hello.morning', set: 'hello.morning', situation_id: null, added: false, part: true, is_enabled: true, message: 'Chào buổi sáng', placeholders: [], path_tokens: [], can_remind: false, replies: [], updated_at: iso(0) },
+    { id: '10', code: 'custom_3', set: 'custom_3', situation_id: '3', added: false, part: false, is_enabled: true, message: '{lời chào} {khách}!', placeholders: ['{khách}', '{lời chào}'], path_tokens: [], can_remind: false, replies: [], updated_at: iso(0) },
   ],
   switches: [{ type: 'product_dwell', is_enabled: true }],
+  situations: [{ id: '3', code: 'custom_3', name: 'Chào Tết', page: 'HOME', delay_seconds: 5, audience: 'ALL', starts_at: null, ends_at: null, is_active: true, updated_at: iso(0) }],
 }
 let answers, sent
 beforeEach(() => {
@@ -33,10 +35,13 @@ beforeEach(() => {
     'content/pages/about': pages[0],
     'content/pages/help': { slug: 'help', title: 'Trợ giúp', body: '<p>Bắt đầu từ đây.</p>' },
     'content/faqs': [{ group: 'Bán hàng', items: [{ id: '1', question: 'Có mất phí không?', answer: 'Không.' }] }],
-    'content/site': { announcement: { id: '3', message: 'Sàn bảo trì tối nay.', link: '/help' }, banners: [{ id: '1', title: 'Tuần lễ công nghệ', image_url: '/b.jpg', link: '/products' }] },
+    'content/site': { announcement: { id: '3', message: 'Sàn bảo trì tối nay.', link: '/help' }, slides: [] },
     'admin/content/packages': packages,
     'admin/content/pages': pages,
     'admin/content/assistant': assistant,
+    'admin/content/slides': [
+      { id: '1', eyebrow: 'Sàn đấu giá', title: 'Phiên đấu giá đang chạy', text: 'Trả giá trực tiếp.', icon: 'gavel', tone: 'auction', points: [{ icon: 'clock', text: 'Giá theo thời gian thực' }], cta: 'Vào sàn', link: '/auctions', sort_order: 20, starts_at: null, ends_at: null, is_active: true, updated_at: iso(0) },
+    ],
   }
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url.startsWith('/sanctum')) return { data: {} }
@@ -94,16 +99,45 @@ it('the announcement line shows until closed, and an edited one shows again', as
   again.unmount()
 })
 
-it('home banners link where the administrator chose, and take no room when there are none', async () => {
-  refreshSiteContent()
-  const { wrapper } = await open(HomeAdminBanners, '/')
-  expect(wrapper.get('[data-admin-banners] a').attributes('href')).toBe('/products')
-  expect(wrapper.get('img').attributes('alt')).toBe('Tuần lễ công nghệ')
-  wrapper.unmount()
+it('the home banner tab edits the slides of the strip: words, icon, up to three small items, button and link', async () => {
+  const { wrapper } = await open(AdminContentView, '/admin/content?tab=banners')
+  expect(wrapper.get('[data-slide-row="1"]').text()).toContain('Phiên đấu giá đang chạy')
+  expect(wrapper.get('[data-slide-row="1"]').text()).toContain('Vào sàn → /auctions')
 
-  answers['content/site'] = { announcement: null, banners: [] }
-  refreshSiteContent()
-  expect((await open(HomeAdminBanners, '/')).wrapper.find('[data-admin-banners]').exists()).toBe(false)
+  await wrapper.get('[data-new-slide]').trigger('click')
+  await wrapper.get('#slide-eyebrow').setValue('Tuần lễ đồ cũ')
+  await wrapper.get('#slide-title').setValue('Giảm đến 50%')
+  await wrapper.get('#slide-text').setValue('Hàng trăm món đang giảm giá.')
+  await wrapper.get('#slide-icon').setValue('ticket')
+  for (const text of ['Giá tốt', 'Giao nhanh', 'Đổi trả']) {
+    await wrapper.get('[data-add-point]').trigger('click')
+    await wrapper.findAll('[data-slide-point] input').at(-1).setValue(text)
+  }
+  expect(wrapper.find('[data-add-point]').exists()).toBe(false)
+  await wrapper.get('#slide-point-icon-1').setValue('truck')
+  await wrapper.get('#slide-link').setValue('/products?sort=price_asc')
+  await wrapper.get('[data-slide-form]').trigger('submit')
+  await flushPromises()
+  const call = sent.find((config) => config.method === 'post' && config.url.endsWith('admin/content/slides'))
+  expect(call.data).toEqual({
+    eyebrow: 'Tuần lễ đồ cũ',
+    title: 'Giảm đến 50%',
+    text: 'Hàng trăm món đang giảm giá.',
+    icon: 'ticket',
+    tone: 'band',
+    points: [
+      { icon: 'check', text: 'Giá tốt' },
+      { icon: 'truck', text: 'Giao nhanh' },
+      { icon: 'check', text: 'Đổi trả' },
+    ],
+    cta: 'Xem ngay',
+    link: '/products?sort=price_asc',
+    sort_order: 100,
+    starts_at: null,
+    ends_at: null,
+    is_active: true,
+  })
+  wrapper.unmount()
 })
 
 it('/admin/content lists the packages and saves a price with the version it was read at', async () => {
@@ -159,6 +193,69 @@ it("Passi's words show the placeholders each sentence may use, and a type can be
   await flushPromises()
   const call = sent.find((config) => config.url.endsWith('assistant/switches/product_dwell'))
   expect(call.data).toEqual({ is_enabled: false })
+  wrapper.unmount()
+})
+
+it('adds a line with its own buttons, turns a line off, and creates a situation with its page, wait and audience', async () => {
+  const { wrapper } = await open(AdminContentView, '/admin/content?tab=passi')
+  const posts = (path) => sent.filter((config) => config.method === 'post' && config.url.endsWith(path))
+
+  expect(wrapper.get('[data-group="product_dwell"]').text()).toContain('câu thêm 2')
+  expect(wrapper.get('[data-group="custom_3"]').text()).toContain('Chào Tết')
+  expect(wrapper.get('[data-group="custom_3"]').text()).toContain('Trang chủ · sau 5 giây · Mọi người')
+  expect(wrapper.find('[data-line-switch="hello.morning"]').exists()).toBe(false)
+  expect(wrapper.findAll('[data-template="product_dwell"] .btn-outline-danger')).toHaveLength(0)
+
+  await wrapper.get('[data-add-line="product_dwell"]').trigger('click')
+  expect(wrapper.get('[data-passi-set]').element.value).toBe('product_dwell')
+  await wrapper.get('#passi-message').setValue('Món {tên} đang có giá {giá}.')
+  await wrapper.get('[data-add-reply]').trigger('click')
+  await wrapper.get('#passi-new-label-0').setValue('Hỏi giá')
+  await wrapper.get('#passi-new-action-0').setValue('ask')
+  await wrapper.get('#passi-new-target-0').setValue('Giá {tên} có hời không?')
+  await wrapper.get('[data-add-reply]').trigger('click')
+  await wrapper.get('#passi-new-label-1').setValue('Xem')
+  await wrapper.get('#passi-new-target-1').setValue('/products/:slug')
+  await wrapper.get('[data-add-reply]').trigger('click')
+  expect(wrapper.find('[data-add-reply]').exists()).toBe(false)
+  await wrapper.findAll('[data-drop-reply]')[2].trigger('click')
+  await wrapper.get('[data-passi-form]').trigger('submit')
+  await flushPromises()
+  expect(posts('assistant/templates')[0].data).toEqual({
+    set: 'product_dwell',
+    message: 'Món {tên} đang có giá {giá}.',
+    replies: [
+      { label: 'Hỏi giá', ask: 'Giá {tên} có hời không?', users: false },
+      { label: 'Xem', to: '/products/:slug', users: false },
+    ],
+  })
+
+  await wrapper.get('[data-line-switch="product_dwell#2"]').setValue(false)
+  await flushPromises()
+  const off = sent.find((config) => config.method === 'patch' && config.url.endsWith('assistant/templates/9'))
+  expect(off.data).toMatchObject({ is_enabled: false, replies: [{ label: 'Xem món', to: '/products/:slug' }] })
+
+  await wrapper.get('[data-new-line]').trigger('click')
+  await wrapper.get('[data-passi-set]').setValue('NEW')
+  expect(wrapper.findAll('.passi-vars button').map((button) => button.text())).toEqual(['{khách}', '{lời chào}'])
+  await wrapper.get('#situation-name').setValue('Chào hè')
+  await wrapper.get('#situation-page').setValue('AUCTIONS')
+  await wrapper.get('#situation-delay').setValue(10)
+  await wrapper.get('#situation-audience').setValue('USERS')
+  await wrapper.get('#passi-message').setValue('Hè rồi {khách} ơi!')
+  await wrapper.get('[data-passi-form]').trigger('submit')
+  await flushPromises()
+  expect(posts('assistant/situations')[0].data).toEqual({
+    name: 'Chào hè',
+    page: 'AUCTIONS',
+    delay_seconds: 10,
+    audience: 'USERS',
+    starts_at: null,
+    ends_at: null,
+    is_active: true,
+    message: 'Hè rồi {khách} ơi!',
+    replies: [],
+  })
   wrapper.unmount()
 })
 

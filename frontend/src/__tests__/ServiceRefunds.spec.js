@@ -101,5 +101,4 @@ it('saves the priority of an announcement', async () => {
   const saved = sent.find((call) => call.method === 'post')
   expect(saved.url).toBe('/api/v1/admin/content/announcements')
   expect(saved.data).toMatchObject({ message: 'Bảo trì tối nay', priority: 7 })
-  expect(wrapper.text()).toContain('mức ưu tiên cao hơn')
 })

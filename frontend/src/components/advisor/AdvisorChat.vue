@@ -500,7 +500,12 @@ async function toggle() {
       :class="{ 'is-placed': bubblePlace, 'is-below': bubblePlace?.below }"
       :style="bubblePlace?.style"
     >
-      <AssistantNudgeBubble :nudge="nudge" @reply="replyNudge" @dismiss="nudges.dismiss()" />
+      <AssistantNudgeBubble
+        :nudge="nudge"
+        @reply="replyNudge"
+        @dismiss="nudges.dismiss()"
+        @hold="nudges.hold"
+      />
     </div>
     <div
       v-if="bubble && !open && !nudge"

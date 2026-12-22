@@ -24,17 +24,20 @@ enum AssistantNudgeType: string
     case CART_COMBINE = 'cart_combine';
     case AUCTION_SPOTLIGHT = 'auction_spotlight';
     case SERVICE_BUMP = 'service_bump';
+    case PRODUCT_SPOTLIGHT = 'product_spotlight';
+    // A situation an administrator created (AssistantSituation): its own page, wait, audience and dates.
+    case CUSTOM = 'custom';
 
     /** @return list<self> the types the browser may ask for (simple rules, no Gemini) */
     public static function client(): array
     {
-        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::PRICE_HINT, self::AUCTION_UPCOMING, self::CART_COMBINE, self::AUCTION_SPOTLIGHT];
+        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::PRICE_HINT, self::AUCTION_UPCOMING, self::CART_COMBINE, self::AUCTION_SPOTLIGHT, self::PRODUCT_SPOTLIGHT, self::CUSTOM];
     }
 
     /** @return list<self> what a visitor who is not signed in may be shown */
     public static function forGuests(): array
     {
-        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::AUCTION_UPCOMING, self::AUCTION_SPOTLIGHT, ...self::greetings()];
+        return [self::PRODUCT_DWELL, self::SEARCH_EMPTY, self::AUCTION_UPCOMING, self::AUCTION_SPOTLIGHT, self::PRODUCT_SPOTLIGHT, self::CUSTOM, ...self::greetings()];
     }
 
     /** @return list<self> the greeting when a visit starts (one a browser session) */

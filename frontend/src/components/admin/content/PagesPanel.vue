@@ -43,7 +43,6 @@ async function restore(revision) {
       <div>
         <span class="form-label d-block">Nội dung</span>
         <RichTextEditor id="page-body" v-model="form.body" label="Nội dung trang" />
-        <p class="content-hint mt-1">Mã HTML lạ (script, ảnh, khung nhúng, sự kiện) được máy chủ bỏ đi khi lưu.</p>
       </div>
       <div class="form-check">
         <input id="page-published" v-model="form.is_published" class="form-check-input" type="checkbox" />

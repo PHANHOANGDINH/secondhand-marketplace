@@ -146,7 +146,7 @@ onMounted(() => load())
             <p>
               {{ row.phone }}<br />{{ addressText(row) }}
             </p>
-            <div class="d-flex gap-2 flex-wrap">
+            <div class="d-flex gap-2 flex-wrap align-items-center">
               <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="edit(row)">
                 Sửa
               </button>

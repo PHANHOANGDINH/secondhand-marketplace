@@ -46,6 +46,12 @@ class ServicePurchase extends Model
         return $this->hasOne(ServiceRefund::class);
     }
 
+    /** Lượt mở phiên đấu giá của lượt mua gói loại AUCTION. */
+    public function credit(): HasOne
+    {
+        return $this->hasOne(AuctionCredit::class);
+    }
+
     public function boost(): HasOne
     {
         return $this->hasOne(ListingBoost::class);

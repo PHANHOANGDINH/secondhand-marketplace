@@ -16,8 +16,7 @@ const { rows, editing, form, busy, error, errors, success, open, close, save, re
 </script>
 <template>
   <div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <p class="content-hint">Một dòng ở đầu mọi trang. Khi nhiều thông báo cùng hiệu lực, thông báo có mức ưu tiên cao hơn được hiện; cùng mức thì thông báo mới nhất.</p>
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
       <button type="button" class="btn btn-primary" data-new-announcement @click="open()">Thêm thông báo</button>
     </div>
     <DomainFeedback :busy="busy && !rows" :error="editing ? '' : error" :success="success" />

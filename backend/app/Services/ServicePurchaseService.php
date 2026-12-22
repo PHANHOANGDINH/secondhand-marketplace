@@ -176,6 +176,14 @@ class ServicePurchaseService
 
                     return 1;
                 }
+                if (ServicePackageType::from($purchase->snapshot['type'])->isAuctionCredit()) {
+                    $credit = app(AuctionCreditService::class)->grant($purchase);
+                    $this->audit->record($owner, 'auction_credits', $credit->id, 'auction_credit.granted', null, $credit->kind, 'purchase '.$purchase->id);
+                    $this->notifier->owner($shop, 'SERVICE_ACTIVATED', 'service-activated|'.$purchase->id, 'Đã thêm 1 lượt mở phiên đấu giá, dùng đến '
+                        .$credit->expires_at->copy()->setTimezone(SellerReportRange::TIMEZONE)->format('H:i d/m/Y').'.', '/seller/auctions');
+
+                    return 1;
+                }
                 $boost = $this->boosts->activate($purchase, $shop);
                 $this->notifier->owner($shop, 'SERVICE_ACTIVATED', 'service-activated|'.$purchase->id, $this->activated($purchase, $boost), '/seller/services');
 

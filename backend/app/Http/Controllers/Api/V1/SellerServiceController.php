@@ -16,6 +16,7 @@ use App\Models\ServicePackage;
 use App\Models\ServicePurchase;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\AuctionCreditService;
 use App\Services\ListingBoostService;
 use App\Services\ListingStats;
 use App\Services\ServicePurchaseService;
@@ -45,7 +46,7 @@ class SellerServiceController extends Controller
         return response()->json(['data' => [
             'refusal' => ServicePurchaseService::refusal($shop),
             'shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'slug' => $shop->slug, 'is_pro' => $shop->proBoosts()->exists(), 'cover_url' => $shop->coverUrl(), 'introduction' => $shop->introduction,
-                'free_bumps' => ListingBoostService::freeBumps($shop)],
+                'free_bumps' => ListingBoostService::freeBumps($shop), 'auction_credits' => app(AuctionCreditService::class)->summary($shop)],
             'boosts' => $boosts->map(fn (ListingBoost $boost): array => [...(new ListingBoostResource($boost))->resolve($request), 'effect' => $effects[$boost->id] ?? null])->values(),
             'purchases' => ServicePurchaseResource::collection($purchases)->resolve($request),
         ]]);

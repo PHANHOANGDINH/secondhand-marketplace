@@ -24,6 +24,7 @@ const product = (id, over = {}) => ({
 const packages = [
   { id: '1', code: 'BUMP_3', name: 'Gói đẩy 3 lần', type: 'BUMP', price: '25000.00', duration_days: 3, bump_count: 3, benefits: 'Lên đầu danh mục\nTự đẩy lại' },
   { id: '2', code: 'PRO_30', name: 'Cửa hàng Pro 30 ngày', type: 'PRO_SHOP', price: '199000.00', duration_days: 30, bump_count: null, free_bumps_per_month: 5, benefits: 'Ảnh bìa' },
+  { id: '3', code: 'AUCTION_1', name: 'Thêm 1 phiên đấu giá', type: 'AUCTION', price: '20000.00', duration_days: 30, bump_count: null, benefits: 'Mở thêm 1 phiên' },
 ]
 const overview = (over = {}) => ({
   refusal: null,
@@ -219,6 +220,20 @@ it('shows a refund on the service and in the purchases', async () => {
   expect(wrapper.get('[data-purchase="7"]').text()).toContain('Đã hoàn tiền')
   expect(wrapper.get('[data-purchase="8"]').text()).toContain('Đang hoàn tiền')
   expect(boostState({ refund_status: 'PENDING', status: 'EXPIRED' }).label).toBe('Đang hoàn tiền')
+})
+
+it('shows the credits to open an auction and buys one more, apart from the listing services', async () => {
+  services = overview({ shop: { ...overview().shop, auction_credits: { month: '2026-12', free_left: 0, paid_left: 1, paid_expires_at: '2027-01-09T03:00:00Z' } } })
+  const { wrapper } = await view(SellerServicesView, '/seller/services?package=AUCTION_1')
+  expect(wrapper.get('[data-auction-credits]').text()).toContain('Tháng này đã dùng lượt miễn phí')
+  expect(wrapper.get('[data-auction-credits]').text()).toContain('còn 1 lượt đã mua')
+  expect(wrapper.get('[data-auction-credits-panel] [data-package="AUCTION_1"]').classes()).toContain('is-wanted')
+  // Not among the packages bought for a listing.
+  expect(wrapper.findAll('[data-auction-credits-panel] [data-package]')).toHaveLength(1)
+  await wrapper.get('[data-pay-auction-credit]').trigger('click')
+  await flushPromises()
+  expect(posted[0]).toMatchObject({ method: 'post', url: '/api/v1/seller/services/purchases', data: { service_package_id: '3', product_id: null, expected_price: '20000.00' } })
+  expect(packageLength(packages[2])).toBe('1 phiên, dùng trong 30 ngày')
 })
 
 it('words the state of a service', () => {

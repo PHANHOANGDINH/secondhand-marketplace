@@ -1,4 +1,4 @@
-<!-- Quản lý nội dung: gói dịch vụ (giá, số ngày, số lần đẩy, lượt đẩy miễn phí của gói Pro, quyền lợi, thứ tự, ẩn hiện). -->
+<!-- Quản lý nội dung: gói dịch vụ (giá, số ngày, số lần đẩy, lượt đẩy miễn phí của gói Pro, lượt mở phiên đấu giá, quyền lợi, thứ tự, ẩn hiện). -->
 <script setup>
 import '../../../styles/content-admin.css'
 import { useContentSection } from '../../../composables/useContentSection'
@@ -34,8 +34,7 @@ const { rows, editing, form, busy, error, errors, success, open, close, save } =
 </script>
 <template>
   <div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <p class="content-hint">Đổi giá chỉ áp dụng cho lượt mua sau. Lượt đã mua giữ giá và quyền lợi lúc mua.</p>
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
       <button type="button" class="btn btn-primary" data-new-package @click="open()">Thêm gói</button>
     </div>
     <DomainFeedback :busy="busy && !rows" :error="editing ? '' : error" :success="success" />
@@ -54,14 +53,16 @@ const { rows, editing, form, busy, error, errors, success, open, close, save } =
         </div>
         <div>
           <label class="form-label" for="package-price">Giá (₫)</label>
-          <MoneyInput id="package-price" v-model="form.price" required />
+          <MoneyInput id="package-price" v-model="form.price" class="form-control" required />
         </div>
         <div v-if="form.type === 'BUMP'">
           <label class="form-label" for="package-bumps">Số lần đẩy</label>
           <input id="package-bumps" v-model.number="form.bump_count" type="number" min="1" max="100" class="form-control" required />
         </div>
         <div v-if="form.type !== 'BUMP' || Number(form.bump_count) > 1">
-          <label class="form-label" for="package-days">Số ngày</label>
+          <label class="form-label" for="package-days">{{
+            form.type === 'AUCTION' ? 'Lượt dùng trong (ngày)' : 'Số ngày'
+          }}</label>
           <input id="package-days" v-model.number="form.duration_days" type="number" min="1" max="365" class="form-control" required />
         </div>
         <div v-if="form.type === 'PRO_SHOP'">
@@ -75,7 +76,6 @@ const { rows, editing, form, busy, error, errors, success, open, close, save } =
             class="form-control"
             required
           />
-          <p class="content-hint mt-1">Không cộng dồn sang tháng sau.</p>
         </div>
         <div>
           <label class="form-label" for="package-order">Thứ tự hiển thị</label>

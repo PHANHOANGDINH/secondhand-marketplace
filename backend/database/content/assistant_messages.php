@@ -92,6 +92,21 @@ return [
             ['label' => 'Xem tất cả phiên', 'to' => '/auctions'],
         ],
     ],
+    // The bubble before went unanswered for 15 seconds: another listing, a paid one first.
+    'product_spotlight' => [
+        'message' => 'Bạn xem thử {tên} nhé, đang bán {giá}.',
+        'replies' => [
+            ['label' => 'Xem món này', 'to' => '/products/:slug'],
+            ['label' => 'Tìm món tương tự', 'ask' => 'Tìm giúp mình món tương tự {tên} với giá tốt.'],
+        ],
+    ],
+    'product_spotlight.sponsored' => [
+        'message' => 'Tin ưu tiên: {tên}, đang bán {giá}. Bạn xem thử nhé?',
+        'replies' => [
+            ['label' => 'Xem món này', 'to' => '/products/:slug'],
+            ['label' => 'Tìm món tương tự', 'ask' => 'Tìm giúp mình món tương tự {tên} với giá tốt.'],
+        ],
+    ],
     'product_dwell' => [
         'message' => 'Bạn đang cân nhắc {tên}? Bạn có thể trả giá với người bán, hoặc để mình so giá với các món tương tự nhé.',
         'replies' => [

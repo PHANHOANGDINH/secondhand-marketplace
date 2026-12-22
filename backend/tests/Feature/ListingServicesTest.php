@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\PaymentMethod;
 use App\Enums\ShopStatus;
 use App\Models\AssistantNudge;
+use App\Models\AuctionCredit;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ListingBoost;
@@ -145,7 +146,7 @@ class ListingServicesTest extends TestCase
     {
         $this->login($this->seller);
         $rows = collect($this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
-        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00'], $rows->pluck('price', 'code')->all());
+        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00', 'AUCTION_1' => '20000.00'], $rows->pluck('price', 'code')->all());
         $this->package('BUMP_1')->update(['is_active' => false]);
         $this->assertNotContains('BUMP_1', collect($this->getJson('/api/v1/seller/services/packages')->json('data'))->pluck('code'));
         $this->order('BUMP_1', $this->listing())->assertConflict();
@@ -468,6 +469,8 @@ class ListingServicesTest extends TestCase
 
     public function test_views_and_clicks_count_once_a_visitor_and_never_the_seller(): void
     {
+        // Midday in Vietnam: the 31 minutes below stay within one day of the daily stats.
+        $this->travelTo(now()->setTimezone('Asia/Ho_Chi_Minh')->setTime(12, 0)->utc());
         $product = $this->listing();
         $counts = fn (): array => array_values((array) (DB::table('product_daily_stats')->where('product_id', $product->id)->first(['views', 'clicks']) ?? [0, 0]));
         $this->login($this->seller);
@@ -688,5 +691,126 @@ class ListingServicesTest extends TestCase
         $this->travel(30)->days();
         $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps', null);
         $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $product->id])->assertConflict();
+    }
+
+    /** Mở phiên đấu giá cho một tin; bắt đầu sau `$minutes` phút (âm: đang diễn ra). */
+    private function openAuction(Product $product, int $minutes = 60): TestResponse
+    {
+        $this->login($this->seller);
+
+        return $this->postJson('/api/v1/seller/auctions', ['product_id' => $product->id, 'start_price' => '100000.00', 'bid_increment' => '10000.00',
+            'starts_at' => now()->addMinutes($minutes)->toISOString(), 'ends_at' => now()->addDays(2)->toISOString()]);
+    }
+
+    /** @return array{month: string, free_left: int, paid_left: int, paid_expires_at: ?string} */
+    private function credits(): array
+    {
+        $this->login($this->seller);
+
+        return $this->getJson('/api/v1/seller/auctions')->assertOk()->json('credits');
+    }
+
+    /** Mua và trả tiền một lượt mở phiên. */
+    private function buyCredit(): ServicePurchase
+    {
+        $id = $this->order('AUCTION_1', $this->listing())->assertCreated()->assertJsonPath('data.product', null)->json('data.id');
+        $this->zalopayCalls(ServicePurchase::findOrFail($id))->assertOk()->assertJsonPath('return_code', 1);
+
+        return ServicePurchase::findOrFail($id);
+    }
+
+    public function test_a_shop_opens_one_auction_free_a_month_and_gets_it_back_when_cancelled_before_it_opens(): void
+    {
+        $this->travelTo('2026-12-10 03:00:00');
+        [$first, $second] = [$this->listing(), $this->listing()];
+        $this->assertSame(['month' => '2026-12', 'free_left' => 1, 'paid_left' => 0, 'paid_expires_at' => null], $this->credits());
+        $scheduled = $this->openAuction($first)->assertCreated()->json('data.id');
+        $this->assertSame(0, $this->credits()['free_left']);
+        $this->openAuction($second)->assertConflict()->assertJsonPath('message', 'Bạn đã dùng lượt mở phiên miễn phí của tháng này. Hãy mua thêm lượt để mở phiên khác.');
+
+        // Cancelled before it opened: the credit comes back.
+        $this->postJson("/api/v1/seller/auctions/{$scheduled}/cancel")->assertOk();
+        $this->assertSame(1, $this->credits()['free_left']);
+        $this->assertTrue(AuditLog::where('action', 'auction_credit.released')->exists());
+        // Cancelled after it opened: the credit stays used.
+        $live = $this->openAuction($second, -1)->assertCreated()->assertJsonPath('data.status', 'LIVE')->json('data.id');
+        $this->postJson("/api/v1/seller/auctions/{$live}/cancel")->assertOk();
+        $this->assertSame(0, $this->credits()['free_left']);
+        $this->openAuction($first)->assertConflict();
+
+        // A new month in Vietnam (17:00 UTC on the last day): one free again, nothing carried over.
+        $this->travelTo('2026-12-31 17:00:00');
+        $this->assertSame(['2027-01', 1], [$this->credits()['month'], $this->credits()['free_left']]);
+        $this->openAuction($first)->assertCreated();
+        $this->openAuction($second)->assertConflict();
+        $this->assertSame(['2026-12', '2027-01'], AuctionCredit::where('kind', 'FREE')->orderBy('month')->pluck('month')->all());
+    }
+
+    public function test_more_auctions_are_bought_one_at_a_time_and_used_after_the_free_one_within_their_days(): void
+    {
+        $this->travelTo('2026-12-10 03:00:00');
+        $purchase = $this->buyCredit();
+        $credit = AuctionCredit::where('service_purchase_id', $purchase->id)->firstOrFail();
+        $this->assertSame(['PAID', null], [$credit->kind, $credit->auction_id]);
+        $this->assertAt(now()->addDays(30), $credit->expires_at);
+        $this->assertDatabaseMissing('listing_boosts', ['service_purchase_id' => $purchase->id]);
+        $notice = $this->seller->notifications()->where('type', 'SERVICE_ACTIVATED')->firstOrFail();
+        $this->assertSame('/seller/auctions', $notice->data['target_route']);
+        $this->assertSame(['free_left' => 1, 'paid_left' => 1], array_intersect_key($this->getJson('/api/v1/seller/services')->assertOk()->json('data.shop.auction_credits'), ['free_left' => 1, 'paid_left' => 1]));
+
+        // The free one first, then the one bought, then none.
+        [$one, $two, $three] = [$this->listing(), $this->listing(), $this->listing()];
+        $first = $this->openAuction($one)->assertCreated()->json('data.id');
+        $this->assertSame('FREE', AuctionCredit::where('auction_id', $first)->value('kind'));
+        $second = $this->openAuction($two)->assertCreated()->json('data.id');
+        $this->assertSame($credit->id, AuctionCredit::where('auction_id', $second)->value('id'));
+        $this->openAuction($three)->assertConflict();
+
+        // A credit bought and not used within its days is gone.
+        $this->buyCredit();
+        $this->assertSame(1, $this->credits()['paid_left']);
+        $this->travel(31)->days();
+        $this->assertSame(0, $this->credits()['paid_left']);
+    }
+
+    public function test_an_auction_credit_is_refunded_only_while_unused_and_the_refund_takes_it_back(): void
+    {
+        $this->travelTo('2026-12-10 03:00:00');
+        $unused = $this->buyCredit();
+        $this->admin();
+        $this->refund($unused)->assertOk()->assertJsonPath('data.purchase_status', 'REFUNDED');
+        $this->assertSame(1, $this->refundCalls());
+        $this->assertNotNull(AuctionCredit::where('service_purchase_id', $unused->id)->value('revoked_at'));
+        $this->assertSame(0, $this->credits()['paid_left']);
+
+        $used = $this->buyCredit();
+        $this->openAuction($this->listing())->assertCreated();
+        $this->openAuction($this->listing())->assertCreated();
+        $this->admin();
+        $row = collect($this->getJson('/api/v1/admin/service-purchases?month=2026-12')->assertOk()->json('data'))->firstWhere('id', (string) $used->id);
+        $this->assertSame(['USED', false], [$row['credit_status'], $row['refundable']]);
+        $this->refund($used)->assertConflict()->assertJsonPath('message', 'Lượt mở phiên đã được dùng hoặc đã hết hạn nên không hoàn tiền.');
+        $this->assertSame(1, $this->refundCalls());
+    }
+
+    public function test_passi_offers_another_listing_after_an_unanswered_one_paid_first_and_never_twice_a_visit(): void
+    {
+        $plain = $this->listing(['name' => 'Máy ảnh thường', 'price' => '500000.00']);
+        $paid = $this->listing(['name' => 'Máy ảnh ưu tiên', 'price' => '900000.00']);
+        $looked = $this->listing(['name' => 'Món đang xem']);
+        $this->buy('PRIORITY_3', $paid);
+        $this->login(User::factory()->create());
+        $ask = fn (string $session, array $body = []) => $this->withHeaders(['X-Assistant-Session' => $session])->postJson('/api/v1/assistant/nudges', ['type' => 'product_spotlight', ...$body]);
+
+        // On a product page: never the one on screen; the paid listing first, said to be one.
+        $first = $ask('session-0000000000000001', ['slug' => $looked->slug])->assertCreated()->assertJsonPath('data.type', 'product_spotlight')
+            ->assertJsonPath('data.message', 'Tin ưu tiên: “Máy ảnh ưu tiên”, đang bán 900.000 ₫. Bạn xem thử nhé?');
+        $this->assertSame('/products/'.$paid->slug, $first->json('data.replies.0.to'));
+        $ask('session-0000000000000001', ['slug' => $looked->slug])->assertCreated()->assertJsonPath('data.message', 'Bạn xem thử “Máy ảnh thường” nhé, đang bán 500.000 ₫.');
+        // Nothing offered twice in a visit.
+        $ask('session-0000000000000001', ['slug' => $looked->slug])->assertNoContent();
+        $ask('session-0000000000000002')->assertCreated()->assertJsonPath('data.message', 'Tin ưu tiên: “Máy ảnh ưu tiên”, đang bán 900.000 ₫. Bạn xem thử nhé?');
+        $this->assertSame(0, AssistantNudge::where('type', 'product_spotlight')->whereNull('shown_at')->count());
+        $this->assertNotNull($plain->id);
     }
 }

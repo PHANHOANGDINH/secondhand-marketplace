@@ -51,6 +51,9 @@ class AuctionTest extends TestCase
         $this->getJson('/api/v1/seller/auctions')->assertOk()->assertJsonCount(1, 'data');
         $this->postJson('/api/v1/seller/auctions', $this->payload($product))->assertConflict();
         $this->postJson('/api/v1/seller/auctions/'.$id.'/cancel')->assertOk();
+        // It had opened, so its credit stays used: the free one of the month is gone (AuctionCreditsTest).
+        $this->postJson('/api/v1/seller/auctions', [...$this->payload($product), 'starts_at' => now()->addMinutes(5)->toISOString()])->assertConflict();
+        $this->travelTo(now('Asia/Ho_Chi_Minh')->addMonthNoOverflow()->startOfMonth()->addHour());
         $this->postJson('/api/v1/seller/auctions', [...$this->payload($product), 'starts_at' => now()->addMinutes(5)->toISOString()])->assertCreated()->assertJsonPath('data.status', 'SCHEDULED');
         $this->assertSame($original, $product->refresh()->getRawOriginal());
     }

@@ -1,14 +1,19 @@
-// Dòng thông báo và banner trang chủ do quản trị viên đặt (tải một lần khi mở trang web).
+// Dòng thông báo, slide trang chủ và tình huống Passi do quản trị viên đặt (tải một lần khi mở trang web).
 import { ref } from 'vue'
 import { getSite } from '../api/content.api'
 
-const site = ref({ announcement: null, banners: [] })
+// passi: situations administrators made for Passi that are running now ({ id, page, delay_seconds, audience }).
+const site = ref({ announcement: null, slides: [], passi: [] })
 let loading = null
 /** Nội dung chung của trang web; lỗi mạng thì coi như không có gì để hiện. */
 export function useSiteContent() {
   loading ||= getSite()
     .then((data) => {
-      site.value = { announcement: data?.announcement || null, banners: Array.isArray(data?.banners) ? data.banners : [] }
+      site.value = {
+        announcement: data?.announcement || null,
+        slides: Array.isArray(data?.slides) ? data.slides : [],
+        passi: Array.isArray(data?.passi) ? data.passi : [],
+      }
     })
     .catch(() => {})
   return site

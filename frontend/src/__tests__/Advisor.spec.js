@@ -117,6 +117,34 @@ it('answers with what sold, what is on sale and the auctions it introduces', asy
   expect(promoted.text()).toContain('đang đấu giá, giá hiện tại 33.000.000 ₫, kết thúc')
 })
 
+it('labels paid listings, found or introduced as well, as "Tin ưu tiên"', async () => {
+  const listing = (number, over) => ({
+    number,
+    kind: 'LISTING',
+    product_name: `Máy ảnh ${number}`,
+    price: '3000000.00',
+    route: `/products/may-anh-${number}`,
+    promoted: false,
+    sponsored: false,
+    ...over,
+  })
+  api.request.mockResolvedValueOnce(
+    reply({
+      answer: 'Có [1] và [2]. Bạn cũng có thể xem thêm tin ưu tiên này trên sàn: [3]',
+      sources: [listing(1, { sponsored: true }), listing(2), listing(3, { sponsored: true, promoted: true })],
+    }),
+  )
+  const w = await open()
+  await w.findAll('[data-advisor-suggestion]')[0].trigger('click')
+  await flushPromises()
+  const [paid, plain, introduced] = w.findAll('[data-advisor-sources] li')
+  expect(paid.get('.advisor-kind').text()).toBe('Tin ưu tiên')
+  expect(paid.get('.advisor-kind').classes()).toContain('is-promoted')
+  expect(plain.get('.advisor-kind').text()).toBe('Đang bán')
+  expect(introduced.get('.advisor-kind').text()).toBe('Tin ưu tiên')
+  expect(introduced.get('a').attributes('href')).toBe('/products/may-anh-3')
+})
+
 it('sends the earlier turns with a follow-up and shows answers as plain text', async () => {
   api.request
     .mockResolvedValueOnce(reply({ sources: [] }))

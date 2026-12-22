@@ -98,7 +98,7 @@ Migration `2026_12_28_100000_add_service_refunds_free_bumps_and_announcement_pri
 
 | Bộ | Kết quả |
 |---|---|
-| PHPUnit (`secondhand_marketplace_test`) | 664/664 (357 + 307); phần 59 test `DatabaseMigrations` chưa chạy xong lúc commit |
+| PHPUnit (`secondhand_marketplace_test`) | 723/723 (357 + 307 + 59; phần 59 test `DatabaseMigrations` chạy xong ngay sau commit eeb963b) |
 | Pint `--test` | passed |
 | Vitest | 743 test, 82 file: chạy cả bộ 742 đạt; 1 test của `Finance.spec` sửa mock rồi chạy lại 9/9 đạt |
 | oxlint / eslint (không `--fix`) | 0 lỗi / 0 lỗi |

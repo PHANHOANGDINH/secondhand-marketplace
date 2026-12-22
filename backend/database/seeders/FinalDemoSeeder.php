@@ -14,6 +14,9 @@ use App\Models\Product;
 use App\Models\ProductView;
 use App\Models\Report;
 use App\Models\SearchLog;
+use App\Models\ServicePackage;
+use App\Models\ServicePayment;
+use App\Models\ServicePurchase;
 use App\Models\Shop;
 use App\Models\User;
 use App\Models\VideoComment;
@@ -21,6 +24,7 @@ use App\Models\Voucher;
 use App\Models\Wishlist;
 use App\Services\AddressService;
 use App\Services\AuctionCheckoutService;
+use App\Services\AuctionCreditService;
 use App\Services\AuctionService;
 use App\Services\CartService;
 use App\Services\CategoryService;
@@ -224,8 +228,28 @@ class FinalDemoSeeder extends Seeder
         $seller = $this->users[$index <= 10 ? 'seller-1' : 'seller-2'];
         $start = now()->addMinutes($kind === 'scheduled' ? 15 : -1);
         $end = now()->addDays($kind === 'scheduled' ? 7 : 3);
+        $this->auctionCredit(Shop::where('owner_id', $seller->id)->sole());
 
         return app(AuctionService::class)->create($seller, ['product_id' => $product->id, 'start_price' => '100000.00', 'bid_increment' => '10000.00', 'starts_at' => $start->toISOString(), 'ends_at' => $end->toISOString()]);
+    }
+
+    /**
+     * Một phiên mỗi tháng là miễn phí; phiên thêm của gian hàng demo dùng một lượt mua mẫu (mã DEMO_, không qua ZaloPay).
+     */
+    private function auctionCredit(Shop $shop): void
+    {
+        $left = app(AuctionCreditService::class)->summary($shop);
+        if ($left['free_left'] + $left['paid_left'] > 0) {
+            return;
+        }
+        $package = ServicePackage::where('code', 'AUCTION_1')->sole();
+        $payment = (new ServicePayment)->forceFill(['user_id' => $shop->owner_id, 'amount' => $package->price, 'status' => ServicePayment::PAID,
+            'transaction_reference' => 'DEMO_'.$shop->id.'_'.Str::lower(Str::random(20)), 'gateway_app_id' => 0, 'gateway_app_time' => now()->getTimestampMs(),
+            'paid_at' => now(), 'expires_at' => now()]);
+        $payment->save();
+        $purchase = ServicePurchase::create(['user_id' => $shop->owner_id, 'shop_id' => $shop->id, 'service_package_id' => $package->id, 'amount' => $package->price,
+            'payment_id' => $payment->id, 'status' => ServicePurchase::PAID, 'snapshot' => $package->snapshot()]);
+        app(AuctionCreditService::class)->grant($purchase);
     }
 
     private function auctions(): void

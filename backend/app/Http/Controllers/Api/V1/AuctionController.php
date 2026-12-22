@@ -11,6 +11,8 @@ use App\Http\Requests\Domain\StoreBidRequest;
 use App\Http\Resources\AuctionResource;
 use App\Http\Resources\BidResource;
 use App\Models\Auction;
+use App\Models\Shop;
+use App\Services\AuctionCreditService;
 use App\Services\AuctionService;
 use App\Services\SellerInventoryService;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,7 +50,9 @@ class AuctionController extends Controller
     {
         Gate::authorize('viewAny', Auction::class);
 
-        return AuctionResource::collection(Auction::where('seller_id', $request->user()->id)->with('product:id,name,slug')->withCount('bids')->when($request->validated('status'), fn (Builder $q, string $status): Builder => $q->where('status', $status))->when($request->boolean('live_now') || $request->boolean('ending_soon'), fn (Builder $q): Builder => app(SellerInventoryService::class)->liveAuctions($q, $request->boolean('ending_soon')))->orderByDesc('id')->paginate($request->integer('per_page', 20))->withQueryString())->additional(['server_time' => now()->toISOString()]);
+        return AuctionResource::collection(Auction::where('seller_id', $request->user()->id)->with('product:id,name,slug')->withCount('bids')->when($request->validated('status'), fn (Builder $q, string $status): Builder => $q->where('status', $status))->when($request->boolean('live_now') || $request->boolean('ending_soon'), fn (Builder $q): Builder => app(SellerInventoryService::class)->liveAuctions($q, $request->boolean('ending_soon')))->orderByDesc('id')->paginate($request->integer('per_page', 20))->withQueryString())->additional(['server_time' => now()->toISOString(),
+            // Credits to open an auction: the free one of the month, and the ones bought.
+            'credits' => ($shop = Shop::where('owner_id', $request->user()->id)->first()) ? app(AuctionCreditService::class)->summary($shop) : null]);
     }
 
     /** Chi tiết phiên của người bán. */

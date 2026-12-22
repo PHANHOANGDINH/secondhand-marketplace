@@ -8,10 +8,14 @@ use App\Enums\ShopOrderStatus;
 use App\Models\AdvisorCatalogDocument;
 use App\Models\AdvisorDocument;
 use App\Models\Auction;
+use App\Models\ListingBoost;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ServicePackage;
+use App\Models\ServicePayment;
+use App\Models\ServicePurchase;
 use App\Models\ShopOrder;
 use App\Models\User;
 use App\Services\AdvisorService;
@@ -402,5 +406,42 @@ Giá 100 ₫'));
         $this->assertEqualsWithDelta(1.0, AdvisorService::cosine([1, 2, 3], [2, 4, 6]), 1e-9);
         $this->assertEqualsWithDelta(0.0, AdvisorService::cosine([1, 0], [0, 1]), 1e-9);
         $this->assertSame(0.0, AdvisorService::cosine([0, 0], [1, 1]));
+    }
+
+    /** Tin Ưu Tiên đang chạy cho một tin (ghi thẳng, không qua ZaloPay). */
+    private function prioritise(Product $product): void
+    {
+        $package = ServicePackage::where('code', 'PRIORITY_3')->firstOrFail();
+        $payment = (new ServicePayment)->forceFill(['user_id' => $product->shop->owner_id, 'amount' => $package->price, 'status' => 'PAID', 'transaction_reference' => 'test-'.$product->id,
+            'gateway_app_id' => 1, 'gateway_app_time' => 1, 'paid_at' => now(), 'expires_at' => now()]);
+        $payment->save();
+        $purchase = ServicePurchase::create(['user_id' => $product->shop->owner_id, 'shop_id' => $product->shop_id, 'service_package_id' => $package->id, 'product_id' => $product->id,
+            'amount' => $package->price, 'payment_id' => $payment->id, 'status' => 'PAID', 'snapshot' => $package->snapshot()]);
+        ListingBoost::create(['product_id' => $product->id, 'shop_id' => $product->shop_id, 'service_package_id' => $package->id, 'service_purchase_id' => $purchase->id,
+            'type' => 'PRIORITY', 'status' => ListingBoost::ACTIVE, 'starts_at' => now()->subHour(), 'ends_at' => now()->addDays(3)]);
+    }
+
+    public function test_paid_listings_come_first_and_one_more_of_the_same_kind_is_introduced(): void
+    {
+        config(['advisor.promote_listings' => 1]);
+        $this->fakeGemini('Có máy ảnh [1] và [2]. Bạn cũng có thể xem thêm tin ưu tiên này trên sàn:'."\n".'- Ống kính Helios [3]');
+        $plain = $this->listing('Máy ảnh Canon AE-1 thân máy', '3000000.00');
+        $paid = $this->listing('Máy ảnh Canon AE-1 kèm ống', '3500000.00');
+        // Not close to the question, but of the same kind: introduced as well.
+        $lens = $this->listing('Ống kính Helios 44-2', '900000.00');
+        $plain->update(['category_id' => $paid->category_id]);
+        $lens->update(['category_id' => $paid->category_id]);
+        $this->listing('Ống kính rời khác loại', '800000.00');
+        $this->prioritise($paid);
+        $this->prioritise($lens);
+        $this->artisan('advisor:index')->assertSuccessful();
+        $this->login($this->buyer);
+        $sources = $this->postJson('/api/v1/advisor/chat', ['message' => 'Có máy ảnh Canon nào không?'])->assertOk()->json('data.sources');
+        $prompt = $this->lastPrompt();
+        $this->assertStringContainsString("TIN ĐANG BÁN (mua được ngay):\n[1]\nTin ưu tiên (người bán mua gói nâng cấp để được giới thiệu)\nTin đang bán (mua được ngay): Máy ảnh Canon AE-1 kèm ống", $prompt);
+        $this->assertStringContainsString("[2]\nTin đang bán (mua được ngay): Máy ảnh Canon AE-1 thân máy", $prompt);
+        $this->assertStringContainsString("TIN ƯU TIÊN NÊN GIỚI THIỆU THÊM:\n[3]\nTin ưu tiên (người bán mua gói nâng cấp để được giới thiệu)\nTin đang bán (mua được ngay): Ống kính Helios 44-2", $prompt);
+        $this->assertStringNotContainsString('Ống kính rời khác loại', $prompt);
+        $this->assertSame([[true, false], [false, false], [true, true]], array_map(fn (array $row): array => [$row['sponsored'], $row['promoted']], $sources));
     }
 }

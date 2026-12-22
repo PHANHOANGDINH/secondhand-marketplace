@@ -291,11 +291,10 @@ Route::prefix('admin/content')->middleware(['auth:sanctum', EnsureActiveAccount:
     Route::patch('/pages/{page}', [AdminContentController::class, 'updatePage'])->whereNumber('page');
     Route::get('/pages/{page}/revisions', [AdminContentController::class, 'revisions'])->whereNumber('page');
     Route::post('/pages/{page}/restore', [AdminContentController::class, 'restorePage'])->whereNumber('page');
-    Route::get('/banners', [AdminContentController::class, 'banners']);
-    Route::post('/banners', [AdminContentController::class, 'storeBanner'])->middleware('throttle:upload');
-    // POST, not PATCH: PHP reads an uploaded file only from a POST.
-    Route::post('/banners/{banner}', [AdminContentController::class, 'updateBanner'])->whereNumber('banner')->middleware('throttle:upload');
-    Route::delete('/banners/{banner}', [AdminContentController::class, 'destroyBanner'])->whereNumber('banner');
+    Route::get('/slides', [AdminContentController::class, 'slides']);
+    Route::post('/slides', [AdminContentController::class, 'storeSlide']);
+    Route::patch('/slides/{slide}', [AdminContentController::class, 'updateSlide'])->whereNumber('slide');
+    Route::delete('/slides/{slide}', [AdminContentController::class, 'destroySlide'])->whereNumber('slide');
     Route::get('/announcements', [AdminContentController::class, 'announcements']);
     Route::post('/announcements', [AdminContentController::class, 'storeAnnouncement']);
     Route::patch('/announcements/{announcement}', [AdminContentController::class, 'updateAnnouncement'])->whereNumber('announcement');
@@ -305,7 +304,12 @@ Route::prefix('admin/content')->middleware(['auth:sanctum', EnsureActiveAccount:
     Route::patch('/faqs/{faq}', [AdminContentController::class, 'updateFaq'])->whereNumber('faq');
     Route::delete('/faqs/{faq}', [AdminContentController::class, 'destroyFaq'])->whereNumber('faq');
     Route::get('/assistant', [AdminContentController::class, 'assistant']);
+    Route::post('/assistant/templates', [AdminContentController::class, 'storeTemplate']);
     Route::patch('/assistant/templates/{template}', [AdminContentController::class, 'updateTemplate'])->whereNumber('template');
+    Route::delete('/assistant/templates/{template}', [AdminContentController::class, 'destroyTemplate'])->whereNumber('template');
+    Route::post('/assistant/situations', [AdminContentController::class, 'storeSituation']);
+    Route::patch('/assistant/situations/{situation}', [AdminContentController::class, 'updateSituation'])->whereNumber('situation');
+    Route::delete('/assistant/situations/{situation}', [AdminContentController::class, 'destroySituation'])->whereNumber('situation');
     Route::patch('/assistant/switches/{type}', [AdminContentController::class, 'updateSwitch']);
 });
 

@@ -19,7 +19,9 @@ const fileInput = ref(null)
 const KINDS = { SOLD: 'Đã bán', LISTING: 'Đang bán', AUCTION: 'Đấu giá' }
 const when = (value) =>
   new Date(value).toLocaleString('vi-VN', { timeStyle: 'short', dateStyle: 'short' })
-const kindLabel = (source) => (source.promoted ? 'Gợi ý đấu giá' : KINDS[source.kind] || '')
+// A paid listing (Tin ưu tiên, Tin nổi bật, Cửa hàng Pro) says so, found or introduced as well.
+const kindLabel = (source) =>
+  source.sponsored ? 'Tin ưu tiên' : source.promoted ? 'Gợi ý đấu giá' : KINDS[source.kind] || ''
 // The line under the name: what was paid, what it costs now, or where the auction stands.
 function detail(source) {
   const condition = source.condition ? ` · tình trạng ${source.condition}` : ''
@@ -204,7 +206,7 @@ defineExpose({ focus: () => input.value?.focus(), scrollDown })
                     data-source-image /><AppIcon v-else name="image" :size="18"
                 /></span>
                 <span class="advisor-source-body">
-                  <span class="advisor-kind" :class="{ 'is-promoted': source.promoted }">{{
+                  <span class="advisor-kind" :class="{ 'is-promoted': source.promoted || source.sponsored }">{{
                     kindLabel(source)
                   }}</span>
                   <RouterLink v-if="source.route" :to="source.route">{{

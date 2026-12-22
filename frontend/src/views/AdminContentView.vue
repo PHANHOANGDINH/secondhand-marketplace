@@ -1,11 +1,11 @@
-<!-- Quản trị: quản lý nội dung (gói dịch vụ, trang thông tin, banner, thông báo, câu hỏi, câu chữ Passi). -->
+<!-- Quản trị: quản lý nội dung (gói dịch vụ, trang thông tin, slide trang chủ, thông báo, câu hỏi, câu chữ Passi). -->
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/ui/PageHeader.vue'
 import PackagesPanel from '../components/admin/content/PackagesPanel.vue'
 import PagesPanel from '../components/admin/content/PagesPanel.vue'
-import BannersPanel from '../components/admin/content/BannersPanel.vue'
+import SlidesPanel from '../components/admin/content/SlidesPanel.vue'
 import AnnouncementsPanel from '../components/admin/content/AnnouncementsPanel.vue'
 import FaqsPanel from '../components/admin/content/FaqsPanel.vue'
 import PassiPanel from '../components/admin/content/PassiPanel.vue'
@@ -13,7 +13,7 @@ import PassiPanel from '../components/admin/content/PassiPanel.vue'
 const tabs = [
   ['packages', 'Gói dịch vụ', PackagesPanel],
   ['pages', 'Trang thông tin', PagesPanel],
-  ['banners', 'Banner trang chủ', BannersPanel],
+  ['banners', 'Banner trang chủ', SlidesPanel],
   ['announcements', 'Thông báo', AnnouncementsPanel],
   ['faqs', 'Câu hỏi thường gặp', FaqsPanel],
   ['passi', 'Câu chữ của Passi', PassiPanel],

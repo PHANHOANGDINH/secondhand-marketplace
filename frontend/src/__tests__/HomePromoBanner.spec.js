@@ -1,7 +1,9 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import api from '../api/axios'
 import { useAuthStore } from '../stores/auth'
+import { refreshSiteContent } from '../composables/useSiteContent'
 import HomePromoBanner from '../components/home/HomePromoBanner.vue'
 
 const motion = vi.hoisted(() => ({ from: vi.fn(), fromTo: vi.fn(), to: vi.fn(() => Promise.resolve()), revert: vi.fn(), reduced: false, cleanup: null }))
@@ -23,8 +25,21 @@ vi.mock('gsap', () => ({
   },
 }))
 
+// The three slides home_slides starts with (administrators edit them at /admin/content).
+const point = (icon, text) => ({ icon, text })
+const SLIDES = [
+  { id: '1', eyebrow: 'Đăng tin miễn phí', title: 'Đăng là hiện ngay, không chờ duyệt', text: 'Chụp ảnh, đặt giá, bấm Đăng bán: người mua gần bạn thấy liền.', icon: 'upload', tone: 'band',
+    points: [point('image', 'Chụp ảnh món đồ'), point('tag', 'Đặt giá bạn muốn'), point('bolt', 'Bấm Đăng bán là hiện ngay')], cta: 'Đăng tin', link: '/?quick-listing=1' },
+  { id: '2', eyebrow: 'Sàn đấu giá', title: 'Phiên đấu giá đang chạy, trả giá trực tiếp', text: 'Giá cập nhật theo thời gian thực; thắng phiên là thanh toán ngay.', icon: 'gavel', tone: 'auction',
+    points: [point('clock', 'Giá cập nhật theo thời gian thực')], cta: 'Vào sàn đấu giá', link: '/auctions' },
+  { id: '3', eyebrow: 'Mua bán an toàn', title: 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD', text: 'Không chuyển khoản riêng cho người bán.', icon: 'shield', tone: 'primary',
+    points: [], cta: 'Xem tin mới', link: '/products?sort=newest' },
+]
+let slides = SLIDES
 const wrappers = []
 async function setup({ user = null, products = [] } = {}) {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/v1/content/site' ? { data: { data: { announcement: null, slides, passi: [] } } } : { data: {} }))
+  refreshSiteContent()
   const pinia = createPinia(),
     auth = useAuthStore(pinia)
   auth.user = user
@@ -39,17 +54,19 @@ async function setup({ user = null, products = [] } = {}) {
 beforeEach(() => {
   for (const spy of [motion.from, motion.fromTo, motion.to, motion.revert]) spy.mockClear()
   motion.reduced = false
+  slides = SLIDES
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  api.get.mockRestore?.()
 })
 
-it('without matchMedia it is a plain banner: three messages, dots to switch, no animation', async () => {
+it('without matchMedia it is a plain banner: the administrators\' slides, dots to switch, no animation', async () => {
   const wrapper = await setup()
   expect(wrapper.get('[data-promo]').attributes('aria-roledescription')).toBe('carousel')
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('post')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-1')
   expect(wrapper.findAll('[data-promo-point]').map((point) => point.text())).toEqual([
     'Chụp ảnh món đồ',
     'Đặt giá bạn muốn',
@@ -63,7 +80,7 @@ it('without matchMedia it is a plain banner: three messages, dots to switch, no 
   expect(dots).toHaveLength(3)
   expect(dots[0].attributes('aria-current')).toBe('true')
   await dots[1].trigger('click')
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('auction')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
   expect(wrapper.get('[data-promo-cta]').attributes('href')).toBe('/auctions')
   expect(wrapper.findAll('.promo-dot')[1].attributes('aria-current')).toBe('true')
   await wrapper.findAll('.promo-dot')[2].trigger('click')
@@ -85,20 +102,20 @@ it('with motion allowed GSAP animates it in and it moves on by itself, pausing o
   expect(motion.to).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ repeat: -1, yoyo: true }))
   await vi.advanceTimersByTimeAsync(5000)
   await flushPromises()
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('auction')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
   await wrapper.get('[data-promo]').trigger('mouseenter')
   await vi.advanceTimersByTimeAsync(10000)
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('auction')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
   await wrapper.get('[data-promo]').trigger('mouseleave')
   await vi.advanceTimersByTimeAsync(5000)
   await flushPromises()
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('safe')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-3')
   // Choosing a message restarts the wait, so it is not replaced a moment later.
   await vi.advanceTimersByTimeAsync(4000)
   await wrapper.findAll('.promo-dot')[1].trigger('click')
   await flushPromises()
   await vi.advanceTimersByTimeAsync(4000)
-  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('auction')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
   wrapper.unmount()
   wrappers.splice(0)
   expect(motion.revert).toHaveBeenCalled()
@@ -107,7 +124,7 @@ it('with motion allowed GSAP animates it in and it moves on by itself, pausing o
   motion.from.mockClear()
   const still = await setup()
   await vi.advanceTimersByTimeAsync(15000)
-  expect(still.get('[data-slide]').attributes('data-slide')).toBe('post')
+  expect(still.get('[data-slide]').attributes('data-slide')).toBe('slide-1')
   expect(motion.from).not.toHaveBeenCalled()
 })
 
@@ -182,4 +199,24 @@ it('advertises the listings between the messages: message, two listings, message
   await dots[2].trigger('click')
   expect(wrapper.find('.promo-compare').exists()).toBe(false)
   expect(wrapper.find('.promo-sticker').exists()).toBe(false)
+})
+
+it('a slide may open an address outside the site in a new tab, and with no slide and no listing there is no banner', async () => {
+  slides = [{ ...SLIDES[1], link: 'https://example.com/tet' }]
+  const wrapper = await setup()
+  const cta = wrapper.get('[data-promo-cta]')
+  expect(cta.element.tagName).toBe('A')
+  expect(cta.attributes('href')).toBe('https://example.com/tet')
+  expect(cta.attributes('target')).toBe('_blank')
+  slides = []
+  expect((await setup()).find('[data-promo]').exists()).toBe(false)
+})
+
+it('listings arriving later do not move the slide being read', async () => {
+  const wrapper = await setup()
+  await wrapper.findAll('.promo-dot')[1].trigger('click')
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
+  await wrapper.setProps({ products: [listing(1), listing(2)] })
+  expect(wrapper.get('[data-slide]').attributes('data-slide')).toBe('slide-2')
+  expect(wrapper.findAll('.promo-dot')[3].attributes('aria-current')).toBe('true')
 })

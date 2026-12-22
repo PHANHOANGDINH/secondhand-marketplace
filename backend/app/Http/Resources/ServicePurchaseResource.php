@@ -14,6 +14,7 @@ class ServicePurchaseResource extends JsonResource
         return ['id' => (string) $this->id, 'status' => $this->status, 'amount' => $this->amount, 'package' => $this->snapshot,
             'product' => $this->product ? ['id' => (string) $this->product->id, 'name' => $this->product->name, 'slug' => $this->product->slug] : null,
             'order_url' => $this->status === ServicePurchase::PENDING && $this->payment->expires_at->isFuture() ? $this->payment->order_url : null,
-            'paid_at' => $this->payment->paid_at?->toISOString(), 'created_at' => $this->created_at?->toISOString()];
+            'paid_at' => $this->payment->paid_at?->toISOString(), 'created_at' => $this->created_at?->toISOString(),
+            'refund' => $this->refund ? ['status' => $this->refund->status, 'method' => $this->refund->method, 'reason' => $this->refund->reason, 'refunded_at' => $this->refund->refunded_at?->toISOString()] : null];
     }
 }

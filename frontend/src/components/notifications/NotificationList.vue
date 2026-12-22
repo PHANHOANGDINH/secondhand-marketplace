@@ -25,6 +25,8 @@ const ACTION_LABELS = {
   DEPOSIT_RELEASED: 'Xem tài chính',
   SERVICE_ACTIVATED: 'Xem dịch vụ',
   SERVICE_ENDED: 'Xem dịch vụ',
+  SERVICE_REFUND_STARTED: 'Xem dịch vụ',
+  SERVICE_REFUNDED: 'Xem dịch vụ',
   SHOP_CLOSED: 'Xem tài chính',
   SHOP_REOPENED: 'Xem tài chính',
   VOUCHER_AWARDED: 'Xem mã giảm giá',

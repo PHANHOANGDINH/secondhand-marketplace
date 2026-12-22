@@ -199,6 +199,10 @@ class ProductService
             $locked->moderation_reason = $data['reason'];
             $locked->save();
             $this->audit->record($user, 'products', $locked->id, 'product.moderated', $from, $locked->status->value, $data['reason']);
+            if ($locked->status === ProductStatus::REJECTED) {
+                // Paid services of this listing that have not started are refunded (sent by services:run).
+                app(ServiceRefundService::class)->forRemovedListing($locked);
+            }
             if ($winnerClaim) {
                 app(AuctionNotificationService::class)->checkoutUnavailable($winnerClaim->setRelation('product', $locked));
             }

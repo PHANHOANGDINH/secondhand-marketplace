@@ -71,7 +71,9 @@ async function follow(id) {
       if (current !== revision) return
       if (purchase.status !== 'PENDING') {
         if (closeGatewayTab()) window.focus()
-        if (purchase.status === 'PAID') notice.value = `Đã thanh toán “${purchase.package.name}”.`
+        if (purchase.refund)
+          error.value = 'Đã nhận tiền nhưng không bật được dịch vụ. Sàn sẽ hoàn lại số tiền này cho bạn.'
+        else if (purchase.status === 'PAID') notice.value = `Đã thanh toán “${purchase.package.name}”.`
         else error.value = 'Lượt thanh toán không thành công. Bạn chưa bị trừ tiền cho dịch vụ này.'
         await load()
         return
@@ -196,6 +198,7 @@ onUnmounted(() => {
         :busy="buying"
         :disabled="Boolean(data.refusal)"
         @buy="buy"
+        @changed="load"
       />
 
       <section v-if="ended.length" class="workspace-panel" aria-labelledby="ended-title">
@@ -249,7 +252,11 @@ onUnmounted(() => {
                 <td>{{ row.product?.name || 'Cả gian hàng' }}</td>
                 <td class="text-end">{{ formatPrice(row.amount) }}</td>
                 <td>
-                  {{ purchaseStatusLabels[row.status] || 'Không xác định' }}
+                  {{
+                    row.refund && row.refund.status !== 'DONE'
+                      ? 'Đang hoàn tiền'
+                      : purchaseStatusLabels[row.status] || 'Không xác định'
+                  }}
                   <button
                     v-if="row.order_url"
                     type="button"

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Domain\FreeBumpRequest;
 use App\Http\Requests\Domain\ListingReportRequest;
 use App\Http\Requests\Domain\ShopIntroductionRequest;
 use App\Http\Requests\Domain\StoreServicePurchaseRequest;
@@ -15,6 +16,7 @@ use App\Models\ServicePackage;
 use App\Models\ServicePurchase;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\ListingBoostService;
 use App\Services\ListingStats;
 use App\Services\ServicePurchaseService;
 use App\Services\ShopService;
@@ -34,15 +36,16 @@ class SellerServiceController extends Controller
     public function index(Request $request, ListingStats $stats): JsonResponse
     {
         $shop = $this->shop($request->user());
-        $running = ListingBoost::where('shop_id', $shop->id)->whereIn('status', [ListingBoost::ACTIVE, ListingBoost::PAUSED])->with(['product', 'purchase'])->orderBy('starts_at')->orderBy('id')->get();
-        $ended = ListingBoost::where('shop_id', $shop->id)->where('status', ListingBoost::EXPIRED)->with(['product', 'purchase'])->latest('ends_at')->latest('id')->limit(20)->get();
+        $running = ListingBoost::where('shop_id', $shop->id)->whereIn('status', [ListingBoost::ACTIVE, ListingBoost::PAUSED])->with(['product', 'purchase.refund'])->orderBy('starts_at')->orderBy('id')->get();
+        $ended = ListingBoost::where('shop_id', $shop->id)->where('status', ListingBoost::EXPIRED)->with(['product', 'purchase.refund'])->latest('ends_at')->latest('id')->limit(20)->get();
         $boosts = $running->concat($ended);
         $effects = $stats->effects($boosts);
-        $purchases = ServicePurchase::where('shop_id', $shop->id)->with(['payment', 'product'])->latest('id')->limit(50)->get();
+        $purchases = ServicePurchase::where('shop_id', $shop->id)->with(['payment', 'product', 'refund'])->latest('id')->limit(50)->get();
 
         return response()->json(['data' => [
             'refusal' => ServicePurchaseService::refusal($shop),
-            'shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'slug' => $shop->slug, 'is_pro' => $shop->proBoosts()->exists(), 'cover_url' => $shop->coverUrl(), 'introduction' => $shop->introduction],
+            'shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'slug' => $shop->slug, 'is_pro' => $shop->proBoosts()->exists(), 'cover_url' => $shop->coverUrl(), 'introduction' => $shop->introduction,
+                'free_bumps' => ListingBoostService::freeBumps($shop)],
             'boosts' => $boosts->map(fn (ListingBoost $boost): array => [...(new ListingBoostResource($boost))->resolve($request), 'effect' => $effects[$boost->id] ?? null])->values(),
             'purchases' => ServicePurchaseResource::collection($purchases)->resolve($request),
         ]]);
@@ -66,6 +69,12 @@ class SellerServiceController extends Controller
         abort_unless($purchase->user_id === $request->user()->id, 404);
 
         return new ServicePurchaseResource($purchases->sync($purchase));
+    }
+
+    /** Dùng một lượt đẩy tin miễn phí của Cửa hàng Pro. */
+    public function freeBump(FreeBumpRequest $request, ListingBoostService $boosts): JsonResponse
+    {
+        return response()->json(['data' => ['free_bumps' => $boosts->freeBump($request->user(), $request->validated('product_id'))]]);
     }
 
     /** Lượt xem, lượt nhấp từng tin (Cửa hàng Pro). */

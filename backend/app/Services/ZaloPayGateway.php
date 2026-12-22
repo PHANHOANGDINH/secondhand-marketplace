@@ -97,6 +97,32 @@ class ZaloPayGateway
         return $this->send('query', $data);
     }
 
+    /** Hoàn được qua ZaloPay không: cấu hình đủ, và tiền đã đi qua ZaloPay của đúng ứng dụng này. */
+    public function canRefund(ServicePayment $payment): bool
+    {
+        $url = config('zalopay.refund_url');
+
+        return ctype_digit((string) config('zalopay.app_id')) && config('zalopay.key1') && $payment->gateway_transaction_id !== null
+            && $payment->gateway_app_id === (int) config('zalopay.app_id')
+            && in_array($url, ['https://sb-openapi.zalopay.vn/v2/refund', 'https://openapi.zalopay.vn/v2/refund'], true)
+            && ! (app()->isProduction() && str_contains($url, 'sb-openapi.'));
+    }
+
+    /**
+     * Yêu cầu ZaloPay hoàn tiền một lượt trả tiền dịch vụ.
+     *
+     * return_code 1: refunded, 3: being processed by ZaloPay, 2: refused. `$reference` (m_refund_id) is sent again
+     * unchanged after an unknown outcome, so ZaloPay never refunds twice.
+     */
+    public function refund(ServicePayment $payment, string $reference, string $amount, string $description): ?array
+    {
+        $data = ['app_id' => $payment->gateway_app_id, 'm_refund_id' => $reference, 'zp_trans_id' => $payment->gateway_transaction_id, 'amount' => self::amount($amount),
+            'timestamp' => now()->getTimestampMs(), 'description' => $description];
+        $data['mac'] = hash_hmac('sha256', implode('|', [$data['app_id'], $data['zp_trans_id'], $data['amount'], $data['description'], $data['timestamp']]), config('zalopay.key1'));
+
+        return $this->send('refund', $data);
+    }
+
     /** Gửi yêu cầu HTTP tới ZaloPay. */
     private function send(string $operation, array $data): ?array
     {

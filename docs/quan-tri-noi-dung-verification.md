@@ -72,7 +72,7 @@ Phần tiền đơn hàng cần chuyển cho gian hàng vẫn ở cuối trang. 
 - Lúc kiểm tra, máy chủ dev (cổng 8000) không chạy, nên API được gọi qua HTTP kernel của Laravel thay vì qua mạng.
 - Ảnh chụp dùng API giả lập, không dùng dữ liệu thật.
 
-## Câu hỏi còn mở
+## Câu hỏi đã được trả lời
 
-1. Thông báo chỉ hiện một dòng (dòng mới nhất còn hạn). Có cần hiện nhiều dòng cùng lúc không?
-2. Trình soạn thảo chưa hỗ trợ chèn ảnh vào trang thông tin. Có cần không?
+1. Giữ một dòng thông báo; đã thêm mức ưu tiên (xem `docs/dich-vu-bo-sung-verification.md`).
+2. Chèn ảnh vào trang thông tin: chưa làm, ghi ở phần hạn chế của `docs/dich-vu-bo-sung-verification.md`.

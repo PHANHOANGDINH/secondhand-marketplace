@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ProductStatus;
 use App\Enums\ServicePackageType;
 use App\Enums\ShopStatus;
 use App\Models\ListingBoost;
@@ -25,7 +26,7 @@ use Illuminate\Support\Str;
  */
 class ServicePurchaseService
 {
-    public function __construct(private ZaloPayGateway $gateway, private ListingBoostService $boosts, private AuditService $audit, private ShopNotifier $notifier) {}
+    public function __construct(private ZaloPayGateway $gateway, private ListingBoostService $boosts, private AuditService $audit, private ShopNotifier $notifier, private ServiceRefundService $refunds) {}
 
     /** Vì sao gian hàng chưa mua được dịch vụ (null: mua được). */
     public static function refusal(Shop $shop): ?string
@@ -141,8 +142,9 @@ class ServicePurchaseService
     /**
      * Ghi nhận tiền đã về và bật dịch vụ (một lần cho mỗi lượt mua).
      *
-     * Money that arrives always gives the service, even after the attempt expired; for a shop sanctioned meanwhile it
-     * starts paused.
+     * Money that arrives gives the service, even after the attempt expired; for a shop sanctioned meanwhile it starts
+     * paused. When the service can no longer be given (the listing was taken down or deleted, the shop is gone), the
+     * platform refunds it instead (ServiceRefundService, sent by services:run).
      */
     private function confirm(ServicePayment $payment, array $data): int
     {
@@ -166,6 +168,14 @@ class ServicePurchaseService
                 $locked->forceFill(['status' => ServicePayment::PAID, 'paid_at' => now(), 'gateway_transaction_id' => (string) $transaction, 'order_url' => null])->save();
                 $purchase->forceFill(['status' => ServicePurchase::PAID])->save();
                 $this->audit->record($owner, 'service_purchases', $purchase->id, 'service.paid', $from, ServicePurchase::PAID, $locked->transaction_reference.' '.$locked->amount);
+                $missing = $this->missing($purchase, $shop);
+                if ($missing !== null) {
+                    $this->refunds->paidButNotGiven($purchase, $locked, 'Đã nhận tiền nhưng không bật được dịch vụ: '.$missing);
+                    $this->notifier->owner($shop, 'SERVICE_REFUND_STARTED', 'service-refund-started|'.$purchase->id,
+                        'Đã nhận '.Money::vnd($purchase->amount).' nhưng không bật được dịch vụ "'.$purchase->snapshot['name'].'": '.$missing.' Sàn sẽ hoàn lại số tiền này.', '/seller/services');
+
+                    return 1;
+                }
                 $boost = $this->boosts->activate($purchase, $shop);
                 $this->notifier->owner($shop, 'SERVICE_ACTIVATED', 'service-activated|'.$purchase->id, $this->activated($purchase, $boost), '/seller/services');
 
@@ -177,6 +187,21 @@ class ServicePurchaseService
             }
             throw $exception;
         }
+    }
+
+    /** Vì sao không bật được dịch vụ của lượt mua đã trả tiền (null: bật được). */
+    private function missing(ServicePurchase $purchase, Shop $shop): ?string
+    {
+        if ($shop->trashed()) {
+            return 'gian hàng đã đóng.';
+        }
+        $product = $purchase->product_id ? Product::withTrashed()->whereKey($purchase->product_id)->lockForUpdate()->first() : null;
+
+        return match (true) {
+            $purchase->product_id !== null && ($product === null || $product->trashed()) => 'tin đã bị xóa.',
+            $product?->status === ProductStatus::REJECTED => 'tin đã bị quản trị viên gỡ.',
+            default => null,
+        };
     }
 
     private function activated(ServicePurchase $purchase, ListingBoost $boost): string

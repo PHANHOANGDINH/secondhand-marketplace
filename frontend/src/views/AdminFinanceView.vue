@@ -9,6 +9,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import LedgerTable from '../components/LedgerTable.vue'
 import ServiceRevenue from '../components/admin/ServiceRevenue.vue'
+import ServicePurchases from '../components/admin/ServicePurchases.vue'
 
 // Selling is free: the platform earns from the listing services sellers buy (top), and it holds the ZaloPay money of each shop and transfers all of it. Here an administrator sees
 // what is still to transfer and records each bank transfer.
@@ -75,6 +76,7 @@ onMounted(load)
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <template v-if="data">
       <ServiceRevenue v-if="data.services" :report="data.services" />
+      <ServicePurchases :month="month" @refunded="load" />
       <h2 class="h5 mt-5">Tiền đơn hàng sàn giữ hộ</h2>
       <div class="finance-kpis">
         <LteSmallBox

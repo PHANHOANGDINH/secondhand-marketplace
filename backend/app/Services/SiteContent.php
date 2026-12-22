@@ -39,11 +39,11 @@ class SiteContent
             ->map(fn ($rows, $group): array => ['group' => (string) $group, 'items' => $rows->map(fn (FaqItem $row): array => ['id' => (string) $row->id, 'question' => $row->question, 'answer' => $row->answer])->values()->all()])->values()->all());
     }
 
-    /** Dòng thông báo và banner đang trong thời gian hiển thị. */
+    /** Dòng thông báo (một dòng: mức ưu tiên cao nhất, cùng mức thì mới nhất) và banner đang trong thời gian hiển thị. */
     public function site(): array
     {
         $rows = Cache::rememberForever('content.site', fn (): array => [
-            'announcements' => SiteAnnouncement::where('is_active', true)->latest('id')->get()->map(fn (SiteAnnouncement $row): array => ['id' => (string) $row->id, 'message' => $row->message, 'link' => $row->link, ...self::dates($row)])->all(),
+            'announcements' => SiteAnnouncement::where('is_active', true)->orderByDesc('priority')->latest('id')->get()->map(fn (SiteAnnouncement $row): array => ['id' => (string) $row->id, 'message' => $row->message, 'link' => $row->link, ...self::dates($row)])->all(),
             'banners' => HomeBanner::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get()->map(fn (HomeBanner $row): array => ['id' => (string) $row->id, 'title' => $row->title, 'image_url' => $row->imageUrl(), 'link' => $row->link, ...self::dates($row)])->all(),
         ]);
         $now = now()->toISOString();

@@ -1,4 +1,4 @@
-<!-- Quản lý nội dung: dòng thông báo trên đầu mọi trang (luôn có hạn). -->
+<!-- Quản lý nội dung: dòng thông báo trên đầu mọi trang (luôn có hạn, có mức ưu tiên). -->
 <script setup>
 import '../../../styles/content-admin.css'
 import { fromLocalInput, scheduleState, toLocalInput, useContentSection } from '../../../composables/useContentSection'
@@ -9,15 +9,15 @@ import StatusBadge from '../../ui/StatusBadge.vue'
 import FormErrors from './FormErrors.vue'
 import ScheduleFields from './ScheduleFields.vue'
 const { rows, editing, form, busy, error, errors, success, open, close, save, remove } = useContentSection('announcements', {
-  blank: () => ({ message: '', link: '', starts_at: '', ends_at: '', is_active: true }),
+  blank: () => ({ message: '', link: '', priority: 0, starts_at: '', ends_at: '', is_active: true }),
   toForm: (row) => ({ ...row, link: row.link || '', starts_at: toLocalInput(row.starts_at), ends_at: toLocalInput(row.ends_at) }),
-  toData: (form) => ({ message: form.message.trim(), link: form.link.trim() || null, starts_at: fromLocalInput(form.starts_at), ends_at: fromLocalInput(form.ends_at), is_active: form.is_active }),
+  toData: (form) => ({ message: form.message.trim(), link: form.link.trim() || null, priority: Number(form.priority) || 0, starts_at: fromLocalInput(form.starts_at), ends_at: fromLocalInput(form.ends_at), is_active: form.is_active }),
 })
 </script>
 <template>
   <div>
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <p class="content-hint">Một dòng ở đầu mọi trang. Khi nhiều thông báo cùng hiệu lực, thông báo mới nhất được hiện.</p>
+      <p class="content-hint">Một dòng ở đầu mọi trang. Khi nhiều thông báo cùng hiệu lực, thông báo có mức ưu tiên cao hơn được hiện; cùng mức thì thông báo mới nhất.</p>
       <button type="button" class="btn btn-primary" data-new-announcement @click="open()">Thêm thông báo</button>
     </div>
     <DomainFeedback :busy="busy && !rows" :error="editing ? '' : error" :success="success" />
@@ -30,6 +30,11 @@ const { rows, editing, form, busy, error, errors, success, open, close, save, re
       <div>
         <label class="form-label" for="announcement-link">Liên kết "Xem chi tiết"</label>
         <input id="announcement-link" v-model="form.link" class="form-control" maxlength="500" placeholder="/help hoặc https://…" />
+      </div>
+      <div>
+        <label class="form-label" for="announcement-priority">Mức ưu tiên (0–10)</label>
+        <input id="announcement-priority" v-model.number="form.priority" type="number" min="0" max="10" class="form-control w-auto" required />
+        <p class="content-hint mt-1">Số lớn hơn hiện trước.</p>
       </div>
       <ScheduleFields
         v-model:starts="form.starts_at"
@@ -50,7 +55,9 @@ const { rows, editing, form, busy, error, errors, success, open, close, save, re
       <li v-for="row in rows" :key="row.id" class="content-row" :data-announcement="row.id">
         <div class="content-row-main">
           <strong>{{ row.message }}</strong>
-          <span class="content-row-meta">Hết hạn {{ moment(row.ends_at) }}{{ row.link ? ` · ${row.link}` : '' }}</span>
+          <span class="content-row-meta"
+            >Ưu tiên {{ row.priority ?? 0 }} · Hết hạn {{ moment(row.ends_at) }}{{ row.link ? ` · ${row.link}` : '' }}</span
+          >
         </div>
         <div class="content-row-actions">
           <StatusBadge :status="scheduleState(row).tone === 'success' ? 'ACTIVE' : 'HIDDEN'" :label="scheduleState(row).label" />

@@ -166,10 +166,16 @@ class SiteContentTest extends TestCase
         $this->patchJson(self::API.'packages/'.$row['id'], [...$change, 'type' => 'BUMP', 'expected_updated_at' => $row['updated_at']])->assertJsonValidationErrors('type');
         $this->assertStringContainsString('price: "100000.00" → "90000', AuditLog::where('action', 'content.updated')->sole()->reason);
         foreach ([[['price' => '0'], 'price'], [['price' => '1000.50'], 'price'], [['price' => '-5000'], 'price'], [['duration_days' => null], 'duration_days'], [['bump_count' => 3], 'bump_count'], [['type' => 'FREE'], 'type'],
-            [['type' => 'BUMP'], 'bump_count'], [['type' => 'BUMP', 'bump_count' => 3, 'duration_days' => null], 'duration_days']] as [$bad, $field]) {
+            [['type' => 'BUMP'], 'bump_count'], [['type' => 'BUMP', 'bump_count' => 3, 'duration_days' => null], 'duration_days'],
+            [['free_bumps_per_month' => 5], 'free_bumps_per_month'], [['type' => 'PRO_SHOP'], 'free_bumps_per_month'], [['type' => 'PRO_SHOP', 'free_bumps_per_month' => 101], 'free_bumps_per_month']] as [$bad, $field]) {
             $this->postJson(self::API.'packages', $this->package($bad))->assertJsonValidationErrors($field);
         }
         $this->postJson(self::API.'packages', $this->package(['type' => 'BUMP', 'bump_count' => 1, 'duration_days' => null]))->assertCreated();
+        // A Pro shop package says how many free bumps a month it gives; the first one gives 5, administrators change it.
+        $pro = ServicePackage::where('code', 'PRO_30')->firstOrFail();
+        $this->assertSame(5, $pro->free_bumps_per_month);
+        $this->patchJson(self::API.'packages/'.$pro->id, ['name' => $pro->name, 'price' => '199000', 'duration_days' => 30, 'free_bumps_per_month' => 8, 'benefits' => $pro->benefits, 'is_active' => true, 'sort_order' => 60,
+            'expected_updated_at' => $pro->updated_at->toISOString()])->assertOk()->assertJsonPath('data.free_bumps_per_month', 8);
         // On sale to sellers at once, the hidden one is not.
         $seller = User::factory()->create();
         Shop::factory()->create(['owner_id' => $seller->id, 'status' => ShopStatus::ACTIVE]);
@@ -221,6 +227,21 @@ class SiteContentTest extends TestCase
         $this->deleteJson(self::API.'announcements/'.$row['id'])->assertNoContent();
         $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement', null);
         $this->assertSame([0, 1], [SiteAnnouncement::count(), AuditLog::where('action', 'content.deleted')->count()]);
+    }
+
+    public function test_one_announcement_shows_the_highest_priority_then_the_newest(): void
+    {
+        $base = ['link' => null, 'is_active' => true, 'ends_at' => now()->addDay()->toISOString()];
+        $this->postJson(self::API.'announcements', [...$base, 'message' => 'Quan trọng', 'priority' => 5])->assertCreated()->assertJsonPath('data.priority', 5);
+        $this->postJson(self::API.'announcements', [...$base, 'message' => 'Mới hơn nhưng thường'])->assertCreated()->assertJsonPath('data.priority', 0);
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement.message', 'Quan trọng');
+        $this->postJson(self::API.'announcements', [...$base, 'message' => 'Cùng mức, mới nhất', 'priority' => 5])->assertCreated();
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement.message', 'Cùng mức, mới nhất');
+        $this->postJson(self::API.'announcements', [...$base, 'message' => 'Quá mức', 'priority' => 11])->assertJsonValidationErrors('priority');
+        // An urgent one that has not started yet does not hide the one running now.
+        $this->postJson(self::API.'announcements', [...$base, 'message' => 'Khẩn, ngày mai', 'priority' => 10, 'starts_at' => now()->addHours(12)->toISOString()])->assertCreated();
+        $this->getJson('/api/v1/content/site')->assertJsonPath('data.announcement.message', 'Cùng mức, mới nhất');
+        $this->assertSame(['Khẩn, ngày mai', 'Cùng mức, mới nhất', 'Quan trọng', 'Mới hơn nhưng thường'], array_column($this->getJson(self::API.'announcements')->json('data'), 'message'));
     }
 
     public function test_questions_are_grouped_and_edited(): void

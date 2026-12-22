@@ -1,7 +1,7 @@
-<!-- Người bán: gói Cửa hàng Pro (mua, ảnh bìa, giới thiệu, báo cáo theo tin). -->
+<!-- Người bán: gói Cửa hàng Pro (mua, ảnh bìa, giới thiệu, báo cáo theo tin, lượt đẩy tin miễn phí mỗi tháng). -->
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { getListingReport, removeCover, saveIntroduction, uploadCover } from '../../api/service.api'
+import { freeBump, getListingReport, removeCover, saveIntroduction, uploadCover } from '../../api/service.api'
 import { shrinkPicture } from '../../api/profile.api'
 import { useFeedback } from '../../composables/useFeedback'
 import { benefitLines, packageLength, payLabel } from '../../composables/servicePresentation'
@@ -15,7 +15,7 @@ const props = defineProps({
   busy: Boolean,
   disabled: Boolean,
 })
-defineEmits(['buy'])
+const emit = defineEmits(['buy', 'changed'])
 const cover = ref(props.shop.cover_url),
   introduction = ref(props.shop.introduction || ''),
   days = ref(30),
@@ -23,6 +23,25 @@ const cover = ref(props.shop.cover_url),
   input = ref(null)
 const { busy: saving, error, errors, success, run } = useFeedback()
 const rows = computed(() => report.value?.listings || [])
+// Free bumps of this Vietnam month (null when the Pro shop is not running); unused ones do not carry over.
+const free = ref(props.shop.free_bumps || null)
+const bumping = ref('')
+watch(
+  () => props.shop.free_bumps,
+  (value) => {
+    free.value = value || null
+  },
+)
+const bump = (row) =>
+  run(async () => {
+    bumping.value = row.id
+    try {
+      free.value = await freeBump(row.id)
+      emit('changed')
+    } finally {
+      bumping.value = ''
+    }
+  }, `Đã đẩy tin “${row.name}” lên đầu.`)
 watch(
   () => props.shop,
   (shop) => {
@@ -61,6 +80,9 @@ const clearCover = () =>
       <article v-for="item in packages" :key="item.id" class="pro-package" :data-package="item.code">
         <h3>{{ item.name }}</h3>
         <ul>
+          <li v-if="item.free_bumps_per_month" data-package-free-bumps>
+            <AppIcon name="check" :size="16" />Kèm {{ item.free_bumps_per_month }} lượt đẩy tin miễn phí mỗi tháng
+          </li>
           <li v-for="line in benefitLines(item.benefits)" :key="line">
             <AppIcon name="check" :size="16" />{{ line }}
           </li>
@@ -125,6 +147,13 @@ const clearCover = () =>
           </button>
         </form>
       </div>
+      <p v-if="free" class="pro-free" data-free-bumps>
+        <AppIcon name="bolt" :size="18" />
+        <span
+          >Lượt đẩy tin miễn phí tháng này: còn <strong>{{ free.left }}/{{ free.allowance }}</strong>. Lượt chưa dùng không
+          cộng dồn sang tháng sau.</span
+        >
+      </p>
       <div class="pro-report-head">
         <h3 class="m-0">Lượt xem và lượt nhấp theo tin</h3>
         <label class="visually-hidden" for="pro-days">Khoảng thời gian</label>
@@ -141,6 +170,7 @@ const clearCover = () =>
               <th scope="col">Tin đăng</th>
               <th scope="col" class="text-end">Lượt xem</th>
               <th scope="col" class="text-end">Lượt nhấp</th>
+              <th v-if="free" scope="col"><span class="visually-hidden">Đẩy tin miễn phí</span></th>
             </tr>
           </thead>
           <tbody>
@@ -148,6 +178,18 @@ const clearCover = () =>
               <td>{{ row.name }}</td>
               <td class="text-end">{{ row.views.toLocaleString('vi-VN') }}</td>
               <td class="text-end">{{ row.clicks.toLocaleString('vi-VN') }}</td>
+              <td v-if="free" class="text-end">
+                <button
+                  v-if="row.status === 'ACTIVE'"
+                  type="button"
+                  class="btn btn-sm btn-outline-primary text-nowrap"
+                  :disabled="saving || free.left < 1"
+                  :data-free-bump="row.id"
+                  @click="bump(row)"
+                >
+                  {{ bumping === row.id ? 'Đang đẩy…' : 'Đẩy miễn phí' }}
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -157,6 +199,16 @@ const clearCover = () =>
   </section>
 </template>
 <style scoped>
+.pro-free {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
 .pro-packages {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));

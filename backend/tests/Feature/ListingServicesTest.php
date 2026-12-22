@@ -13,6 +13,7 @@ use App\Models\Report;
 use App\Models\ServicePackage;
 use App\Models\ServicePayment;
 use App\Models\ServicePurchase;
+use App\Models\ServiceRefund;
 use App\Models\Shop;
 use App\Models\User;
 use App\Services\ListingBoostService;
@@ -48,7 +49,7 @@ class ListingServicesTest extends TestCase
         $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create',
-            'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.service_redirect_url' => 'http://localhost:5173/seller/services', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
+            'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.refund_url' => 'https://sb-openapi.zalopay.vn/v2/refund', 'zalopay.service_redirect_url' => 'http://localhost:5173/seller/services', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
         $this->gateway();
         $this->travelTo(now()->startOfSecond());
         $this->seller = User::factory()->create();
@@ -56,11 +57,33 @@ class ListingServicesTest extends TestCase
         $this->category = Category::factory()->create();
     }
 
-    private function gateway(array $query = ['return_code' => 3, 'is_processing' => true], array $create = ['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/openinapp?token=service']): void
+    private function gateway(array $query = ['return_code' => 3, 'is_processing' => true], array $create = ['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/openinapp?token=service'],
+        array $refund = ['return_code' => 1, 'return_message' => 'Giao dịch thành công', 'refund_id' => 990001]): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(['*/v2/create' => Http::response($create), '*/v2/query' => Http::response($query)]);
+        Http::fake(['*/v2/create' => Http::response($create), '*/v2/query' => Http::response($query), '*/v2/refund' => Http::response($refund)]);
+    }
+
+    /** Yêu cầu hoàn tiền đã gửi ZaloPay. */
+    private function refundCalls(): int
+    {
+        return count(Http::recorded(fn ($request) => str_ends_with($request->url(), '/v2/refund')));
+    }
+
+    private function admin(): User
+    {
+        $admin = User::factory()->create(['role' => 'ADMIN']);
+        $this->login($admin);
+
+        return $admin;
+    }
+
+    private function refund(ListingBoost|ServicePurchase $what, array $over = []): TestResponse
+    {
+        $purchase = $what instanceof ListingBoost ? $what->purchase : $what;
+
+        return $this->postJson("/api/v1/admin/service-purchases/{$purchase->id}/refund", ['expected_status' => 'PAID', 'reason' => 'Người bán mua nhầm gói', ...$over]);
     }
 
     private function login(User $user): void
@@ -277,6 +300,22 @@ class ListingServicesTest extends TestCase
         $product->update(['status' => 'ACTIVE']);
         $this->artisan('services:run');
         $this->assertSame(1, $boost->fresh()->remaining_bumps);
+    }
+
+    public function test_a_bump_renews_a_listing_and_newer_listings_pass_it_again(): void
+    {
+        $old = $this->listing(['created_at' => now()->subDays(9)]);
+        $middle = $this->listing(['created_at' => now()->subDays(2)]);
+        $this->travel(1)->minutes();
+        $this->buy('BUMP_1', $old);
+        $this->assertSame([$old->id, $middle->id], $this->ids(['category' => $this->category->id]));
+        // Posted after the bump: in front of it, as any newer listing.
+        $this->travel(1)->hours();
+        $newest = $this->listing(['created_at' => now()]);
+        $this->assertSame([$newest->id, $old->id, $middle->id], $this->ids(['category' => $this->category->id]));
+        // No time limit: weeks later the bump still counts as the moment it was renewed.
+        $this->travel(30)->days();
+        $this->assertSame([$newest->id, $old->id, $middle->id], $this->ids());
     }
 
     public function test_priority_leads_then_the_last_bump_then_the_newest_within_the_filters(): void
@@ -498,5 +537,156 @@ class ListingServicesTest extends TestCase
         $this->buy('PRO_30');
         $this->assertDatabaseCount('seller_ledger_entries', 0);
         $this->assertSame(0, DB::table('payments')->where('method', PaymentMethod::ZALOPAY)->count());
+    }
+
+    public function test_an_administrator_refunds_a_service_not_started_once_through_zalopay(): void
+    {
+        $product = $this->listing();
+        $running = $this->buy('PRIORITY_3', $product);
+        $queued = $this->buy('PRIORITY_3', $product);
+        $after = $this->buy('PRIORITY_7', $product);
+        $this->assertAt(now()->addDays(3), $queued->starts_at);
+        $this->assertAt(now()->addDays(6), $after->fresh()->starts_at);
+        $this->login($this->seller);
+        $this->refund($queued)->assertForbidden();
+        $admin = $this->admin();
+        $this->refund($queued, ['reason' => ''])->assertJsonValidationErrors('reason');
+        $this->refund($queued, ['expected_status' => 'PENDING'])->assertConflict();
+        $this->refund($running)->assertConflict()->assertJsonPath('message', 'Dịch vụ đã chạy nên không hoàn tiền.');
+        $this->assertSame(0, $this->refundCalls());
+
+        $this->refund($queued)->assertOk()->assertJsonPath('data.purchase_status', 'REFUNDED')->assertJsonPath('data.refund.status', 'DONE')->assertJsonPath('data.refund.method', 'ZALOPAY');
+        $payment = $queued->purchase->payment;
+        Http::assertSent(function ($request) use ($payment): bool {
+            if (! str_ends_with($request->url(), '/v2/refund')) {
+                return false;
+            }
+            $mac = hash_hmac('sha256', implode('|', [$request['app_id'], $request['zp_trans_id'], $request['amount'], $request['description'], $request['timestamp']]), config('zalopay.key1'));
+
+            return $request['zp_trans_id'] === $payment->gateway_transaction_id && $request['amount'] == 30000 && hash_equals($mac, $request['mac'])
+                && preg_match('/^\d{6}_123456_DV\d+$/', $request['m_refund_id']) === 1;
+        });
+        // Repeated: nothing more is refunded.
+        $this->refund($queued)->assertOk()->assertJsonPath('data.purchase_status', 'REFUNDED');
+        $this->refund($queued, ['expected_status' => 'REFUNDED'])->assertOk();
+        $this->assertSame(1, $this->refundCalls());
+        $this->assertSame([ListingBoost::EXPIRED, ServicePurchase::REFUNDED], [$queued->fresh()->status, $queued->purchase->fresh()->status]);
+        // The service queued after it moves forward by its length; the running one goes on.
+        $this->assertAt(now()->addDays(3), $after->fresh()->starts_at);
+        $this->assertSame(ListingBoost::ACTIVE, $running->fresh()->status);
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'SERVICE_REFUNDED')->count());
+        $log = AuditLog::where('action', 'service.refunded')->sole();
+        $this->assertSame([$admin->id, 'PAID', 'REFUNDED'], [$log->actor_id, $log->from_status, $log->to_status]);
+        // Refunded money is not revenue.
+        $this->getJson('/api/v1/admin/finance')->assertJsonPath('data.services.revenue', '90000.00');
+        $rows = collect($this->getJson('/api/v1/admin/service-purchases')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame([false, true], [$rows[(string) $running->service_purchase_id]['refundable'], $rows[(string) $after->service_purchase_id]['refundable']]);
+        $this->assertSame('DONE', $rows[(string) $queued->service_purchase_id]['refund']['status']);
+        $this->login($this->seller);
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.purchases.1.status', 'REFUNDED')->assertJsonPath('data.purchases.1.refund.status', 'DONE');
+    }
+
+    public function test_a_bump_is_refunded_only_before_its_first_bump_and_without_zalopay_it_is_paid_back_by_hand(): void
+    {
+        $product = $this->listing();
+        $bumped = $this->buy('BUMP_3', $product);
+        // Paid while the listing is hidden: the bump waits for it to be on sale again.
+        $id = $this->order('BUMP_1', $product)->assertCreated()->json('data.id');
+        $product->update(['status' => 'HIDDEN']);
+        $this->zalopayCalls(ServicePurchase::findOrFail($id))->assertJsonPath('return_code', 1);
+        $waiting = ListingBoost::where('service_purchase_id', $id)->firstOrFail();
+        $this->assertSame(1, $waiting->remaining_bumps);
+        $this->admin();
+        $this->refund($bumped)->assertConflict();
+        config(['zalopay.refund_url' => null]);
+        $this->refund($waiting)->assertUnprocessable();
+        $this->assertSame(1, $waiting->fresh()->remaining_bumps);
+        $this->refund($waiting, ['manual' => true])->assertOk()->assertJsonPath('data.refund.method', 'MANUAL')->assertJsonPath('data.refund.status', 'DONE');
+        $this->assertSame(0, $this->refundCalls());
+        $this->assertSame([ListingBoost::EXPIRED, 0], [$waiting->fresh()->status, $waiting->fresh()->remaining_bumps]);
+        // Back on sale: the refunded bump is never made.
+        $product->update(['status' => 'ACTIVE']);
+        $this->travel(2)->days();
+        $this->artisan('services:run');
+        $this->assertSame(0, $waiting->fresh()->remaining_bumps);
+        $this->assertSame(1, $bumped->fresh()->remaining_bumps);
+    }
+
+    public function test_money_for_a_listing_taken_down_meanwhile_is_refunded_by_the_platform(): void
+    {
+        $product = $this->listing();
+        $id = $this->order('HIGHLIGHT_7', $product)->assertCreated()->json('data.id');
+        $this->admin();
+        $this->patchJson("/api/v1/admin/products/{$product->id}/status", ['expected_status' => 'ACTIVE', 'status' => 'REJECTED', 'reason' => 'Hàng cấm'])->assertOk();
+        $purchase = ServicePurchase::findOrFail($id);
+        $this->zalopayCalls($purchase)->assertJsonPath('return_code', 1);
+        $this->zalopayCalls($purchase)->assertJsonPath('return_code', 2);
+        $this->assertSame([0, ServicePurchase::PAID, ServiceRefund::PENDING], [ListingBoost::count(), $purchase->fresh()->status, ServiceRefund::sole()->status]);
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'SERVICE_REFUND_STARTED')->count());
+        // ZaloPay refuses once: tried again later with a new m_refund_id, then it is done.
+        $this->gateway(refund: ['return_code' => 2, 'return_message' => 'Giao dịch thất bại']);
+        $this->artisan('services:run')->assertSuccessful();
+        $refund = ServiceRefund::sole();
+        $this->assertSame([ServiceRefund::FAILED, null, 1], [$refund->status, $refund->refund_reference, $refund->attempts]);
+        $this->artisan('services:run');
+        $this->assertSame(0, $this->refundCalls() - 1);
+        $this->gateway(refund: ['return_code' => 3, 'return_message' => 'Đang xử lý']);
+        $this->travel(11)->minutes();
+        $this->artisan('services:run');
+        $refund->refresh();
+        $this->assertSame([ServiceRefund::DONE, 2, 'ZaloPay đang xử lý'], [$refund->status, $refund->attempts, $refund->gateway_message]);
+        $this->assertStringEndsWith('R2', $refund->refund_reference);
+        $this->assertNull($refund->requested_by);
+        $this->assertSame(ServicePurchase::REFUNDED, $purchase->fresh()->status);
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'SERVICE_REFUNDED')->count());
+        $this->artisan('services:run');
+        $this->assertSame(1, $this->refundCalls());
+    }
+
+    public function test_taking_a_listing_down_refunds_only_its_services_not_started(): void
+    {
+        $product = $this->listing();
+        $running = $this->buy('PRIORITY_3', $product);
+        $queued = $this->buy('PRIORITY_7', $product);
+        $bump = $this->buy('BUMP_3', $product);
+        $this->admin();
+        $this->patchJson("/api/v1/admin/products/{$product->id}/status", ['expected_status' => 'ACTIVE', 'status' => 'REJECTED', 'reason' => 'Hàng cấm'])->assertOk();
+        $this->assertSame([ListingBoost::EXPIRED, ListingBoost::ACTIVE, ListingBoost::ACTIVE], [$queued->fresh()->status, $running->fresh()->status, $bump->fresh()->status]);
+        $this->artisan('services:run');
+        $this->assertSame([ServicePurchase::REFUNDED, ServicePurchase::PAID, ServicePurchase::PAID], [$queued->purchase->fresh()->status, $running->purchase->fresh()->status, $bump->purchase->fresh()->status]);
+        $this->assertSame(1, ServiceRefund::count());
+        $this->assertSame(1, $this->refundCalls());
+    }
+
+    public function test_a_pro_shop_gets_free_bumps_each_month_that_do_not_carry_over(): void
+    {
+        $this->travelTo(now()->setTimezone('Asia/Ho_Chi_Minh')->setDate(2026, 12, 10)->setTime(12, 0)->utc());
+        $product = $this->listing(['created_at' => now()->subDays(5)]);
+        $newer = $this->listing(['created_at' => now()->subDay()]);
+        $this->login($this->seller);
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $product->id])->assertConflict();
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps', null);
+        $this->buy('PRO_30');
+        // A later change of the package does not change what was bought.
+        $this->package('PRO_30')->update(['free_bumps_per_month' => 8]);
+        $this->login($this->seller);
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps', ['month' => '2026-12', 'allowance' => 5, 'used' => 0, 'left' => 5]);
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $product->id])->assertOk()->assertJsonPath('data.free_bumps.left', 4);
+        $this->assertSame([$product->id, $newer->id], $this->ids(['category' => $this->category->id]));
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $this->listing([], Shop::factory()->create())->id])->assertUnprocessable();
+        $hidden = $this->listing(['status' => 'HIDDEN']);
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $hidden->id])->assertConflict();
+        foreach (range(1, 4) as $ignored) {
+            $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $newer->id])->assertOk();
+        }
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $newer->id])->assertConflict()->assertJsonPath('message', 'Bạn đã dùng hết lượt đẩy miễn phí của tháng này.');
+        $this->assertSame(5, AuditLog::where('action', 'boost.free_bump')->count());
+        // A new month (Vietnam time): 5 again, the unused ones of before are not added.
+        $this->travelTo(now()->setTimezone('Asia/Ho_Chi_Minh')->setDate(2027, 1, 1)->setTime(0, 5)->utc());
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps.left', 5)->assertJsonPath('data.shop.free_bumps.month', '2027-01');
+        // Once the Pro shop is over there are none.
+        $this->travel(30)->days();
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps', null);
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $product->id])->assertConflict();
     }
 }

@@ -6,6 +6,8 @@ return [
     'key2' => env('ZALOPAY_KEY2'),
     'create_url' => env('ZALOPAY_CREATE_URL', 'https://sb-openapi.zalopay.vn/v2/create'),
     'query_url' => env('ZALOPAY_QUERY_URL', 'https://sb-openapi.zalopay.vn/v2/query'),
+    // Refunds of listing services; any other value means refunds are recorded by hand.
+    'refund_url' => env('ZALOPAY_REFUND_URL', 'https://sb-openapi.zalopay.vn/v2/refund'),
     // Where ZaloPay sends the buyer back: the frontend result page (it re-checks the status with the server).
     // ZALOPAY_RETURN_URL is the older name and still read.
     'redirect_url' => env('ZALOPAY_REDIRECT_URL') ?: (env('ZALOPAY_RETURN_URL') ?: rtrim(explode(',', (string) env('FRONTEND_URLS', 'http://localhost:5173'))[0], '/').'/payment/result'),

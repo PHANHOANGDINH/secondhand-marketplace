@@ -23,7 +23,7 @@ const product = (id, over = {}) => ({
 })
 const packages = [
   { id: '1', code: 'BUMP_3', name: 'Gói đẩy 3 lần', type: 'BUMP', price: '25000.00', duration_days: 3, bump_count: 3, benefits: 'Lên đầu danh mục\nTự đẩy lại' },
-  { id: '2', code: 'PRO_30', name: 'Cửa hàng Pro 30 ngày', type: 'PRO_SHOP', price: '199000.00', duration_days: 30, bump_count: null, benefits: 'Ảnh bìa' },
+  { id: '2', code: 'PRO_30', name: 'Cửa hàng Pro 30 ngày', type: 'PRO_SHOP', price: '199000.00', duration_days: 30, bump_count: null, free_bumps_per_month: 5, benefits: 'Ảnh bìa' },
 ]
 const overview = (over = {}) => ({
   refusal: null,
@@ -35,7 +35,7 @@ const overview = (over = {}) => ({
 let services, posted
 const respond = (url) => {
   if (url.endsWith('seller/services/packages')) return packages
-  if (url.endsWith('seller/services/report')) return { days: 30, listings: [{ id: '5', name: 'Món 5', views: 12, clicks: 4 }] }
+  if (url.endsWith('seller/services/report')) return { days: 30, listings: [{ id: '5', name: 'Món 5', status: 'ACTIVE', views: 12, clicks: 4 }, { id: '6', name: 'Món 6', status: 'HIDDEN', views: 0, clicks: 0 }] }
   if (url.endsWith('seller/services')) return services
   if (url.endsWith('seller/products')) return [product(5), product(6)]
   return []
@@ -188,6 +188,37 @@ it('shows the cover, the label and the introduction on a Pro shop page', async (
   expect(wrapper.get('[data-shop-cover]').attributes('src')).toBe('http://x/a.jpg')
   expect(wrapper.get('[data-pro-shop]').text()).toBe('Cửa hàng Pro')
   expect(wrapper.get('[data-shop-introduction]').text()).toBe('Giao trong ngày')
+})
+
+it('gives a Pro shop its free bumps of the month, one listing at a time', async () => {
+  services = overview({ shop: { ...overview().shop, is_pro: true, free_bumps: { month: '2026-12', allowance: 5, used: 3, left: 2 } } })
+  const { wrapper } = await view(SellerServicesView)
+  expect(wrapper.get('[data-package="PRO_30"] [data-package-free-bumps]').text()).toBe('Kèm 5 lượt đẩy tin miễn phí mỗi tháng')
+  expect(wrapper.get('[data-free-bumps]').text()).toContain('còn 2/5')
+  expect(wrapper.get('[data-free-bumps]').text()).toContain('không cộng dồn')
+  // Only a listing on sale can be bumped.
+  expect(wrapper.find('[data-free-bump="6"]').exists()).toBe(false)
+  api.request.mockResolvedValue({ data: { data: { free_bumps: { month: '2026-12', allowance: 5, used: 4, left: 1 } } } })
+  await wrapper.get('[data-free-bump="5"]').trigger('click')
+  await flushPromises()
+  expect(api.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'post', url: '/api/v1/seller/services/free-bump', data: { product_id: 5 } }))
+  expect(wrapper.get('[data-free-bumps]').text()).toContain('còn 1/5')
+  expect(wrapper.text()).toContain('Đã đẩy tin “Món 5” lên đầu.')
+})
+
+it('shows a refund on the service and in the purchases', async () => {
+  services = overview({
+    boosts: [{ id: '3', type: 'PRIORITY', name: 'Tin Ưu Tiên 3 ngày', status: 'EXPIRED', refund_status: 'DONE', product: product(5), starts_at: '2026-01-10T00:00:00Z', ends_at: '2026-01-10T00:00:00Z' }],
+    purchases: [
+      { id: '7', status: 'REFUNDED', amount: '30000.00', package: packages[0], product: product(5), created_at: '2026-01-10T00:00:00Z', refund: { status: 'DONE' } },
+      { id: '8', status: 'PAID', amount: '60000.00', package: packages[0], product: product(5), created_at: '2026-01-10T00:00:00Z', refund: { status: 'FAILED' } },
+    ],
+  })
+  const { wrapper } = await view(SellerServicesView)
+  expect(wrapper.get('[data-ended]').text()).toContain('hoàn tiền')
+  expect(wrapper.get('[data-purchase="7"]').text()).toContain('Đã hoàn tiền')
+  expect(wrapper.get('[data-purchase="8"]').text()).toContain('Đang hoàn tiền')
+  expect(boostState({ refund_status: 'PENDING', status: 'EXPIRED' }).label).toBe('Đang hoàn tiền')
 })
 
 it('words the state of a service', () => {

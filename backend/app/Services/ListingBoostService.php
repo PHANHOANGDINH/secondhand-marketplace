@@ -8,6 +8,8 @@ use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use App\Models\ListingBoost;
 use App\Models\Product;
+use App\Models\ProFreeBump;
+use App\Models\ServicePackage;
 use App\Models\ServicePurchase;
 use App\Models\Shop;
 use App\Models\ShopSanction;
@@ -21,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  * A paid purchase gives one boost (activate). The same timed service bought again waits for the one before it, so no
  * paid day is lost. BUMP moves the listing up at once, then every bump_every_minutes until none remain; a listing not
  * on sale then keeps its bumps until it is. A shop under "Giảm đề xuất", "Tạm ẩn" or "Khóa" (or suspended) cannot buy
- * and its services stop; they go on with the time left afterwards (syncShop).
+ * and its services stop; they go on with the time left afterwards (syncShop). A running Pro shop gives free bumps each
+ * Vietnam month (freeBump), as many as its purchase says; unused ones do not carry over.
  * Lock order: account, shop, product, boost.
  */
 class ListingBoostService
@@ -34,6 +37,56 @@ class ListingBoostService
     public static function blocked(Shop $shop): bool
     {
         return $shop->status === ShopStatus::SUSPENDED || ShopSanction::inForce()->where('shop_id', $shop->id)->whereIn('type', self::BLOCKING)->exists();
+    }
+
+    /** Cửa hàng Pro đang chạy của gian hàng (cái bắt đầu sớm nhất). */
+    public static function runningPro(Shop $shop): ?ListingBoost
+    {
+        return ListingBoost::running()->where('shop_id', $shop->id)->where('type', ServicePackageType::PRO_SHOP)->orderBy('starts_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Lượt đẩy tin miễn phí tháng này của Cửa hàng Pro (null: gian hàng không có Pro đang chạy).
+     *
+     * As many as the running Pro purchase gave (its snapshot; purchases made before this benefit existed get the
+     * default), counted by Vietnam month, so what is left does not carry over.
+     *
+     * @return array{month: string, allowance: int, used: int, left: int}|null
+     */
+    public static function freeBumps(Shop $shop, ?ListingBoost $pro = null): ?array
+    {
+        $pro ??= self::runningPro($shop);
+        if ($pro === null) {
+            return null;
+        }
+        $allowance = (int) ($pro->purchase->snapshot['free_bumps_per_month'] ?? ServicePackage::FREE_BUMPS_DEFAULT);
+        $month = now(SellerReportRange::TIMEZONE)->format('Y-m');
+        $used = ProFreeBump::where('shop_id', $shop->id)->where('month', $month)->count();
+
+        return ['month' => $month, 'allowance' => $allowance, 'used' => $used, 'left' => max(0, $allowance - $used)];
+    }
+
+    /** Dùng một lượt đẩy tin miễn phí của Cửa hàng Pro cho một tin đang hiển thị. */
+    public function freeBump(User $user, int|string $productId): array
+    {
+        return DB::transaction(function () use ($user, $productId): array {
+            $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $shop = Shop::where('owner_id', $owner->id)->lockForUpdate()->firstOrFail();
+            abort_if(self::blocked($shop), 409, 'Gian hàng đang bị chế tài nên chưa dùng được lượt đẩy miễn phí.');
+            $product = Product::where('shop_id', $shop->id)->whereKey($productId)->lockForUpdate()->first();
+            abort_if($product === null, 422, 'Hãy chọn một tin đăng của gian hàng.');
+            abort_unless(app(ProductQuery::class)->publicVisible()->whereKey($product->id)->exists(), 409, 'Tin này chưa hiển thị trên sàn nên chưa đẩy được.');
+            $running = self::runningPro($shop);
+            abort_if($running === null, 409, 'Lượt đẩy miễn phí dành cho Cửa hàng Pro đang chạy.');
+            $pro = ListingBoost::whereKey($running->id)->lockForUpdate()->firstOrFail();
+            $state = self::freeBumps($shop, $pro);
+            abort_if($state['left'] < 1, 409, 'Bạn đã dùng hết lượt đẩy miễn phí của tháng này.');
+            ProFreeBump::create(['shop_id' => $shop->id, 'listing_boost_id' => $pro->id, 'product_id' => $product->id, 'month' => $state['month']]);
+            DB::table('products')->where('id', $product->id)->update(['bumped_at' => now()->format('Y-m-d H:i:s.u')]);
+            $this->audit->record($owner, 'products', $product->id, 'boost.free_bump', null, null, 'Pro '.$pro->id.', '.$state['month'].', left: '.($state['left'] - 1));
+
+            return self::freeBumps($shop, $pro);
+        }, 3);
     }
 
     /**

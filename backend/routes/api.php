@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\AdminOrderController;
 use App\Http\Controllers\Api\V1\AdminPaymentController;
 use App\Http\Controllers\Api\V1\AdminProductController;
 use App\Http\Controllers\Api\V1\AdminReviewController;
+use App\Http\Controllers\Api\V1\AdminServicePurchaseController;
 use App\Http\Controllers\Api\V1\AdminShopController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdvisorController;
@@ -225,6 +226,8 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::get('/finance', [FinanceController::class, 'admin']);
         Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
+        Route::get('/service-purchases', [AdminServicePurchaseController::class, 'index']);
+        Route::post('/service-purchases/{purchase}/refund', [AdminServicePurchaseController::class, 'refund'])->whereNumber('purchase')->middleware('throttle:payment');
         Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);
     });
 });
@@ -234,6 +237,7 @@ Route::prefix('seller/services')->middleware(['auth:sanctum', EnsureActiveAccoun
     Route::get('/', [SellerServiceController::class, 'index']);
     Route::get('/packages', [SellerServiceController::class, 'packages']);
     Route::get('/report', [SellerServiceController::class, 'report']);
+    Route::post('/free-bump', [SellerServiceController::class, 'freeBump']);
     Route::post('/purchases', [SellerServiceController::class, 'store'])->middleware('throttle:payment');
     Route::post('/purchases/{purchase}/query', [SellerServiceController::class, 'sync'])->whereNumber('purchase')->middleware('throttle:payment');
     Route::patch('/introduction', [SellerServiceController::class, 'introduce']);

@@ -65,9 +65,7 @@ Trên DB dev, migrate rồi rollback: 55 bảng và 72 CHECK khớp với trư�
 | oxlint, eslint (không --fix), build | qua |
 | Ảnh chụp 1440 và điện thoại | trang Dịch vụ của tôi, danh sách có vùng Tin ưu tiên, trang cửa hàng Pro; không tràn ngang |
 
-## Câu hỏi còn mở
+## Câu hỏi đã được trả lời
 
-1. Thứ tự "lần đẩy gần nhất rồi ngày đăng" theo đúng yêu cầu: tin đẩy 5 ngày trước vẫn đứng trên tin mới đăng hôm nay mà không mua
-   dịch vụ. Có cần cho lần đẩy hết tác dụng sau một số ngày không?
-2. Trạng thái REFUNDED có trong bảng nhưng chưa có luồng hoàn tiền dịch vụ. Hoàn tiền thì thu hồi dịch vụ ngay hay để chạy hết?
-3. Sàn chưa giới hạn số tin đăng, nên Cửa hàng Pro chưa có quyền lợi "đăng nhiều tin hơn".
+Xem `docs/dich-vu-bo-sung-verification.md`: sắp xếp theo thời điểm làm mới, hoàn tiền dịch vụ chưa chạy, lượt đẩy tin miễn
+phí của Cửa hàng Pro (không thêm giới hạn số tin).

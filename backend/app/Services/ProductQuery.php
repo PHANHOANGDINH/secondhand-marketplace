@@ -83,7 +83,8 @@ class ProductQuery
      * Áp dụng từ khóa, bộ lọc và cách sắp xếp.
      *
      * `$placed` (the public list and search): listings with a running priority service come first, among those that
-     * match the filters; then, unless another order was asked for, the ones bumped last, then the newest.
+     * match the filters; then, unless another order was asked for, by when the listing was last renewed: a bump
+     * renews it as if posted at that moment (COALESCE(bumped_at, created_at)), so newer listings pass it again.
      */
     public function apply(Builder $query, array $filters, bool $descendants = false, bool $placed = false): Builder
     {
@@ -145,7 +146,7 @@ class ProductQuery
             $query->orderByRaw("CASE WHEN name = ? THEN 0 WHEN name LIKE ? ESCAPE '!' THEN 1 WHEN name LIKE ? ESCAPE '!' THEN 2 ELSE 3 END", [$keyword, $escaped.'%', '%'.$escaped.'%']);
         }
         if ($placed && in_array($sort, ['newest', 'relevance'], true)) {
-            $query->orderByDesc('bumped_at');
+            $query->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC');
         }
         match ($sort) {
             'oldest' => $query->orderBy('created_at')->orderBy('id'),

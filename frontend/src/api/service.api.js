@@ -28,6 +28,9 @@ export async function uploadCover(picture) {
   return (await mutate('post', 'seller/services/cover', data)).data
 }
 export const removeCover = async () => (await mutate('delete', 'seller/services/cover')).data
+/** Dùng một lượt đẩy tin miễn phí của Cửa hàng Pro; trả về số lượt còn lại trong tháng. */
+export const freeBump = async (productId) =>
+  (await mutate('post', 'seller/services/free-bump', { product_id: Number(productId) })).data.free_bumps
 
 /** Đếm một lượt nhấp vào thẻ sản phẩm (gửi kèm, không chờ và không báo lỗi). */
 export async function countClick(productId) {

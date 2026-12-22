@@ -40,6 +40,25 @@ class ListingBoost extends Model
             ->where(fn (Builder $ends) => $ends->whereNull('listing_boosts.ends_at')->orWhere('listing_boosts.ends_at', '>', $now));
     }
 
+    /**
+     * Dịch vụ đã bắt đầu chưa (đã bắt đầu thì không hoàn tiền).
+     *
+     * A bump service has started once a bump was made; a timed one once its start time came while it was running (one
+     * paused before its start has not). An ended one has.
+     */
+    public function started(): bool
+    {
+        if ($this->type === ServicePackageType::BUMP) {
+            return $this->remaining_bumps < (int) ($this->purchase->snapshot['bump_count'] ?? 1);
+        }
+
+        return match ($this->status) {
+            self::EXPIRED => true,
+            self::PAUSED => $this->starts_at->lt($this->paused_at),
+            default => $this->starts_at->lte(now()),
+        };
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class)->withTrashed();

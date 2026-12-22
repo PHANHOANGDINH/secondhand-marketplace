@@ -195,21 +195,23 @@ it('asks for this month in local time and for the month the administrator picks'
   vi.useFakeTimers({ toFake: ['Date'] })
   // 00:30 on 1 December, local time: in UTC+7 the UTC date is still 30 November.
   vi.setSystemTime(new Date(2026, 11, 1, 0, 30))
-  api.get.mockResolvedValue({
-    data: { data: { month: '2026-12', orders: 0, platform_subsidy: '0.00', shops: [] } },
-  })
+  // The list of service purchases on the same page asks for its own address.
+  api.get.mockImplementation(async (url) =>
+    url.endsWith('/admin/service-purchases')
+      ? { data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, open_refunds: 0 } } }
+      : { data: { data: { month: '2026-12', orders: 0, platform_subsidy: '0.00', shops: [] } } },
+  )
+  const finance = () => api.get.mock.calls.filter(([url]) => url === '/api/v1/admin/finance').at(-1)
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
   vi.useRealTimers()
   expect(api.get).toHaveBeenCalledWith('/api/v1/admin/finance', { params: { month: '2026-12' } })
   await w.get('#finance-month').setValue('2026-10')
   await flushPromises()
-  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', {
-    params: { month: '2026-10' },
-  })
+  expect(finance()).toEqual(['/api/v1/admin/finance', { params: { month: '2026-10' } }])
   await w.get('#finance-month').setValue('')
   await flushPromises()
-  expect(api.get).toHaveBeenLastCalledWith('/api/v1/admin/finance', { params: {} })
+  expect(finance()).toEqual(['/api/v1/admin/finance', { params: {} }])
 })
 
 it('marks the product card of a trusted shop, with the name for screen readers', async () => {

@@ -31,6 +31,8 @@ export const moment = (value) =>
   value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : ''
 /** Tình trạng của một dịch vụ, theo giờ hiện tại. */
 export function boostState(boost, now = Date.now()) {
+  if (boost.refund_status === 'DONE') return { label: 'Đã hoàn tiền', tone: 'neutral' }
+  if (boost.refund_status) return { label: 'Đang hoàn tiền', tone: 'warning' }
   if (boost.status === 'PAUSED') return { label: 'Tạm dừng', tone: 'warning' }
   if (boost.status === 'EXPIRED') return { label: 'Đã xong', tone: 'neutral' }
   return Date.parse(boost.starts_at) > now
@@ -39,6 +41,7 @@ export function boostState(boost, now = Date.now()) {
 }
 /** Lịch của dịch vụ: hạn dùng, hoặc số lần đẩy còn lại và lần kế tiếp. */
 export function boostSchedule(boost, now = Date.now()) {
+  if (boost.refund_status) return 'Dịch vụ dừng trước khi chạy và được hoàn tiền.'
   if (boost.status === 'PAUSED')
     return 'Gian hàng đang bị chế tài. Dịch vụ chạy tiếp với thời gian còn lại khi hết chế tài.'
   if (boost.type === 'BUMP') {

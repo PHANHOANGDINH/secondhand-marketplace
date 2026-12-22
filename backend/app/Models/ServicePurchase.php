@@ -41,6 +41,11 @@ class ServicePurchase extends Model
         return $this->belongsTo(Shop::class)->withTrashed();
     }
 
+    public function refund(): HasOne
+    {
+        return $this->hasOne(ServiceRefund::class);
+    }
+
     public function boost(): HasOne
     {
         return $this->hasOne(ListingBoost::class);

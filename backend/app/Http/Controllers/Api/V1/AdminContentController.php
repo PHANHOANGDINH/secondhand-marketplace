@@ -120,7 +120,7 @@ class AdminContentController extends Controller
 
     public function announcements(DomainRequest $request): array
     {
-        return ['data' => SiteAnnouncement::latest('id')->limit(100)->get()->map($this->announcement(...))->all()];
+        return ['data' => SiteAnnouncement::orderByDesc('priority')->latest('id')->limit(100)->get()->map($this->announcement(...))->all()];
     }
 
     public function storeAnnouncement(SiteAnnouncementRequest $request): JsonResponse
@@ -199,7 +199,7 @@ class AdminContentController extends Controller
     private function package(ServicePackage $row): array
     {
         return ['id' => (string) $row->id, 'code' => $row->code, 'name' => $row->name, 'type' => $row->type->value, 'price' => bcadd((string) $row->price, '0', 2), 'duration_days' => $row->duration_days, 'bump_count' => $row->bump_count,
-            'benefits' => $row->benefits, 'is_active' => $row->is_active, 'sort_order' => $row->sort_order, 'updated_at' => $row->updated_at?->toISOString()];
+            'free_bumps_per_month' => $row->free_bumps_per_month, 'benefits' => $row->benefits, 'is_active' => $row->is_active, 'sort_order' => $row->sort_order, 'updated_at' => $row->updated_at?->toISOString()];
     }
 
     private function page(ContentPage $row): array
@@ -214,7 +214,7 @@ class AdminContentController extends Controller
 
     private function announcement(SiteAnnouncement $row): array
     {
-        return ['id' => (string) $row->id, 'message' => $row->message, 'link' => $row->link, ...$this->schedule($row)];
+        return ['id' => (string) $row->id, 'message' => $row->message, 'link' => $row->link, 'priority' => $row->priority, ...$this->schedule($row)];
     }
 
     private function schedule(Model $row): array

@@ -23,6 +23,8 @@ const ACTION_LABELS = {
   LEDGER_PAYMENT: 'Xem tài chính',
   PRODUCT_CATEGORY_PLACED: 'Xem sản phẩm',
   DEPOSIT_RELEASED: 'Xem tài chính',
+  SERVICE_ACTIVATED: 'Xem dịch vụ',
+  SERVICE_ENDED: 'Xem dịch vụ',
   SHOP_CLOSED: 'Xem tài chính',
   SHOP_REOPENED: 'Xem tài chính',
   VOUCHER_AWARDED: 'Xem mã giảm giá',

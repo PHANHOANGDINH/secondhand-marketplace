@@ -30,6 +30,7 @@ class Product extends Model
             'condition' => ProductCondition::class,
             'status' => ProductStatus::class,
             'published_at' => 'datetime',
+            'bumped_at' => 'datetime',
         ];
     }
 
@@ -61,6 +62,12 @@ class Product extends Model
     public function auctionClaim(): HasOne
     {
         return $this->hasOne(Auction::class)->whereIn('id', app(FixedPriceEligibility::class)->claims()->select('id'));
+    }
+
+    /** Dịch vụ tin đăng đã mua cho tin này. */
+    public function boosts(): HasMany
+    {
+        return $this->hasMany(ListingBoost::class);
     }
 
     public function cartItems(): HasMany

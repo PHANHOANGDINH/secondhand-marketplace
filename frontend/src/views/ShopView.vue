@@ -13,6 +13,7 @@ import ShopVoucherStrip from '../components/ShopVoucherStrip.vue'
 import ShopReviews from '../components/ShopReviews.vue'
 import StarRating from '../components/ui/StarRating.vue'
 import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
+import ProShopBadge from '../components/ui/ProShopBadge.vue'
 const route = useRoute(),
   shop = ref(null),
   busy = ref(false),
@@ -45,17 +46,31 @@ watch(() => route.params.slug, load, { immediate: true })
       Tải lại
     </button>
     <template v-if="shop"
-      ><div class="shop-hero">
+      ><img
+        v-if="shop.cover_url"
+        :src="shop.cover_url"
+        alt=""
+        class="shop-cover"
+        width="1500"
+        height="500"
+        data-shop-cover
+      />
+      <div class="shop-hero">
         <UserAvatar class="shop-hero-avatar" :name="shop.name" :url="shop.logo_url || ''" />
         <div class="shop-hero-body">
           <PageHeader :title="shop.name" eyebrow="Gian hàng trên sàn mua bán" />
-          <p v-if="shop.is_trusted" class="shop-hero-trusted"><TrustedShopBadge /></p>
+          <p v-if="shop.is_trusted || shop.is_pro" class="shop-hero-trusted">
+            <TrustedShopBadge v-if="shop.is_trusted" /><ProShopBadge v-if="shop.is_pro" />
+          </p>
           <a v-if="rating" href="#shop-reviews" class="shop-hero-rating" data-shop-rating>
             <StarRating :value="rating.average || 0" :size="18" />
             <strong>{{ rating.count ? rating.average.toFixed(1) : 'Chưa có' }}</strong>
             <span>{{ rating.count ? `${rating.count} đánh giá` : 'đánh giá' }}</span>
           </a>
           <p class="public-shop-description">{{ shop.description }}</p>
+          <p v-if="shop.introduction" class="shop-introduction" data-shop-introduction>
+            {{ shop.introduction }}
+          </p>
           <ReportDialog target-type="SHOP" :target-id="shop.id" label="Báo cáo gian hàng" />
         </div>
       </div>
@@ -99,7 +114,25 @@ watch(() => route.params.slug, load, { immediate: true })
 .shop-hero :deep(.buyer-page-header h1) {
   font-size: clamp(1.5rem, 3vw, 2.1rem);
 }
+/* The Pro shop's cover: 3:1, full width of the page column. */
+.shop-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-xl);
+  object-fit: cover;
+}
+.shop-introduction {
+  margin-bottom: var(--space-4);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .shop-hero-trusted {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
 .shop-hero-rating {

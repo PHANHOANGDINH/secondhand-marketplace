@@ -1,6 +1,7 @@
 <!-- Danh sách gian hàng. -->
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
+import ProShopBadge from '../components/ui/ProShopBadge.vue'
 import { onMounted, ref } from 'vue'
 import { listShops } from '../api/shop.api'
 import { useFeedback } from '../composables/useFeedback'
@@ -51,6 +52,7 @@ onMounted(() => load())
               <h2 class="h5">
                 <RouterLink :to="`/shops/${shop.slug}`">{{ shop.name }}</RouterLink>
               </h2>
+              <p v-if="shop.is_pro"><ProShopBadge /></p>
               <p class="text-break">{{ shop.description }}</p>
             </div>
           </div>

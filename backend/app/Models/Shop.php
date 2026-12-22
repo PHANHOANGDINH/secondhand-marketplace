@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ServicePackageType;
 use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,12 @@ class Shop extends Model
     public function logoUrl(): ?string
     {
         return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
+    }
+
+    /** Đường dẫn công khai của ảnh bìa (Cửa hàng Pro). */
+    public function coverUrl(): ?string
+    {
+        return $this->cover_path ? Storage::disk('public')->url($this->cover_path) : null;
     }
 
     protected function casts(): array
@@ -51,6 +58,12 @@ class Shop extends Model
     public function sanctions(): HasMany
     {
         return $this->hasMany(ShopSanction::class);
+    }
+
+    /** Gói Cửa hàng Pro đang chạy. */
+    public function proBoosts(): HasMany
+    {
+        return $this->hasMany(ListingBoost::class)->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->running();
     }
 
     public function owner(): BelongsTo

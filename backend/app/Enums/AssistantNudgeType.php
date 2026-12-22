@@ -23,6 +23,7 @@ enum AssistantNudgeType: string
     case AUCTION_OPENED = 'auction_opened';
     case CART_COMBINE = 'cart_combine';
     case AUCTION_SPOTLIGHT = 'auction_spotlight';
+    case SERVICE_BUMP = 'service_bump';
 
     /** @return list<self> the types the browser may ask for (simple rules, no Gemini) */
     public static function client(): array

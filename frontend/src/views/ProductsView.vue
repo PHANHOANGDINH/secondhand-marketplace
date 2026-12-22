@@ -56,6 +56,9 @@ const sorts = [
   { value: 'price_asc', label: 'Giá tăng dần' },
   { value: 'price_desc', label: 'Giá giảm dần' },
 ]
+// Paid "Tin ưu tiên" come first from the server, among the listings that match the filters; they get their own area.
+const priority = computed(() => rows.value.filter((row) => row.is_priority))
+const others = computed(() => rows.value.filter((row) => !row.is_priority))
 let sequence = 0
 async function load() {
   const current = ++sequence
@@ -298,8 +301,16 @@ const summary = computed(() =>
             >Xem tất cả sản phẩm</RouterLink
           ></EmptyState
         >
-        <div v-if="rows.length" class="product-grid">
-          <ProductCard v-for="product in rows" :key="product.id" :product="product" />
+        <section v-if="priority.length" class="products-priority" aria-labelledby="priority-title">
+          <h2 id="priority-title"><AppIcon name="bolt" :size="18" /> Tin ưu tiên</h2>
+          <p>Người bán trả phí để tin hiện trước. Các tin này vẫn khớp với bộ lọc của bạn.</p>
+          <div class="product-grid">
+            <ProductCard v-for="product in priority" :key="product.id" :product="product" />
+          </div>
+        </section>
+        <h2 v-if="priority.length && others.length" class="products-rest">Tất cả tin</h2>
+        <div v-if="others.length" class="product-grid">
+          <ProductCard v-for="product in others" :key="product.id" :product="product" />
         </div>
         <CollectionPager :meta="meta" :busy="busy" @page="page" />
       </div>
@@ -456,6 +467,31 @@ const summary = computed(() =>
   padding: 0 var(--space-2);
   font-size: var(--font-size-small);
   font-weight: 600;
+}
+.products-priority {
+  margin-bottom: var(--space-6);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
+}
+.products-priority h2,
+.products-rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-section);
+  font-weight: 600;
+}
+.products-rest {
+  margin-bottom: var(--space-3);
+}
+.products-priority p {
+  margin-bottom: var(--space-3);
+  color: var(--muted);
+  font-size: var(--font-size-small);
 }
 .products-layout {
   display: block;

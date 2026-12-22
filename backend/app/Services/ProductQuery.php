@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ProductStatus;
 use App\Enums\ProductVideoStatus;
 use App\Enums\ReviewStatus;
+use App\Enums\ServicePackageType;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopReview;
@@ -33,9 +34,10 @@ class ProductQuery
             $query->withExists(['wishlistEntries as is_wishlisted' => fn (Builder $rows) => $rows->where('user_id', $user->id)]);
         }
 
-        $query->withExists(['videos as has_video' => $this->publicVideos()]);
+        // Paid visibility is always labelled on the card ("Ưu tiên", "Nổi bật", "Cửa hàng Pro").
+        $query->withExists(['videos as has_video' => $this->publicVideos(), 'boosts as is_priority' => $this->running(ServicePackageType::PRIORITY), 'boosts as is_highlighted' => $this->running(ServicePackageType::HIGHLIGHT)]);
 
-        return ReviewService::withSummary($query)->with(['auctionClaim:id,product_id,status,current_price,starts_at,ends_at', 'shop' => fn (BelongsTo $q) => $this->sellerStats($q->withTrashed()->select('id', 'name', 'slug', 'logo_path', 'owner_id', 'status', 'deleted_at', 'created_at', 'province_code', 'trusted_at'))->with('activeVouchers:id,shop_id,type,value,min_order,max_discount'), 'category:id,name,slug', 'images' => fn (HasMany $q) => $q->orderBy('sort_order')->orderBy('id')]);
+        return ReviewService::withSummary($query)->with(['auctionClaim:id,product_id,status,current_price,starts_at,ends_at', 'shop' => fn (BelongsTo $q) => $this->sellerStats($q->withTrashed()->select('id', 'name', 'slug', 'logo_path', 'owner_id', 'status', 'deleted_at', 'created_at', 'province_code', 'trusted_at')->withExists('proBoosts as is_pro'))->with('activeVouchers:id,shop_id,type,value,min_order,max_discount'), 'category:id,name,slug', 'images' => fn (HasMany $q) => $q->orderBy('sort_order')->orderBy('id')]);
     }
 
     /**
@@ -71,8 +73,19 @@ class ProductQuery
         return fn (Builder $videos) => $videos->where('status', ProductVideoStatus::Ready);
     }
 
-    /** Áp dụng từ khóa, bộ lọc và cách sắp xếp. */
-    public function apply(Builder $query, array $filters, bool $descendants = false): Builder
+    /** Điều kiện "dịch vụ này của tin đang chạy". */
+    private function running(ServicePackageType $type): \Closure
+    {
+        return fn (Builder $boosts) => $boosts->running()->where('listing_boosts.type', $type->value);
+    }
+
+    /**
+     * Áp dụng từ khóa, bộ lọc và cách sắp xếp.
+     *
+     * `$placed` (the public list and search): listings with a running priority service come first, among those that
+     * match the filters; then, unless another order was asked for, the ones bumped last, then the newest.
+     */
+    public function apply(Builder $query, array $filters, bool $descendants = false, bool $placed = false): Builder
     {
         if (($keyword = $filters['q'] ?? $filters['search'] ?? $filters['keyword'] ?? null) !== null && $keyword !== '') {
             $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword).'%';
@@ -123,11 +136,18 @@ class ProductQuery
             }
         }
         $query = $this->related($query);
-        if ($descendants && ($filters['sort'] ?? '') === 'relevance' && $keyword !== null && $keyword !== '') {
+        $sort = $filters['sort'] ?? 'newest';
+        if ($placed) {
+            $query->orderByDesc('is_priority');
+        }
+        if ($descendants && $sort === 'relevance' && $keyword !== null && $keyword !== '') {
             $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword);
             $query->orderByRaw("CASE WHEN name = ? THEN 0 WHEN name LIKE ? ESCAPE '!' THEN 1 WHEN name LIKE ? ESCAPE '!' THEN 2 ELSE 3 END", [$keyword, $escaped.'%', '%'.$escaped.'%']);
         }
-        match ($filters['sort'] ?? 'newest') {
+        if ($placed && in_array($sort, ['newest', 'relevance'], true)) {
+            $query->orderByDesc('bumped_at');
+        }
+        match ($sort) {
             'oldest' => $query->orderBy('created_at')->orderBy('id'),
             'rating' => $query->orderByDesc('average_rating')->orderByDesc('review_count')->orderByDesc('id'),
             'price_asc' => $query->orderBy('price')->orderBy('id'),

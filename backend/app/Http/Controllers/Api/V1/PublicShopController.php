@@ -17,7 +17,7 @@ class PublicShopController extends Controller
     /** Danh sách gian hàng. */
     public function index(Domain\ShopListRequest $request): AnonymousResourceCollection
     {
-        $query = $this->service->publicQuery();
+        $query = $this->service->publicQuery()->withExists('proBoosts as is_pro');
         $search = $request->validated('search');
         if ($search !== null && $search !== '') {
             $query->whereRaw("name LIKE ? ESCAPE '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%']);
@@ -29,7 +29,7 @@ class PublicShopController extends Controller
     /** Chi tiết gian hàng. */
     public function show(string $slug): ShopResource
     {
-        $shop = $this->service->publicQuery()->where('slug', $slug)->firstOrFail();
+        $shop = $this->service->publicQuery()->withExists('proBoosts as is_pro')->where('slug', $slug)->firstOrFail();
         $this->activities->viewedShop(request()->user('sanctum'), $shop);
 
         return new ShopResource($shop);

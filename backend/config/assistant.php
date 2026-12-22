@@ -23,6 +23,8 @@ return [
     'low_stock' => 2,
     // A cart nobody touched for this long is "forgotten".
     'cart_abandoned_hours' => 24,
+    // "Đẩy tin": a listing on sale for `days` with fewer than `views` views in that time; one invitation a seller in `rest_days`.
+    'service_bump' => ['days' => 7, 'views' => 10, 'rest_days' => 7],
     // At most this many people get one nudge about the same product change or new listing.
     'audience_limit' => 50,
 ];

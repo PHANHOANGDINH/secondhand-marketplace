@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ServicePackageType;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** Gói dịch vụ đang bán: giá, số ngày, số lần đẩy, quyền lợi (quản trị viên cấu hình). */
+class ServicePackage extends Model
+{
+    use SoftDeletes;
+
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    protected $fillable = ['code', 'name', 'type', 'price', 'duration_days', 'bump_count', 'benefits', 'is_active', 'sort_order'];
+
+    protected function casts(): array
+    {
+        return ['type' => ServicePackageType::class, 'price' => 'decimal:2', 'duration_days' => 'integer', 'bump_count' => 'integer', 'is_active' => 'boolean', 'sort_order' => 'integer'];
+    }
+
+    /** Những gì người mua nhận, giữ nguyên trong lượt mua dù gói đổi sau này. */
+    public function snapshot(): array
+    {
+        return ['code' => $this->code, 'name' => $this->name, 'type' => $this->type->value, 'price' => $this->price, 'duration_days' => $this->duration_days,
+            'bump_count' => $this->bump_count, 'benefits' => $this->benefits];
+    }
+}

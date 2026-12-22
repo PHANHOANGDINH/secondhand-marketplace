@@ -225,6 +225,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/seller/services',
+      name: 'seller-services',
+      component: () => import('../views/SellerServicesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/seller/finance',
       name: 'seller-finance',
       component: () => import('../views/SellerFinanceView.vue'),

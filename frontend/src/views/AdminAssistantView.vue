@@ -26,6 +26,7 @@ const TYPES = {
   auction_ending: 'Phiên quan tâm sắp kết thúc',
   auction_reminder: 'Nhắc trước giờ mở phiên',
   auction_opened: 'Nhắc lúc phiên mở',
+  service_bump: 'Mời đẩy tin ít người xem',
 }
 const days = ref(30)
 const data = ref(null)

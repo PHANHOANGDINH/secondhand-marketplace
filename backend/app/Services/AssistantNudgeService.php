@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AssistantNudgeType as Type;
 use App\Enums\AuctionStatus;
 use App\Enums\ProductStatus;
+use App\Enums\ServicePackageType;
 use App\Enums\ShopStatus;
 use App\Enums\UserActivityAction;
 use App\Enums\UserStatus;
@@ -15,7 +16,9 @@ use App\Models\AuctionWatcher;
 use App\Models\Bid;
 use App\Models\CartItem;
 use App\Models\Category;
+use App\Models\ListingBoost;
 use App\Models\Product;
+use App\Models\ServicePackage;
 use App\Models\Shop;
 use App\Models\User;
 use App\Models\UserActivity;
@@ -557,6 +560,36 @@ class AssistantNudgeService
             foreach ($people as $userId) {
                 $sent += $this->push($userId, Type::AUCTION_ENDING, $payload, 'ending:'.$auction->id) ? 1 : 0;
             }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Tin đăng đã lâu mà ít người xem: mời người bán đẩy tin (mỗi người bán một lời mời trong N ngày).
+     *
+     * Only when views have been counted for the whole period, a bump package is on sale, the shop may buy (not demoted)
+     * and the listing has no service running. The listing seen least comes first.
+     */
+    public function quietListings(int $limit = 200): int
+    {
+        $rule = config('assistant.service_bump');
+        $since = ListingStats::since();
+        $from = ListingStats::today()->subDays((int) $rule['days']);
+        if ($since === null || $since->gt($from) || ! ServicePackage::where('type', ServicePackageType::BUMP)->where('is_active', true)->exists()) {
+            return 0;
+        }
+        $views = DB::table('product_daily_stats')->selectRaw('product_id, SUM(views) AS seen')->where('day', '>=', $from->toDateString())->groupBy('product_id');
+        $invited = AssistantNudge::where('type', Type::SERVICE_BUMP)->where('created_at', '>=', now()->subDays((int) $rule['rest_days'])->format('Y-m-d H:i:s.u'))->whereNotNull('user_id')->select('user_id');
+        $rows = app(ProductQuery::class)->publicVisible()->leftJoinSub($views, 'stats', 'stats.product_id', '=', 'products.id')
+            ->where('published_at', '<=', now()->subDays((int) $rule['days'])->format('Y-m-d H:i:s.u'))->whereRaw('COALESCE(stats.seen, 0) < ?', [(int) $rule['views']])
+            ->whereDoesntHave('boosts', fn (Builder $boosts) => $boosts->whereIn('listing_boosts.status', [ListingBoost::ACTIVE, ListingBoost::PAUSED]))
+            ->whereNotIn('shop_id', Shop::demoted()->select('id'))->whereNotIn('shop_id', Shop::whereIn('owner_id', $invited)->select('id'))
+            ->with('shop:id,owner_id')->orderByRaw('COALESCE(stats.seen, 0)')->orderBy('published_at')->orderBy('products.id')->select('products.*')->selectRaw('COALESCE(stats.seen, 0) AS seen')->limit($limit * 5)->get()->unique('shop_id')->take($limit);
+        $sent = 0;
+        foreach ($rows as $product) {
+            $payload = [...$this->productPayload($product), 'product_id' => (string) $product->id, 'views' => (int) $product->seen, 'days' => (int) $rule['days']];
+            $sent += $this->push((int) $product->shop->owner_id, Type::SERVICE_BUMP, $payload, 'service:'.$product->id) ? 1 : 0;
         }
 
         return $sent;

@@ -113,6 +113,58 @@ class ShopService
         }, 3);
     }
 
+    /** Lời giới thiệu trên trang Cửa hàng Pro. */
+    public function setIntroduction(User $user, Shop $shop, ?string $text): Shop
+    {
+        return $this->changePro($user, $shop, 'introduction', $text)[0];
+    }
+
+    /** Thay ảnh bìa Cửa hàng Pro. */
+    public function replaceCover(User $user, Shop $shop, UploadedFile $file): Shop
+    {
+        $path = $this->pictures->storeWide($file, 'shop-covers/'.$shop->id);
+        try {
+            [$locked, $previous] = $this->changePro($user, $shop, 'cover_path', $path);
+        } catch (Throwable $exception) {
+            $this->pictures->discard($path);
+            throw $exception;
+        }
+        $this->pictures->discard($previous);
+
+        return $locked;
+    }
+
+    /** Gỡ ảnh bìa. */
+    public function removeCover(User $user, Shop $shop): Shop
+    {
+        [$locked, $previous] = $this->changePro($user, $shop, 'cover_path', null);
+        $this->pictures->discard($previous);
+
+        return $locked;
+    }
+
+    /**
+     * Đổi một phần của trang Cửa hàng Pro; bỏ trống thì lúc nào cũng được.
+     *
+     * @return array{0: Shop, 1: ?string} the saved shop and the value before
+     */
+    private function changePro(User $user, Shop $shop, string $field, ?string $value): array
+    {
+        return DB::transaction(function () use ($user, $shop, $field, $value): array {
+            $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $locked = Shop::whereKey($shop->id)->lockForUpdate()->firstOrFail();
+            Gate::forUser($owner)->authorize('update', $locked);
+            abort_unless($value === null || $locked->proBoosts()->exists(), 403, 'Phần này dành cho Cửa hàng Pro.');
+            $previous = $locked->{$field};
+            if ($previous !== $value) {
+                $locked->forceFill([$field => $value])->save();
+                $this->audit->record($owner, 'shops', $locked->id, 'shop.updated', $locked->status->value, $locked->status->value, 'fields: '.$field);
+            }
+
+            return [$locked, $previous];
+        }, 3);
+    }
+
     /** Gửi duyệt lại gian hàng bị từ chối. */
     public function submit(User $user, Shop $shop): Shop
     {
@@ -153,6 +205,7 @@ class ShopService
                 // Resolved lazily: AuctionService depends on this service through ProductQuery.
                 app(AuctionService::class)->cancelForSuspendedShop($accounts[$user->id], $locked, 'Gian hàng bị tạm đình chỉ');
             }
+            app(ListingBoostService::class)->syncShop($locked, $accounts[$user->id]);
 
             return $locked;
         }, 3);

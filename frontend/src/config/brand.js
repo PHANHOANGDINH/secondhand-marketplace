@@ -60,6 +60,7 @@ export const pageNames = {
   'seller-order': 'Chi tiết đơn bán',
   'seller-auctions': 'Phiên đấu giá của tôi',
   'seller-vouchers': 'Mã giảm giá của gian hàng',
+  'seller-services': 'Dịch vụ của tôi',
   'my-ads': 'Quản lý tin',
   'static-help': 'Trợ giúp',
   'static-safety': 'An toàn mua bán',

@@ -8,16 +8,19 @@ use App\Http\Requests\Domain;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Shop;
+use App\Services\ListingStats;
 use App\Services\ProductQuery;
 use App\Services\RecommendationSignals;
 use App\Services\UserActivityService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 /** API sản phẩm công khai. */
 class PublicProductController extends Controller
 {
-    public function __construct(private ProductQuery $query, private RecommendationSignals $signals, private UserActivityService $activities) {}
+    public function __construct(private ProductQuery $query, private RecommendationSignals $signals, private UserActivityService $activities, private ListingStats $stats) {}
 
     /** Tìm kiếm và lọc sản phẩm. */
     public function index(Domain\PublicProductListRequest $request): AnonymousResourceCollection
@@ -27,7 +30,7 @@ class PublicProductController extends Controller
             $this->activities->record($request->user('sanctum'), UserActivityAction::SEARCH, keyword: $request->validated('q'));
         }
 
-        return ProductResource::collection($this->query->apply($this->query->publicVisible(), $request->validated(), true)->paginate($request->integer('per_page', 20))->withQueryString());
+        return ProductResource::collection($this->query->apply($this->query->publicVisible(), $request->validated(), true, true)->paginate($request->integer('per_page', 20))->withQueryString());
     }
 
     /** Chi tiết sản phẩm. */
@@ -36,8 +39,17 @@ class PublicProductController extends Controller
         $product = $this->query->related($this->query->publicVisible())->where('slug', $slug)->firstOrFail();
         $this->signals->recordView(request()->user('sanctum'), $product);
         $this->activities->viewedProduct(request()->user('sanctum'), $product);
+        $this->stats->record(request(), $product, 'views');
 
         return new ProductResource($product);
+    }
+
+    /** Đếm một lượt nhấp vào thẻ sản phẩm trong danh sách. */
+    public function click(Request $request, int $product): Response
+    {
+        $this->stats->record($request, $this->query->publicVisible()->findOrFail($product), 'clicks');
+
+        return response()->noContent();
     }
 
     /** Gợi ý khi gõ từ khóa. */

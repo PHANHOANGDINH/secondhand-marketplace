@@ -79,6 +79,7 @@ const pages = {
       { heading: 'Dữ liệu được lưu', text: 'Thông tin tài khoản, địa chỉ giao hàng, đơn hàng, tin nhắn và báo cáo bạn gửi.' },
       { heading: 'Thư điện tử và mật khẩu', text: 'Thư điện tử dùng để đăng nhập, xác minh tài khoản và lấy lại mật khẩu. Mật khẩu và mã xác minh chỉ được lưu ở dạng băm, không lưu bản gốc.' },
       { heading: 'Gợi ý sản phẩm', text: 'Khi bạn đã đăng nhập, sàn ghi lại sản phẩm bạn xem và từ khóa bạn tìm để gợi ý tin đăng. Không lưu địa chỉ IP. Khách chưa đăng nhập không bị ghi.' },
+      { heading: 'Lượt xem tin đăng', text: 'Sàn đếm tổng số lượt xem và lượt nhấp mỗi ngày của từng tin để người bán biết hiệu quả. Chỉ lưu con số, không lưu ai đã xem.' },
       { heading: 'Trên trình duyệt', text: 'Khu vực đã chọn, chế độ sử dụng và trạng thái đã xem hướng dẫn được lưu trong trình duyệt của bạn, không gửi lên máy chủ.' },
       { heading: 'Thanh toán', text: 'Sàn không lưu thông tin thẻ hay tài khoản ngân hàng.' },
     ],

@@ -64,6 +64,8 @@ class ShopSanctionService
                 $sanction = ShopSanction::create(['shop_id' => $shop->id, 'report_id' => $locked->id, 'type' => $type, 'reason' => $reason, 'starts_at' => now(),
                     'ends_at' => $type->timed() ? now()->addDays((int) $data['days']) : null, 'created_by' => $actor->id]);
                 $this->apply($actor, $shop, $sanction);
+                // Paid services of the shop's listings stop while the sanction runs.
+                app(ListingBoostService::class)->syncShop($shop, $actor);
                 $this->audit->record($actor, 'shops', $shop->id, 'shop.sanctioned', $shop->status->value, $shop->fresh()->status->value, $type->value.': '.$reason);
             }
             $status = $sanction ? ReportStatus::Resolved : ReportStatus::Dismissed;
@@ -107,6 +109,8 @@ class ShopSanctionService
         if ($locked->type === ShopSanctionType::LOCK && $actor !== null && $shop->status === ShopStatus::SUSPENDED) {
             $this->shops->moderate($actor, $shop, ['expected_status' => ShopStatus::SUSPENDED->value, 'status' => ShopStatus::ACTIVE->value, 'reason' => $reason]);
         }
+        // Read again: reopening above works on its own copy of the shop.
+        app(ListingBoostService::class)->syncShop(Shop::withTrashed()->findOrFail($shop->id), $actor);
         $this->audit->record($actor, 'shop_sanctions', $locked->id, 'shop.sanction_lifted', $locked->type->value, 'LIFTED', $reason);
         $this->notifyOwner($shop, 'SHOP_SANCTION_LIFTED', 'sanction-lifted|'.$locked->id,
             'Chế tài "'.$locked->type->label().'" của gian hàng "'.$shop->name.'" đã được gỡ.');

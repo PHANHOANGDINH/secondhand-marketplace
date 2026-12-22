@@ -19,6 +19,10 @@ Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->wit
 Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
 // The trusted badge follows completed orders, reviews, the shop's age and sanctions.
 Schedule::command('shops:refresh-trust')->hourly()->withoutOverlapping();
+// Paid listing services: bumps that are due, services that end, stops while a shop is sanctioned.
+Schedule::command('services:run --limit=200')->everyMinute()->withoutOverlapping();
+// Passi invites a seller to bump a listing few people look at (at most one invitation a week each).
+Schedule::command('assistant:services --limit=200')->dailyAt('10:00')->timezone('Asia/Ho_Chi_Minh')->withoutOverlapping();
 // Passi offers help with a cart nobody touched for a day (a bubble, never a notification).
 Schedule::command('assistant:nudge-carts --limit=200')->hourly()->withoutOverlapping();
 

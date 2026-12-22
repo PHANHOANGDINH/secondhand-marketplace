@@ -36,6 +36,7 @@ const tabs = [
   { key: 'auction', label: 'Đang đấu giá', count: 'AUCTION', filter: { auction: 1 } },
 ]
 const shortcuts = [
+  ['/seller/services', 'Dịch vụ', 'bolt'],
   ['/seller/vouchers', 'Voucher', 'tag'],
   ['/seller/auctions', 'Đấu giá', 'gavel'],
   ['/seller/orders', 'Đơn bán', 'box'],
@@ -198,6 +199,15 @@ onMounted(() => {
           <AuctionLockNotice :product="product" compact />
         </div>
         <div class="my-ad-actions">
+          <IconButton
+            v-if="product.status === 'ACTIVE' && product.stock_quantity > 0"
+            :to="`/seller/services?product=${product.id}`"
+            class="btn btn-sm btn-primary"
+            icon="bolt"
+            label="Đẩy tin"
+            show-label
+            data-boost
+          />
           <IconButton
             :to="`/seller/products/${product.id}/edit`"
             class="btn btn-sm btn-outline-primary"

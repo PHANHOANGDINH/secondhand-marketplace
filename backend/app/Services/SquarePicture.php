@@ -10,19 +10,22 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Xử lý ảnh vuông cho ảnh đại diện và logo.
+ * Xử lý ảnh vuông cho ảnh đại diện và logo, ảnh ngang cho ảnh bìa gian hàng.
  *
- * A public picture of a person or a shop. The upload is decoded and redrawn as a small square JPEG, so
+ * A public picture of a person or a shop. The upload is decoded and redrawn as a small JPEG (square, or 3:1), so
  * metadata such as the GPS position of a phone photo and anything hidden in the file never reach the public disk.
  */
 class SquarePicture
 {
     private const SIZE = 512;
 
+    /** A shop cover: three times as wide as high. */
+    private const WIDE = [1500, 500];
+
     private const MAX_PIXELS = 20000000;
 
     /** Folders this class writes to: only files in them may be deleted. */
-    private const FOLDERS = ['avatars/', 'shop-logos/'];
+    private const FOLDERS = ['avatars/', 'shop-logos/', 'shop-covers/'];
 
     /**
      * Cắt vuông, vẽ lại rồi lưu ảnh.
@@ -31,8 +34,19 @@ class SquarePicture
      */
     public function store(UploadedFile $file, string $folder): string
     {
+        return $this->save($file, $folder, self::SIZE, self::SIZE);
+    }
+
+    /** Cắt ngang 3:1, vẽ lại rồi lưu ảnh bìa. */
+    public function storeWide(UploadedFile $file, string $folder): string
+    {
+        return $this->save($file, $folder, ...self::WIDE);
+    }
+
+    private function save(UploadedFile $file, string $folder, int $across, int $down): string
+    {
         $path = $folder.'/'.Str::uuid().'.jpg';
-        if (! Storage::disk('public')->put($path, $this->redraw($file))) {
+        if (! Storage::disk('public')->put($path, $this->redraw($file, $across, $down))) {
             throw new \RuntimeException('Picture storage failed.');
         }
 
@@ -57,7 +71,7 @@ class SquarePicture
     }
 
     /** Vẽ lại ảnh để bỏ dữ liệu ẩn như vị trí GPS. */
-    private function redraw(UploadedFile $file): string
+    private function redraw(UploadedFile $file, int $across, int $down): string
     {
         $size = @getimagesize($file->getRealPath());
         $limit = ini_parse_quantity(ini_get('memory_limit'));
@@ -72,11 +86,14 @@ class SquarePicture
         $source = $this->upright($source, $file);
         $width = imagesx($source);
         $height = imagesy($source);
-        $side = min($width, $height);
-        $canvas = imagecreatetruecolor(self::SIZE, self::SIZE);
+        // The largest part of the picture, from its middle, with the shape asked for.
+        $scale = min($width / $across, $height / $down);
+        $cutWidth = max(1, (int) round($across * $scale));
+        $cutHeight = max(1, (int) round($down * $scale));
+        $canvas = imagecreatetruecolor($across, $down);
         // Transparent parts become white: JPEG has no alpha.
         imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
-        imagecopyresampled($canvas, $source, 0, 0, (int) (($width - $side) / 2), (int) (($height - $side) / 2), self::SIZE, self::SIZE, $side, $side);
+        imagecopyresampled($canvas, $source, 0, 0, (int) (($width - $cutWidth) / 2), (int) (($height - $cutHeight) / 2), $across, $down, $cutWidth, $cutHeight);
         ob_start();
         try {
             $encoded = imagejpeg($canvas, null, 85);

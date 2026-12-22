@@ -59,6 +59,7 @@ it('shows the breadcrumb, shortcuts, profile line and the seven counted tabs', a
   expect(wrapper.get('.my-ads-breadcrumb').text()).toContain('Trang chủ')
   expect(wrapper.get('.my-ads-breadcrumb [aria-current="page"]').text()).toBe('Quản lý tin')
   expect(wrapper.findAll('.my-ads-shortcuts a').map((link) => [link.text(), link.attributes('href')])).toEqual([
+    ['Dịch vụ', '/seller/services'],
     ['Voucher', '/seller/vouchers'],
     ['Đấu giá', '/seller/auctions'],
     ['Đơn bán', '/seller/orders'],

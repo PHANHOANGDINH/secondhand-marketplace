@@ -11,7 +11,7 @@ const SAFE_TARGETS = [
   /^\/(?:reports|auctions|my-offers|my-vouchers)$/,
   /^\/auctions\/[1-9]\d*(?:\/checkout)?$/,
   /^\/(?:orders|seller\/orders|seller\/auctions)\/[1-9]\d*$/,
-  /^\/seller\/(?:reports|offers|finance|shop)$/,
+  /^\/seller\/(?:reports|offers|finance|services|shop)$/,
   /^\/my-ads(?:\?tab=[a-z]+)?$/,
   // New work for administrators.
   /^\/admin\/(?:shop-appeals|returns)$/,

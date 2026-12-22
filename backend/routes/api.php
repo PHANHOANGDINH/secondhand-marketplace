@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\V1\SellerDashboardController;
 use App\Http\Controllers\Api\V1\SellerInventoryController;
 use App\Http\Controllers\Api\V1\SellerOrderController;
 use App\Http\Controllers\Api\V1\SellerProductController;
+use App\Http\Controllers\Api\V1\SellerServiceController;
 use App\Http\Controllers\Api\V1\SellerShopController;
 use App\Http\Controllers\Api\V1\ShopAppealController;
 use App\Http\Controllers\Api\V1\ShopClosureController;
@@ -125,6 +126,8 @@ Route::middleware('throttle:public-read')->group(function (): void {
     Route::get('/products/suggestions', [PublicProductController::class, 'suggestions']);
     Route::get('/products/{slug}', [PublicProductController::class, 'show']);
     Route::get('/products/{slug}/similar', [RecommendationController::class, 'similar']);
+    // A card was pressed in a list: counted for the seller's figures (ListingStats).
+    Route::post('/products/{product}/click', [PublicProductController::class, 'click'])->whereNumber('product');
     Route::get('/recommendations', [RecommendationController::class, 'index']);
     Route::get('/suggestions/for-you', [ActivitySuggestionController::class, 'index']);
     // Passi greets and invites guests too (X-Guest-Key); a signed-in visitor is read from the session.
@@ -222,6 +225,18 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
         Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);
     });
+});
+
+// Paid listing services ("Dịch vụ của tôi"): packages on sale, purchases through ZaloPay, the Pro shop page.
+Route::prefix('seller/services')->middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession::class, 'throttle:domain'])->group(function (): void {
+    Route::get('/', [SellerServiceController::class, 'index']);
+    Route::get('/packages', [SellerServiceController::class, 'packages']);
+    Route::get('/report', [SellerServiceController::class, 'report']);
+    Route::post('/purchases', [SellerServiceController::class, 'store'])->middleware('throttle:payment');
+    Route::post('/purchases/{purchase}/query', [SellerServiceController::class, 'sync'])->whereNumber('purchase')->middleware('throttle:payment');
+    Route::patch('/introduction', [SellerServiceController::class, 'introduce']);
+    Route::post('/cover', [SellerServiceController::class, 'uploadCover'])->middleware('throttle:upload');
+    Route::delete('/cover', [SellerServiceController::class, 'removeCover']);
 });
 
 Route::get('/products/{slug}/reviews', [ReviewController::class, 'index'])->middleware('throttle:public-read');

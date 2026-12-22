@@ -1,0 +1,502 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\PaymentMethod;
+use App\Enums\ShopStatus;
+use App\Models\AssistantNudge;
+use App\Models\AuditLog;
+use App\Models\Category;
+use App\Models\ListingBoost;
+use App\Models\Product;
+use App\Models\Report;
+use App\Models\ServicePackage;
+use App\Models\ServicePayment;
+use App\Models\ServicePurchase;
+use App\Models\Shop;
+use App\Models\User;
+use App\Services\ListingBoostService;
+use App\Services\ListingStats;
+use App\Services\ShopSanctionService;
+use Carbon\CarbonInterface;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+/** Paid listing services: buying through ZaloPay, what each package gives, bumps, order of lists, sanctions, figures. */
+class ListingServicesTest extends TestCase
+{
+    use RefreshDatabase;
+    use SanctionsShops;
+
+    private User $seller;
+
+    private Shop $shop;
+
+    private Category $category;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        config(['zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create',
+            'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.service_redirect_url' => 'http://localhost:5173/seller/services', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
+        $this->gateway();
+        $this->travelTo(now()->startOfSecond());
+        $this->seller = User::factory()->create();
+        $this->shop = Shop::factory()->create(['owner_id' => $this->seller->id, 'status' => ShopStatus::ACTIVE]);
+        $this->category = Category::factory()->create();
+    }
+
+    private function gateway(array $query = ['return_code' => 3, 'is_processing' => true], array $create = ['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/openinapp?token=service']): void
+    {
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['*/v2/create' => Http::response($create), '*/v2/query' => Http::response($query)]);
+    }
+
+    private function login(User $user): void
+    {
+        $this->app['session']->flush();
+        Auth::forgetGuards();
+        $this->actingAs($user, 'web');
+    }
+
+    private function listing(array $over = [], ?Shop $shop = null): Product
+    {
+        return Product::factory()->active()->create(['shop_id' => ($shop ?? $this->shop)->id, 'category_id' => $this->category->id, 'stock_quantity' => 2, ...$over]);
+    }
+
+    private function package(string $code): ServicePackage
+    {
+        return ServicePackage::where('code', $code)->firstOrFail();
+    }
+
+    private function order(string $code, ?Product $product = null, array $over = []): TestResponse
+    {
+        $this->login($this->seller);
+        $package = $this->package($code);
+
+        return $this->postJson('/api/v1/seller/services/purchases', ['service_package_id' => $package->id, 'product_id' => $product?->id, 'expected_price' => $package->price, ...$over]);
+    }
+
+    private function zalopayCalls(ServicePurchase $purchase, array $changes = []): TestResponse
+    {
+        $payment = $purchase->payment()->firstOrFail();
+        $data = json_encode(['app_id' => $payment->gateway_app_id, 'app_trans_id' => $payment->transaction_reference, 'app_user' => 'seller-'.$payment->user_id, 'app_time' => $payment->gateway_app_time,
+            'amount' => (int) $payment->amount, 'zp_trans_id' => 700000 + $payment->id, ...$changes], JSON_THROW_ON_ERROR);
+
+        return $this->postJson('/api/v1/payments/zalopay/callback', ['data' => $data, 'mac' => hash_hmac('sha256', $data, config('zalopay.key2')), 'type' => 1]);
+    }
+
+    /** Buys and pays: the running service. */
+    private function buy(string $code, ?Product $product = null): ListingBoost
+    {
+        $id = $this->order($code, $product)->assertCreated()->json('data.id');
+        $this->zalopayCalls(ServicePurchase::findOrFail($id))->assertOk()->assertJsonPath('return_code', 1);
+
+        return ListingBoost::where('service_purchase_id', $id)->firstOrFail();
+    }
+
+    private function assertAt(CarbonInterface $expected, ?CarbonInterface $actual): void
+    {
+        $this->assertNotNull($actual);
+        $this->assertSame($expected->format('Y-m-d H:i:s'), $actual->format('Y-m-d H:i:s'));
+    }
+
+    /** @return list<int> the ids of the public list, in order */
+    private function ids(array $query = []): array
+    {
+        return array_map('intval', array_column($this->getJson('/api/v1/products?'.http_build_query($query))->assertOk()->json('data'), 'id'));
+    }
+
+    public function test_the_first_packages_are_on_sale_with_the_prices_agreed(): void
+    {
+        $this->login($this->seller);
+        $rows = collect($this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
+        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00'], $rows->pluck('price', 'code')->all());
+        $this->package('BUMP_1')->update(['is_active' => false]);
+        $this->assertNotContains('BUMP_1', collect($this->getJson('/api/v1/seller/services/packages')->json('data'))->pluck('code'));
+        $this->order('BUMP_1', $this->listing())->assertConflict();
+    }
+
+    public function test_nothing_runs_until_zalopay_confirms_and_a_repeated_callback_activates_once(): void
+    {
+        $product = $this->listing();
+        $this->order('PRIORITY_3', $product)->assertCreated()->assertJsonPath('data.status', 'PENDING')->assertJsonPath('data.order_url', 'https://sbgateway.zalopay.vn/openinapp?token=service');
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v2/create') && $request['amount'] == 30000 && $request['app_user'] === 'seller-'.$this->seller->id && str_contains($request['embed_data'], '/seller/services?purchase='));
+        $purchase = ServicePurchase::sole();
+        $this->assertSame(0, ListingBoost::count());
+        // Wrong money, a wrong account or a false signature give nothing.
+        $this->zalopayCalls($purchase, ['amount' => 1])->assertJsonPath('return_code', -1);
+        $this->zalopayCalls($purchase, ['app_user' => 'seller-999999'])->assertJsonPath('return_code', -1);
+        $this->postJson('/api/v1/payments/zalopay/callback', ['data' => '{}', 'mac' => str_repeat('0', 64), 'type' => 1])->assertJsonPath('return_code', -1);
+        $this->assertSame(0, ListingBoost::count());
+
+        $this->zalopayCalls($purchase)->assertJsonPath('return_code', 1);
+        $this->zalopayCalls($purchase)->assertJsonPath('return_code', 2);
+        $this->gateway(['return_code' => 1, 'amount' => 30000, 'zp_trans_id' => 700000 + $purchase->payment_id]);
+        $this->login($this->seller);
+        $this->postJson("/api/v1/seller/services/purchases/{$purchase->id}/query")->assertOk()->assertJsonPath('data.status', 'PAID');
+        $this->zalopayCalls($purchase, ['zp_trans_id' => 5])->assertJsonPath('return_code', -1);
+        $boost = ListingBoost::sole();
+        $this->assertSame(['ACTIVE', $product->id], [$boost->status, $boost->product_id]);
+        $this->assertAt(now(), $boost->starts_at);
+        $this->assertAt(now()->addDays(3), $boost->ends_at);
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'SERVICE_ACTIVATED')->count());
+        $this->assertSame(1, AuditLog::where('action', 'service.paid')->count());
+        $this->assertSame([ServicePurchase::PAID, ServicePayment::PAID], [$purchase->fresh()->status, $purchase->payment()->value('status')]);
+    }
+
+    public function test_the_query_after_returning_activates_too_and_only_the_buyer_may_ask(): void
+    {
+        $id = $this->order('HIGHLIGHT_7', $this->listing())->json('data.id');
+        $this->gateway(['return_code' => 1, 'amount' => 50000, 'zp_trans_id' => 42]);
+        $this->login(User::factory()->create());
+        $this->postJson("/api/v1/seller/services/purchases/$id/query")->assertNotFound();
+        $this->login($this->seller);
+        $this->postJson("/api/v1/seller/services/purchases/$id/query")->assertOk()->assertJsonPath('data.status', 'PAID');
+        $this->assertAt(now()->addDays(7), ListingBoost::sole()->ends_at);
+    }
+
+    public function test_reconciling_activates_a_purchase_whose_page_was_closed_and_fails_the_unpaid_one(): void
+    {
+        $paid = $this->order('BUMP_1', $this->listing())->json('data.id');
+        $this->gateway(['return_code' => 1, 'amount' => 10000, 'zp_trans_id' => 77]);
+        $this->artisan('zalopay:reconcile')->assertSuccessful();
+        $this->assertSame(ServicePurchase::PAID, ServicePurchase::find($paid)->status);
+        $this->gateway();
+        $unpaid = $this->order('BUMP_1', $this->listing())->json('data.id');
+        $this->gateway(['return_code' => 2, 'is_processing' => false]);
+        $this->travel(20)->minutes();
+        $this->artisan('zalopay:reconcile')->assertSuccessful();
+        $this->assertSame(ServicePurchase::FAILED, ServicePurchase::find($unpaid)->status);
+        // Money that arrives late still gives what was paid for.
+        $this->zalopayCalls(ServicePurchase::find($unpaid))->assertJsonPath('return_code', 1);
+        $this->assertSame(ServicePurchase::PAID, ServicePurchase::find($unpaid)->status);
+        $this->assertSame(2, ListingBoost::count());
+    }
+
+    public function test_a_pending_purchase_is_given_back_and_a_gateway_refusal_fails_it(): void
+    {
+        $product = $this->listing();
+        $first = $this->order('BUMP_1', $product)->json('data.id');
+        $this->assertSame($first, $this->order('BUMP_1', $product)->json('data.id'));
+        $this->assertNotSame($first, $this->order('BUMP_3', $product)->json('data.id'));
+        $this->gateway(create: ['return_code' => 2]);
+        $this->order('PRIORITY_7', $product)->assertStatus(502);
+        $this->assertSame(ServicePurchase::FAILED, ServicePurchase::latest('id')->first()->status);
+    }
+
+    public function test_the_listing_must_be_the_sellers_own_and_on_sale(): void
+    {
+        $other = Shop::factory()->create(['status' => ShopStatus::ACTIVE]);
+        $this->order('BUMP_1', $this->listing([], $other))->assertStatus(422);
+        $this->order('BUMP_1')->assertStatus(422);
+        $this->order('BUMP_1', $this->listing(['status' => 'HIDDEN']))->assertConflict();
+        $this->shop->update(['status' => ShopStatus::CLOSED]);
+        $this->order('BUMP_1', $this->listing())->assertConflict();
+        $this->assertSame(0, ServicePurchase::count());
+        Auth::forgetGuards();
+        $this->app['session']->flush();
+        $this->getJson('/api/v1/seller/services')->assertUnauthorized();
+    }
+
+    public function test_a_price_change_is_refused_with_409_and_never_changes_what_was_bought(): void
+    {
+        $product = $this->listing();
+        $id = $this->order('PRIORITY_3', $product)->json('data.id');
+        $this->package('PRIORITY_3')->update(['price' => '99000.00', 'duration_days' => 1, 'name' => 'Tên mới', 'benefits' => 'Khác']);
+        $this->order('PRIORITY_3', $product, ['expected_price' => '30000.00'])->assertConflict();
+        // The order placed before keeps the price, name and days it was sold with.
+        $this->zalopayCalls(ServicePurchase::find($id))->assertJsonPath('return_code', 1);
+        $this->assertAt(now()->addDays(3), ListingBoost::sole()->ends_at);
+        $row = $this->getJson('/api/v1/seller/services')->assertOk()->json('data.purchases.0');
+        $this->assertSame(['30000.00', 'Tin Ưu Tiên 3 ngày', 3], [$row['amount'], $row['package']['name'], $row['package']['duration_days']]);
+        $this->assertStringNotContainsString('Khác', $row['package']['benefits']);
+    }
+
+    public function test_one_bump_moves_the_listing_to_the_top_of_its_category_at_once(): void
+    {
+        $old = $this->listing(['created_at' => now()->subDays(9)]);
+        $new = $this->listing(['created_at' => now()->subHour()]);
+        $this->assertSame([$new->id, $old->id], $this->ids(['category' => $this->category->id]));
+        $updated = $old->fresh()->updated_at;
+        $boost = $this->buy('BUMP_1', $old);
+        $this->assertSame([$old->id, $new->id], $this->ids(['category' => $this->category->id]));
+        $this->assertSame([ListingBoost::EXPIRED, 0, null], [$boost->status, $boost->remaining_bumps, $boost->next_bump_at]);
+        $this->assertTrue($updated->equalTo($old->fresh()->updated_at), 'A bump is not an edit of the listing.');
+        $this->artisan('services:run')->assertSuccessful();
+        $this->assertSame(1, AuditLog::where('action', 'boost.bumped')->count());
+    }
+
+    public function test_the_scheduler_bumps_exactly_as_many_times_as_bought(): void
+    {
+        $product = $this->listing();
+        $start = now()->copy();
+        $boost = $this->buy('BUMP_3', $product);
+        $this->assertSame([2, 1440], [$boost->remaining_bumps, $boost->bump_every_minutes]);
+        $this->assertAt($start->copy()->addDay(), $boost->next_bump_at);
+        $bumps = fn (): int => AuditLog::where('action', 'boost.bumped')->count();
+        $this->travel(23)->hours();
+        $this->artisan('services:run');
+        $this->assertSame(1, $bumps());
+        $this->travel(1)->hours();
+        $this->artisan('services:run');
+        $this->artisan('services:run');
+        $this->assertSame(2, $bumps());
+        $this->assertAt($start->copy()->addDay(), $product->fresh()->bumped_at);
+        // Down for days: one bump, not the missed ones at once.
+        $this->travel(5)->days();
+        $this->artisan('services:run');
+        $this->artisan('services:run');
+        $this->assertSame(3, $bumps());
+        $this->assertSame([ListingBoost::EXPIRED, 0], [$boost->fresh()->status, $boost->fresh()->remaining_bumps]);
+        $this->travel(5)->days();
+        $this->artisan('services:run');
+        $this->assertSame(3, $bumps());
+        $this->assertSame(1, $this->seller->notifications()->where('type', 'SERVICE_ENDED')->count());
+    }
+
+    public function test_a_listing_not_on_sale_keeps_its_bumps_until_it_is(): void
+    {
+        $product = $this->listing();
+        $boost = $this->buy('BUMP_3', $product);
+        $product->update(['status' => 'HIDDEN']);
+        $this->travel(2)->days();
+        $this->artisan('services:run');
+        $this->assertSame(2, $boost->fresh()->remaining_bumps);
+        $product->update(['status' => 'ACTIVE']);
+        $this->artisan('services:run');
+        $this->assertSame(1, $boost->fresh()->remaining_bumps);
+    }
+
+    public function test_priority_leads_then_the_last_bump_then_the_newest_within_the_filters(): void
+    {
+        $priority = $this->listing(['name' => 'Máy ảnh cũ', 'price' => '900.00', 'created_at' => now()->subDays(8)]);
+        $bumpedFirst = $this->listing(['price' => '500.00', 'created_at' => now()->subDays(7)]);
+        $bumpedLast = $this->listing(['price' => '400.00', 'created_at' => now()->subDays(6)]);
+        $older = $this->listing(['price' => '300.00', 'created_at' => now()->subDays(5)]);
+        $newer = $this->listing(['price' => '200.00', 'created_at' => now()->subDays(4)]);
+        $this->buy('BUMP_1', $bumpedFirst);
+        $this->travel(1)->minutes();
+        $this->buy('BUMP_1', $bumpedLast);
+        $this->buy('PRIORITY_3', $priority);
+        $this->assertSame([$priority->id, $bumpedLast->id, $bumpedFirst->id, $newer->id, $older->id], $this->ids(['category' => $this->category->id]));
+        // Another order asked for: only the priority area stays in front.
+        $this->assertSame([$priority->id, $newer->id, $older->id, $bumpedLast->id, $bumpedFirst->id], $this->ids(['sort' => 'price_asc']));
+        // Paid or not, a listing must match the filters.
+        $this->assertNotContains($priority->id, $this->ids(['max_price' => '600']));
+        $this->assertSame([], $this->ids(['category' => Category::factory()->create()->id]));
+        $this->assertSame([$priority->id], $this->ids(['q' => 'máy ảnh', 'sort' => 'relevance']));
+        $rows = collect($this->getJson('/api/v1/products')->json('data'))->keyBy('id');
+        $this->assertTrue($rows[$priority->id]['is_priority']);
+        $this->assertFalse($rows[$newer->id]['is_priority']);
+        $this->travel(3)->days();
+        $this->assertSame([$bumpedLast->id, $bumpedFirst->id, $newer->id, $older->id, $priority->id], $this->ids());
+    }
+
+    public function test_a_highlight_is_marked_for_its_days_and_ends(): void
+    {
+        $product = $this->listing();
+        $this->buy('HIGHLIGHT_7', $product);
+        $flag = fn (): bool => $this->getJson('/api/v1/products/'.$product->slug)->assertOk()->json('data.is_highlighted');
+        $this->assertTrue($flag());
+        $this->travel(6)->days();
+        $this->assertTrue($flag());
+        $this->travel(1)->days();
+        $this->assertFalse($flag());
+        $this->artisan('services:run');
+        $this->assertSame(ListingBoost::EXPIRED, ListingBoost::sole()->status);
+    }
+
+    public function test_the_same_service_bought_again_runs_after_the_first(): void
+    {
+        $product = $this->listing();
+        $first = $this->buy('PRIORITY_3', $product);
+        $second = $this->buy('PRIORITY_7', $product);
+        $this->assertAt($first->ends_at, $second->starts_at);
+        $this->assertAt(now()->addDays(10), $second->ends_at);
+        $this->assertAt(now(), $this->buy('PRIORITY_3', $this->listing())->starts_at);
+    }
+
+    public function test_a_pro_shop_has_its_label_cover_introduction_and_report_while_it_runs(): void
+    {
+        Storage::fake('public');
+        $this->login($this->seller);
+        $this->patchJson('/api/v1/seller/services/introduction', ['introduction' => 'Chào bạn'])->assertForbidden();
+        $this->postJson('/api/v1/seller/services/cover', ['avatar' => UploadedFile::fake()->image('a.jpg', 600, 400)])->assertForbidden();
+        $this->getJson('/api/v1/seller/services/report')->assertForbidden();
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $product = $this->listing();
+        $this->buy('PRO_30');
+        $this->login($this->seller);
+        $this->patchJson('/api/v1/seller/services/introduction', ['introduction' => 'Chào bạn'])->assertOk();
+        $this->postJson('/api/v1/seller/services/cover', ['avatar' => UploadedFile::fake()->image('a.jpg', 600, 400)])->assertOk();
+        $path = $this->shop->fresh()->cover_path;
+        $size = getimagesizefromstring(Storage::disk('public')->get($path));
+        $this->assertSame([1500, 500], [$size[0], $size[1]]);
+        DB::table('product_daily_stats')->insert(['product_id' => $product->id, 'day' => ListingStats::today()->toDateString(), 'views' => 5, 'clicks' => 2]);
+        $this->getJson('/api/v1/seller/services/report?days=7')->assertOk()->assertJsonPath('data.listings.0', ['id' => (string) $product->id, 'name' => $product->name, 'slug' => $product->slug, 'status' => 'ACTIVE', 'views' => 5, 'clicks' => 2]);
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', true)->assertJsonPath('data.introduction', 'Chào bạn');
+        $this->assertNotNull($this->getJson('/api/v1/shops/'.$this->shop->slug)->json('data.cover_url'));
+        $this->getJson('/api/v1/products/'.$product->slug)->assertJsonPath('data.shop.is_pro', true);
+        $this->getJson('/api/v1/shops')->assertJsonPath('data.0.is_pro', true);
+        $this->travel(30)->days();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', false)->assertJsonPath('data.introduction', null)->assertJsonPath('data.cover_url', null);
+        $this->assertSame('Chào bạn', $this->shop->fresh()->introduction);
+        $this->login($this->seller);
+        $this->deleteJson('/api/v1/seller/services/cover')->assertOk();
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_a_sanctioned_shop_cannot_buy_and_its_services_pause_then_run_on(): void
+    {
+        foreach (['DEMOTE', 'HIDE', 'LOCK'] as $type) {
+            $shop = Shop::factory()->create(['status' => ShopStatus::ACTIVE]);
+            $this->sanction($shop, $type);
+            $this->assertTrue(ListingBoostService::blocked($shop));
+        }
+        $product = $this->listing();
+        $priority = $this->buy('PRIORITY_3', $product);
+        $queued = $this->buy('PRIORITY_3', $product);
+        $bump = $this->buy('BUMP_3', $product);
+        $ends = [$priority->ends_at, $queued->ends_at, $bump->next_bump_at];
+        // One day in, a report ends with "Giảm đề xuất" for 5 days.
+        $this->travel(12)->hours();
+        $admin = User::factory()->admin()->create();
+        $report = Report::factory()->create(['target_type' => 'SHOP', 'target_id' => $this->shop->id, 'status' => 'PENDING']);
+        app(ShopSanctionService::class)->decide($admin, $report, ['expected_status' => 'PENDING', 'decision' => 'DEMOTE', 'reason' => 'Vi phạm quy chế', 'days' => 5]);
+        $this->assertSame([ListingBoost::PAUSED], ListingBoost::distinct()->pluck('status')->all());
+        $this->assertFalse($this->getJson('/api/v1/products/'.$product->slug)->json('data.is_priority'));
+        $this->order('BUMP_1', $product)->assertConflict();
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.refusal', 'Gian hàng đang bị chế tài nên chưa mua được dịch vụ.');
+        $this->travel(4)->days();
+        $this->artisan('services:run');
+        $this->assertSame(2, $bump->fresh()->remaining_bumps);
+        // The sanction ends: everything runs on with the time that was left.
+        $this->travel(1)->days();
+        $this->artisan('sanctions:lift')->assertSuccessful();
+        foreach ([$priority, $queued] as $index => $boost) {
+            $this->assertSame(ListingBoost::ACTIVE, $boost->fresh()->status);
+            $this->assertAt($ends[$index]->copy()->addDays(5), $boost->fresh()->ends_at);
+        }
+        $this->assertAt($priority->fresh()->ends_at, $queued->fresh()->starts_at);
+        $this->assertAt($ends[2]->copy()->addDays(5), $bump->fresh()->next_bump_at);
+        $this->assertTrue($this->getJson('/api/v1/products/'.$product->slug)->json('data.is_priority'));
+        $this->order('BUMP_1', $product)->assertCreated();
+    }
+
+    public function test_a_locked_shop_pauses_and_reopening_runs_on_and_a_warning_changes_nothing(): void
+    {
+        $boost = $this->buy('PRIORITY_7', $this->listing());
+        $this->sanction($this->shop, 'WARNING');
+        $this->sanction($this->shop, 'REMOVE_BADGE');
+        $this->artisan('services:run');
+        $this->assertSame(ListingBoost::ACTIVE, $boost->fresh()->status);
+        $this->login(User::factory()->admin()->create());
+        $this->patchJson("/api/v1/admin/shops/{$this->shop->id}/status", ['expected_status' => 'ACTIVE', 'status' => 'SUSPENDED', 'reason' => 'Bán hàng giả'])->assertOk();
+        $this->assertSame(ListingBoost::PAUSED, $boost->fresh()->status);
+        $this->travel(30)->days();
+        $this->artisan('services:run');
+        $this->assertSame(ListingBoost::PAUSED, $boost->fresh()->status);
+        $this->patchJson("/api/v1/admin/shops/{$this->shop->id}/status", ['expected_status' => 'SUSPENDED', 'status' => 'ACTIVE', 'reason' => 'Đã khắc phục'])->assertOk();
+        $this->assertSame(ListingBoost::ACTIVE, $boost->fresh()->status);
+        $this->assertAt($boost->ends_at->copy()->addDays(30), $boost->fresh()->ends_at);
+    }
+
+    public function test_money_arriving_during_a_sanction_gives_a_paused_service(): void
+    {
+        $product = $this->listing();
+        $purchase = ServicePurchase::findOrFail($this->order('BUMP_1', $product)->json('data.id'));
+        $sanction = $this->sanction($this->shop, 'HIDE', 2);
+        $this->zalopayCalls($purchase)->assertJsonPath('return_code', 1);
+        $this->assertSame([ListingBoost::PAUSED, 1], [ListingBoost::sole()->status, ListingBoost::sole()->remaining_bumps]);
+        $this->assertNull($product->fresh()->bumped_at);
+        $this->travelTo($sanction->ends_at->copy()->addMinute());
+        $this->artisan('services:run');
+        $this->assertNotNull($product->fresh()->bumped_at);
+        $this->assertSame(ListingBoost::EXPIRED, ListingBoost::sole()->status);
+    }
+
+    public function test_views_and_clicks_count_once_a_visitor_and_never_the_seller(): void
+    {
+        $product = $this->listing();
+        $counts = fn (): array => array_values((array) (DB::table('product_daily_stats')->where('product_id', $product->id)->first(['views', 'clicks']) ?? [0, 0]));
+        $this->login($this->seller);
+        $this->getJson('/api/v1/products/'.$product->slug)->assertOk();
+        $this->postJson("/api/v1/products/{$product->id}/click")->assertNoContent();
+        $this->assertSame([0, 0], $counts());
+        $this->login(User::factory()->create());
+        $this->getJson('/api/v1/products/'.$product->slug);
+        $this->getJson('/api/v1/products/'.$product->slug);
+        $this->postJson("/api/v1/products/{$product->id}/click")->assertNoContent();
+        $this->assertSame([1, 1], $counts());
+        $this->travel(31)->minutes();
+        $this->getJson('/api/v1/products/'.$product->slug);
+        $this->login(User::factory()->create());
+        $this->getJson('/api/v1/products/'.$product->slug);
+        $this->assertSame([3, 1], $counts());
+        $this->postJson('/api/v1/products/999999/click')->assertNotFound();
+    }
+
+    public function test_the_seller_sees_the_figures_before_and_during_a_service(): void
+    {
+        $product = $this->listing();
+        $today = ListingStats::today();
+        foreach (range(1, 7) as $ago) {
+            DB::table('product_daily_stats')->insert(['product_id' => $product->id, 'day' => $today->subDays($ago)->toDateString(), 'views' => 2, 'clicks' => 1]);
+        }
+        $this->buy('PRIORITY_7', $product);
+        DB::table('product_daily_stats')->insert(['product_id' => $product->id, 'day' => $today->toDateString(), 'views' => 12, 'clicks' => 6]);
+        $this->login($this->seller);
+        $effect = $this->getJson('/api/v1/seller/services')->assertOk()->json('data.boosts.0.effect');
+        $this->assertEquals(['before' => ['views' => 2, 'clicks' => 1, 'days' => 7], 'during' => ['views' => 12, 'clicks' => 6, 'days' => 1]], $effect);
+    }
+
+    public function test_passi_invites_a_seller_to_bump_a_quiet_listing_once_a_week(): void
+    {
+        $quiet = $this->listing(['published_at' => now()->subDays(8)]);
+        $this->listing(['published_at' => now()->subDays(2)]);
+        $busy = $this->listing(['published_at' => now()->subDays(20)]);
+        $run = function (): int {
+            $this->artisan('assistant:services')->assertSuccessful();
+
+            return AssistantNudge::where('type', 'service_bump')->count();
+        };
+        // Nothing can be said before views were counted for the whole period.
+        $this->assertSame(0, $run());
+        DB::table('product_daily_stats')->insert([['product_id' => $busy->id, 'day' => ListingStats::today()->subDays(7)->toDateString(), 'views' => 30], ['product_id' => $quiet->id, 'day' => ListingStats::today()->subDay()->toDateString(), 'views' => 3]]);
+        $sanction = $this->sanction($this->shop);
+        $this->assertSame(0, $run());
+        $sanction->delete();
+        $this->assertSame(1, $run());
+        $this->login($this->seller);
+        $nudge = $this->getJson('/api/v1/assistant/nudges/pending')->assertOk()->json('data.0');
+        $this->assertStringContainsString('mới có 3 lượt xem trong 7 ngày qua', $nudge['message']);
+        $this->assertSame('/seller/services?product='.$quiet->id, $nudge['replies'][0]['to']);
+        $this->travel(3)->days();
+        $this->assertSame(1, $run());
+        $this->travel(5)->days();
+        $this->assertSame(2, $run());
+        $this->travel(8)->days();
+        $this->buy('PRIORITY_3', $quiet);
+        ListingBoost::query()->update(['ends_at' => now()->addDays(3)]);
+        $this->assertSame(0, AssistantNudge::where('type', 'service_bump')->where('created_at', '>=', now()->subDay())->where('payload->product_id', (string) $quiet->id)->count());
+    }
+
+    public function test_orders_still_pay_no_fee_next_to_the_services(): void
+    {
+        $this->buy('PRO_30');
+        $this->assertDatabaseCount('seller_ledger_entries', 0);
+        $this->assertSame(0, DB::table('payments')->where('method', PaymentMethod::ZALOPAY)->count());
+    }
+}

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Payment;
+use App\Models\ServicePayment;
+use App\Models\ServicePurchase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -74,8 +76,18 @@ class ZaloPayGateway
         return $this->send('create', $this->payload($payment));
     }
 
+    /** Gửi yêu cầu tạo giao dịch cho một lượt mua dịch vụ tin đăng. */
+    public function createService(ServicePayment $payment, ServicePurchase $purchase): ?array
+    {
+        $this->configured();
+        $embed = json_encode(['redirecturl' => config('zalopay.service_redirect_url').'?purchase='.$purchase->id, 'preferred_payment_method' => []], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return $this->send('create', $this->signed(['app_id' => $payment->gateway_app_id, 'app_user' => 'seller-'.$payment->user_id, 'app_trans_id' => $payment->transaction_reference, 'app_time' => $payment->gateway_app_time,
+            'amount' => self::amount($payment->amount), 'embed_data' => $embed, 'item' => '[]', 'bank_code' => '', 'description' => 'Dich vu tin dang '.$purchase->id, 'expire_duration_seconds' => config('zalopay.expire_seconds')]));
+    }
+
     /** Hỏi trạng thái giao dịch. */
-    public function query(Payment $payment): ?array
+    public function query(Payment|ServicePayment $payment): ?array
     {
         $this->configured();
         abort_unless($payment->gateway_app_id === (int) config('zalopay.app_id'), 503, 'Payment belongs to a different merchant configuration.');

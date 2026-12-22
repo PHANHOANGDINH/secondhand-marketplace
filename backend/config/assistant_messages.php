@@ -183,6 +183,13 @@ return [
             ['label' => 'Món này giá ổn không?', 'ask' => 'Món :name vừa đăng giá :price. Giá này ổn không?'],
         ],
     ],
+    'service_bump' => [
+        'message' => 'Tin :name mới có :views lượt xem trong :days ngày qua. Đẩy tin lên đầu danh mục để nhiều người thấy hơn nhé.',
+        'replies' => [
+            ['label' => 'Xem gói đẩy tin', 'to' => '/seller/services?product=:product_id'],
+            ['label' => 'Cách bán nhanh hơn?', 'ask' => 'Tin :name của mình giá :price ít người xem. Mình nên sửa gì để bán nhanh hơn?'],
+        ],
+    ],
     'cart_abandoned' => [
         'message' => 'Giỏ hàng của bạn còn :count món đang chờ.',
         'replies' => [

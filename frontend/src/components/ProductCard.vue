@@ -6,6 +6,8 @@ import ProductPhoto from './ProductPhoto.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import AppIcon from './ui/AppIcon.vue'
 import TrustedShopBadge from './ui/TrustedShopBadge.vue'
+import ProShopBadge from './ui/ProShopBadge.vue'
+import { countClick } from '../api/service.api'
 import {
   formatPrice,
   conditionLabel,
@@ -37,7 +39,7 @@ const lowStock = computed(() => {
   <article
     v-reveal
     class="card h-100 marketplace-product-card"
-    :class="{ 'is-sold': soldLabel }"
+    :class="{ 'is-sold': soldLabel, 'is-highlighted': product.is_highlighted }"
     :data-product="product.id"
   >
     <div class="product-card-media">
@@ -45,6 +47,7 @@ const lowStock = computed(() => {
         :to="`/products/${product.slug}`"
         class="product-card-image"
         :aria-label="product.name"
+        @click="countClick(product.id)"
         ><ProductPhoto :src="product.primary_image?.url" :alt="product.name" fit="cover"
       /></RouterLink>
       <RouterLink
@@ -69,6 +72,14 @@ const lowStock = computed(() => {
       </p>
     </div>
     <div class="card-body">
+      <p v-if="product.is_priority || product.is_highlighted" class="product-card-paid">
+        <span v-if="product.is_priority" class="is-priority" data-priority
+          ><AppIcon name="bolt" :size="14" />Ưu tiên</span
+        >
+        <span v-if="product.is_highlighted" data-highlighted
+          ><AppIcon name="star" filled :size="14" />Nổi bật</span
+        >
+      </p>
       <p v-if="product.reason_label" class="product-card-reason">{{ product.reason_label }}</p>
       <p class="product-card-pricing">
         <span class="product-card-price">{{
@@ -83,7 +94,9 @@ const lowStock = computed(() => {
         >
       </p>
       <h2 class="h5">
-        <RouterLink :to="`/products/${product.slug}`">{{ product.name }}</RouterLink>
+        <RouterLink :to="`/products/${product.slug}`" @click="countClick(product.id)">{{
+          product.name
+        }}</RouterLink>
       </h2>
       <p class="product-card-chips">
         <span
@@ -125,6 +138,7 @@ const lowStock = computed(() => {
           }})</span
         >
         <TrustedShopBadge v-if="product.shop?.is_trusted" compact />
+        <ProShopBadge v-if="product.shop?.is_pro" compact />
         <RouterLink
           v-if="product.shop"
           class="product-card-shop"
@@ -147,6 +161,19 @@ const lowStock = computed(() => {
 .marketplace-product-card:hover,
 .marketplace-product-card:focus-within {
   border-color: var(--border);
+}
+/* A paid "Nổi bật" listing: a frame, and the photo larger, up to the edges of the card. */
+.marketplace-product-card.is-highlighted {
+  padding: 0;
+  border: 2px solid var(--primary);
+  background: var(--primary-soft);
+}
+.is-highlighted .product-card-image {
+  aspect-ratio: 3 / 4;
+  border-radius: calc(var(--radius-xl) - 2px) calc(var(--radius-xl) - 2px) 0 0;
+}
+.is-highlighted .card-body {
+  padding: var(--space-3);
 }
 .product-card-media {
   position: relative;
@@ -258,6 +285,28 @@ const lowStock = computed(() => {
 }
 .card-body > * {
   margin: 0;
+}
+/* Paid visibility is always named: "Ưu tiên", "Nổi bật". */
+.product-card-paid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.product-card-paid span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.product-card-paid .is-priority {
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .product-card-reason {
   font-size: 0.75rem;

@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
+use App\Models\ServicePayment;
+use App\Services\ServicePurchaseService;
 use App\Services\ZaloPayService;
 use Illuminate\Console\Command;
 
@@ -15,12 +17,20 @@ class ReconcileZaloPay extends Command
 
     protected $description = 'Query unresolved ZaloPay attempts without changing inventory or logging gateway payloads';
 
-    public function handle(ZaloPayService $service): int
+    public function handle(ZaloPayService $service, ServicePurchaseService $purchases): int
     {
         $count = 0;
         $rows = Payment::where('method', PaymentMethod::ZALOPAY)->whereIn('status', [PaymentStatus::PENDING, PaymentStatus::FAILED, PaymentStatus::CANCELLED])->where('reconciliation_required', false)->whereNotNull('gateway_requested_at')->where('expires_at', '>=', now()->subDays(7))->oldest('updated_at')->limit(max(1, min(500, (int) $this->option('limit'))))->get();
         foreach ($rows as $row) {
             $service->sync($row);
+            $row->touch();
+            $count++;
+        }
+        // Listing services: a seller who paid and closed the page still gets the service.
+        $rows = ServicePayment::whereIn('status', [ServicePayment::PENDING, ServicePayment::FAILED])->whereNotNull('gateway_requested_at')->where('expires_at', '>=', now()->subDays(7)->format('Y-m-d H:i:s.u'))
+            ->with('purchase')->oldest('updated_at')->limit(max(1, min(500, (int) $this->option('limit'))))->get();
+        foreach ($rows as $row) {
+            $purchases->sync($row->purchase);
             $row->touch();
             $count++;
         }

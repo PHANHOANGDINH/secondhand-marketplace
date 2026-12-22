@@ -29,6 +29,7 @@ const links = [
   ['/seller/orders', 'Đơn hàng', 'receipt'],
   ['/seller/offers', 'Thỏa thuận giá', 'tag'],
   ['/seller/returns', 'Trả hàng', 'refresh'],
+  ['/seller/services', 'Dịch vụ của tôi', 'bolt'],
   ['/seller/finance', 'Thu nhập', 'wallet'],
   ['/seller/shop', 'Gian hàng', 'store'],
   ['/seller/auctions', 'Đấu giá', 'gavel'],

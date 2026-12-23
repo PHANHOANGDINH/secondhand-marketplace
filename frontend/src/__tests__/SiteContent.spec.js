@@ -39,9 +39,6 @@ beforeEach(() => {
     'admin/content/packages': packages,
     'admin/content/pages': pages,
     'admin/content/assistant': assistant,
-    'admin/content/slides': [
-      { id: '1', eyebrow: 'Sàn đấu giá', title: 'Phiên đấu giá đang chạy', text: 'Trả giá trực tiếp.', icon: 'gavel', tone: 'auction', points: [{ icon: 'clock', text: 'Giá theo thời gian thực' }], cta: 'Vào sàn', link: '/auctions', sort_order: 20, starts_at: null, ends_at: null, is_active: true, updated_at: iso(0) },
-    ],
   }
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url.startsWith('/sanctum')) return { data: {} }
@@ -99,45 +96,12 @@ it('the announcement line shows until closed, and an edited one shows again', as
   again.unmount()
 })
 
-it('the home banner tab edits the slides of the strip: words, icon, up to three small items, button and link', async () => {
+it('the content page has no home banner tab any more: the strip shows the slides already saved', async () => {
   const { wrapper } = await open(AdminContentView, '/admin/content?tab=banners')
-  expect(wrapper.get('[data-slide-row="1"]').text()).toContain('Phiên đấu giá đang chạy')
-  expect(wrapper.get('[data-slide-row="1"]').text()).toContain('Vào sàn → /auctions')
-
-  await wrapper.get('[data-new-slide]').trigger('click')
-  await wrapper.get('#slide-eyebrow').setValue('Tuần lễ đồ cũ')
-  await wrapper.get('#slide-title').setValue('Giảm đến 50%')
-  await wrapper.get('#slide-text').setValue('Hàng trăm món đang giảm giá.')
-  await wrapper.get('#slide-icon').setValue('ticket')
-  for (const text of ['Giá tốt', 'Giao nhanh', 'Đổi trả']) {
-    await wrapper.get('[data-add-point]').trigger('click')
-    await wrapper.findAll('[data-slide-point] input').at(-1).setValue(text)
-  }
-  expect(wrapper.find('[data-add-point]').exists()).toBe(false)
-  await wrapper.get('#slide-point-icon-1').setValue('truck')
-  await wrapper.get('#slide-link').setValue('/products?sort=price_asc')
-  await wrapper.get('[data-slide-form]').trigger('submit')
-  await flushPromises()
-  const call = sent.find((config) => config.method === 'post' && config.url.endsWith('admin/content/slides'))
-  expect(call.data).toEqual({
-    eyebrow: 'Tuần lễ đồ cũ',
-    title: 'Giảm đến 50%',
-    text: 'Hàng trăm món đang giảm giá.',
-    icon: 'ticket',
-    tone: 'band',
-    points: [
-      { icon: 'check', text: 'Giá tốt' },
-      { icon: 'truck', text: 'Giao nhanh' },
-      { icon: 'check', text: 'Đổi trả' },
-    ],
-    cta: 'Xem ngay',
-    link: '/products?sort=price_asc',
-    sort_order: 100,
-    starts_at: null,
-    ends_at: null,
-    is_active: true,
-  })
-  wrapper.unmount()
+  expect(wrapper.find('[data-tab="banners"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Banner trang chủ')
+  // An old link to the tab opens the first one.
+  expect(wrapper.get('[data-tab="packages"]').attributes('aria-selected')).toBe('true')
 })
 
 it('/admin/content lists the packages and saves a price with the version it was read at', async () => {

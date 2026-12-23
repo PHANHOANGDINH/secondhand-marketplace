@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\ContentPage;
 use App\Models\ContentPageRevision;
 use App\Models\FaqItem;
+use App\Models\HomeSlide;
 use App\Models\ServicePackage;
 use App\Models\Shop;
 use App\Models\SiteAnnouncement;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
-/** Content administrators edit: packages, pages with revisions, home slides, announcement, questions, Passi's words. */
+/** Content administrators edit: packages, pages with revisions, announcement, questions, Passi's words; home slides are only read. */
 class SiteContentTest extends TestCase
 {
     use RefreshDatabase;
@@ -69,7 +70,7 @@ class SiteContentTest extends TestCase
     {
         $page = ContentPage::where('slug', 'about')->firstOrFail();
         $calls = [['GET', 'packages'], ['POST', 'packages'], ['PATCH', 'packages/'.ServicePackage::value('id')], ['GET', 'pages'], ['PATCH', 'pages/'.$page->id], ['GET', "pages/{$page->id}/revisions"], ['POST', "pages/{$page->id}/restore"],
-            ['GET', 'slides'], ['POST', 'slides'], ['GET', 'announcements'], ['POST', 'announcements'], ['GET', 'faqs'], ['POST', 'faqs'], ['DELETE', 'faqs/'.FaqItem::value('id')], ['GET', 'assistant'], ['PATCH', 'assistant/templates/'.AssistantTemplate::value('id')], ['PATCH', 'assistant/switches/product_dwell'],
+            ['GET', 'announcements'], ['POST', 'announcements'], ['GET', 'faqs'], ['POST', 'faqs'], ['DELETE', 'faqs/'.FaqItem::value('id')], ['GET', 'assistant'], ['PATCH', 'assistant/templates/'.AssistantTemplate::value('id')], ['PATCH', 'assistant/switches/product_dwell'],
             ['POST', 'assistant/templates'], ['DELETE', 'assistant/templates/'.AssistantTemplate::value('id')], ['POST', 'assistant/situations']];
         $this->login(User::factory()->create());
         foreach ($calls as [$method, $path]) {
@@ -192,30 +193,23 @@ class SiteContentTest extends TestCase
         $titles = fn (): array => array_column($this->getJson('/api/v1/content/site')->assertOk()->json('data.slides'), 'title');
         $first = ['Đăng là hiện ngay, không chờ duyệt', 'Phiên đấu giá đang chạy, trả giá trực tiếp', 'Đặt hàng qua giỏ, trả tiền khi nhận hàng'];
         $this->assertSame($first, $titles());
-        $this->assertSame(['/?quick-listing=1', '/auctions', '/products?sort=newest'], array_column($this->getJson(self::API.'slides')->assertOk()->json('data'), 'link'));
-        $send = fn (array $data): TestResponse => $this->postJson(self::API.'slides', [...['eyebrow' => 'Tuần lễ đồ cũ', 'title' => 'Khuyến mãi', 'text' => 'Giảm đến 50%.', 'icon' => 'gift', 'tone' => 'primary',
-            'points' => [['icon' => 'tag', 'text' => 'Giá tốt']], 'cta' => 'Xem ngay', 'link' => '/products', 'is_active' => true, 'sort_order' => 15], ...$data]);
-        $now = now();
-        $second = $send(['title' => 'Thứ hai'])->assertCreated()->json('data');
-        $send(['title' => 'Chưa tới', 'sort_order' => 5, 'starts_at' => $now->copy()->addDay()->toISOString()])->assertCreated();
-        $send(['title' => 'Đang tắt', 'is_active' => false])->assertCreated();
+        $this->assertSame(['/?quick-listing=1', '/auctions', '/products?sort=newest'], array_column($this->getJson('/api/v1/content/site')->json('data.slides'), 'link'));
+        // The strip is no longer edited from /admin/content: it shows the slides already in the table.
+        $this->login(User::factory()->admin()->create());
+        foreach ([['GET', 'slides'], ['POST', 'slides'], ['PATCH', 'slides/1'], ['DELETE', 'slides/1']] as [$method, $path]) {
+            $this->json($method, self::API.$path)->assertNotFound();
+        }
+        $make = fn (array $data): HomeSlide => HomeSlide::create([...['eyebrow' => 'Tuần lễ đồ cũ', 'title' => 'Khuyến mãi', 'text' => 'Giảm đến 50%.', 'icon' => 'gift', 'tone' => 'primary',
+            'points' => [], 'cta' => 'Xem ngay', 'link' => '/products', 'is_active' => true, 'sort_order' => 15], ...$data]);
+        $make(['title' => 'Thứ hai']);
+        $make(['title' => 'Chưa tới', 'sort_order' => 5, 'starts_at' => now()->addDay()]);
+        $make(['title' => 'Đang tắt', 'is_active' => false]);
+        Cache::forget('content.site');
         $this->assertSame([$first[0], 'Thứ hai', $first[1], $first[2]], $titles());
         // The dates decide when it is read, not when it was cached.
         $this->travel(25)->hours();
         $this->assertSame(['Chưa tới', $first[0], 'Thứ hai', $first[1], $first[2]], $titles());
-        foreach (['javascript:alert(1)', '//evil.example', ''] as $link) {
-            $send(['link' => $link])->assertJsonValidationErrors('link');
-        }
-        $send(['icon' => 'skull'])->assertJsonValidationErrors('icon');
-        $send(['points' => [['icon' => 'skull', 'text' => 'x']]])->assertJsonValidationErrors('points.0.icon');
-        $send(['points' => array_fill(0, 4, ['icon' => 'tag', 'text' => 'x'])])->assertJsonValidationErrors('points');
-        $send(['tone' => 'pink'])->assertJsonValidationErrors('tone');
-        $send(['starts_at' => '2026-01-02', 'ends_at' => '2026-01-01'])->assertJsonValidationErrors('ends_at');
-        $this->patchJson(self::API.'slides/'.$second['id'], [...array_diff_key($second, ['id' => 1, 'updated_at' => 1]), 'title' => 'Đổi chữ', 'sort_order' => 1, 'points' => [], 'expected_updated_at' => $second['updated_at']])->assertOk();
-        $this->assertSame('Đổi chữ', $titles()[0]);
-        $this->getJson('/api/v1/content/site')->assertJsonPath('data.slides.0.points', [])->assertJsonMissingPath('data.slides.0.ends_at');
-        $this->deleteJson(self::API.'slides/'.$second['id'])->assertNoContent();
-        $this->assertNotContains('Đổi chữ', $titles());
+        $this->getJson('/api/v1/content/site')->assertJsonMissingPath('data.slides.0.ends_at');
     }
 
     public function test_the_announcement_ends_by_itself(): void

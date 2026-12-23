@@ -289,10 +289,6 @@ Route::prefix('admin/content')->middleware(['auth:sanctum', EnsureActiveAccount:
     Route::patch('/pages/{page}', [AdminContentController::class, 'updatePage'])->whereNumber('page');
     Route::get('/pages/{page}/revisions', [AdminContentController::class, 'revisions'])->whereNumber('page');
     Route::post('/pages/{page}/restore', [AdminContentController::class, 'restorePage'])->whereNumber('page');
-    Route::get('/slides', [AdminContentController::class, 'slides']);
-    Route::post('/slides', [AdminContentController::class, 'storeSlide']);
-    Route::patch('/slides/{slide}', [AdminContentController::class, 'updateSlide'])->whereNumber('slide');
-    Route::delete('/slides/{slide}', [AdminContentController::class, 'destroySlide'])->whereNumber('slide');
     Route::get('/announcements', [AdminContentController::class, 'announcements']);
     Route::post('/announcements', [AdminContentController::class, 'storeAnnouncement']);
     Route::patch('/announcements/{announcement}', [AdminContentController::class, 'updateAnnouncement'])->whereNumber('announcement');

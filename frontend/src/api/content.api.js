@@ -6,7 +6,7 @@ export const getFaqs = async () => (await read('content/faqs')).data
 export const getSite = async () => (await read('content/site')).data
 
 const admin = (path) => `admin/content/${path}`
-/** Danh sách của một mục: packages, pages, slides, announcements, faqs, assistant. */
+/** Danh sách của một mục: packages, pages, announcements, faqs, assistant. */
 export const listContent = async (section) => (await read(admin(section))).data
 /** Thêm hoặc sửa một dòng. Sửa phải kèm phiên bản đang xem: máy chủ trả 409 nếu người khác vừa sửa. */
 export async function saveContent(section, row, data) {

@@ -10,7 +10,6 @@ use App\Http\Requests\Domain\AssistantTemplateRequest;
 use App\Http\Requests\Domain\ContentPageRequest;
 use App\Http\Requests\Domain\DomainRequest;
 use App\Http\Requests\Domain\FaqItemRequest;
-use App\Http\Requests\Domain\HomeSlideRequest;
 use App\Http\Requests\Domain\RestoreContentPageRequest;
 use App\Http\Requests\Domain\ServicePackageRequest;
 use App\Http\Requests\Domain\SiteAnnouncementRequest;
@@ -20,7 +19,6 @@ use App\Models\AssistantTemplate;
 use App\Models\ContentPage;
 use App\Models\ContentPageRevision;
 use App\Models\FaqItem;
-use App\Models\HomeSlide;
 use App\Models\ServicePackage;
 use App\Models\SiteAnnouncement;
 use App\Services\AssistantMessages;
@@ -32,7 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** API quản trị nội dung (/admin/content): gói dịch vụ, trang thông tin, slide trang chủ, thông báo, câu hỏi, câu chữ Passi. */
+/** API quản trị nội dung (/admin/content): gói dịch vụ, trang thông tin, thông báo, câu hỏi, câu chữ Passi. */
 class AdminContentController extends Controller
 {
     public function __construct(private SiteContent $content) {}
@@ -74,28 +72,6 @@ class AdminContentController extends Controller
     public function restorePage(RestoreContentPageRequest $request, ContentPage $page): array
     {
         return ['data' => $this->page($this->content->restorePage($request->user(), $page, (int) $request->validated('revision_id'), $request->validated('expected_updated_at')))];
-    }
-
-    public function slides(DomainRequest $request): array
-    {
-        return ['data' => HomeSlide::orderBy('sort_order')->orderBy('id')->get()->map($this->slide(...))->all()];
-    }
-
-    public function storeSlide(HomeSlideRequest $request): JsonResponse
-    {
-        return $this->created($this->slide($this->content->save($request->user(), new HomeSlide, $request->content())));
-    }
-
-    public function updateSlide(HomeSlideRequest $request, HomeSlide $slide): array
-    {
-        return ['data' => $this->slide($this->content->save($request->user(), $slide, $request->content()))];
-    }
-
-    public function destroySlide(DomainRequest $request, HomeSlide $slide): Response
-    {
-        $this->content->delete($request->user(), $slide);
-
-        return response()->noContent();
     }
 
     public function announcements(DomainRequest $request): array
@@ -281,12 +257,6 @@ class AdminContentController extends Controller
     private function page(ContentPage $row): array
     {
         return ['id' => (string) $row->id, 'slug' => $row->slug, 'title' => $row->title, 'body' => $row->body, 'is_published' => $row->is_published, 'updated_by' => $row->editor?->name, 'updated_at' => $row->updated_at->toISOString()];
-    }
-
-    private function slide(HomeSlide $row): array
-    {
-        return ['id' => (string) $row->id, 'eyebrow' => $row->eyebrow, 'title' => $row->title, 'text' => $row->text, 'icon' => $row->icon, 'tone' => $row->tone,
-            'points' => $row->points, 'cta' => $row->cta, 'link' => $row->link, 'sort_order' => $row->sort_order, ...$this->schedule($row)];
     }
 
     private function announcement(SiteAnnouncement $row): array

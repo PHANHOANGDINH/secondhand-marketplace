@@ -216,6 +216,8 @@ const clearCover = () =>
 }
 .pro-package {
   display: grid;
+  /* Title and benefits at the top, the pay button at the bottom: the buttons of cards side by side line up. */
+  grid-template-rows: auto 1fr auto;
   gap: var(--space-3);
   justify-items: start;
   padding: var(--space-4);
@@ -233,6 +235,7 @@ h3,
 }
 .pro-package ul {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
   margin: 0;
   padding: 0;

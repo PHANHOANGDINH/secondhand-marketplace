@@ -146,7 +146,7 @@ class ListingServicesTest extends TestCase
     {
         $this->login($this->seller);
         $rows = collect($this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
-        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00', 'AUCTION_1' => '20000.00'], $rows->pluck('price', 'code')->all());
+        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00', 'PRO_90' => '549000.00', 'PRO_180' => '999000.00', 'AUCTION_1' => '20000.00'], $rows->pluck('price', 'code')->all());
         $this->package('BUMP_1')->update(['is_active' => false]);
         $this->assertNotContains('BUMP_1', collect($this->getJson('/api/v1/seller/services/packages')->json('data'))->pluck('code'));
         $this->order('BUMP_1', $this->listing())->assertConflict();
@@ -412,6 +412,21 @@ class ListingServicesTest extends TestCase
         $this->login($this->seller);
         $this->deleteJson('/api/v1/seller/services/cover')->assertOk();
         Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_a_longer_pro_package_runs_its_own_days_with_five_free_bumps_each_month(): void
+    {
+        $this->assertSame([['PRO_30', 30, 5], ['PRO_90', 90, 5], ['PRO_180', 180, 5]], ServicePackage::where('type', 'PRO_SHOP')->orderBy('sort_order')->get()
+            ->map(fn (ServicePackage $row): array => [$row->code, $row->duration_days, $row->free_bumps_per_month])->all());
+        $this->assertStringContainsString('rẻ hơn 16%', $this->package('PRO_180')->benefits);
+        $boost = $this->buy('PRO_180');
+        $this->assertSame(180, (int) round($boost->starts_at->diffInDays($boost->ends_at)));
+        $this->login($this->seller);
+        $this->travel(179)->days();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', true);
+        $this->postJson('/api/v1/seller/services/free-bump', ['product_id' => $this->listing()->id])->assertOk()->assertJsonPath('data.free_bumps.allowance', 5);
+        $this->travel(2)->days();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', false);
     }
 
     public function test_a_sanctioned_shop_cannot_buy_and_its_services_pause_then_run_on(): void

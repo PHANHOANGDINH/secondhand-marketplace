@@ -184,7 +184,7 @@ class SiteContentTest extends TestCase
         $seller = User::factory()->create();
         Shop::factory()->create(['owner_id' => $seller->id, 'status' => ShopStatus::ACTIVE]);
         $this->login($seller);
-        $this->assertCount(8, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
+        $this->assertCount(10, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
     }
 
     public function test_home_slides_start_with_the_three_messages_and_show_within_their_dates_in_order(): void

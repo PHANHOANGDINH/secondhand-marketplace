@@ -1,3 +1,42 @@
-# The PHP image only needs the upload limits; code is bind-mounted at run time.
-*
-!backend/dev/uploads.ini
+# Production image (root Dockerfile). The dev image uses docker/php/Dockerfile.dockerignore instead.
+.git
+.github
+.claude
+.runtime
+.vscode
+.idea
+docs
+scripts
+*.md
+*.png
+*.jpg
+docker-compose.yml
+start-dev.ps1
+
+# Secrets and local settings never enter the image.
+**/.env
+**/.env.*
+**/auth.json
+
+# Installed or generated inside the image.
+**/node_modules
+backend/vendor
+frontend/dist
+frontend/coverage
+backend/public/storage
+backend/public/build
+backend/public/hot
+
+# Local runtime data: uploads, logs, caches, sessions.
+backend/storage/app/public/*
+backend/storage/app/private/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/testing/*
+backend/storage/framework/views/*
+backend/storage/logs/*
+backend/storage/pail
+backend/bootstrap/cache/*.php
+backend/.phpunit.cache
+backend/tests
+backend/dev

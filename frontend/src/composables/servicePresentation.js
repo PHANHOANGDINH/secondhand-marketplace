@@ -5,7 +5,7 @@ export const serviceTypeLabels = {
   BUMP: 'Đẩy tin',
   PRIORITY: 'Tin ưu tiên',
   HIGHLIGHT: 'Tin nổi bật',
-  PRO_SHOP: 'Cửa hàng Pro',
+  PRO_SHOP: 'Gian hàng Mall',
   AUCTION: 'Lượt mở phiên đấu giá',
 }
 export const serviceTypeIcons = {
@@ -15,6 +15,12 @@ export const serviceTypeIcons = {
   PRO_SHOP: 'store',
   AUCTION: 'gavel',
 }
+/** Hạng Mall: Đồng, Bạc, Vàng (thấp tới cao). */
+export const mallTierLabels = { BRONZE: 'Mall Đồng', SILVER: 'Mall Bạc', GOLD: 'Mall Vàng' }
+export const mallTierLabel = (tier) => mallTierLabels[tier] || mallTierLabels.BRONZE
+/** Tên dịch vụ, gói Mall kèm hạng ("Mall Vàng"). */
+export const serviceLabel = (item) =>
+  item?.type === 'PRO_SHOP' ? mallTierLabel(item.mall_tier) : serviceTypeLabels[item?.type] || ''
 export const purchaseStatusLabels = {
   PENDING: 'Chờ thanh toán',
   PAID: 'Đã thanh toán',
@@ -67,5 +73,7 @@ export function boostSchedule(boost, now = Date.now()) {
 const count = (value) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value)
 /** "12,5 lượt xem, 3 lượt nhấp mỗi ngày"; rỗng khi chưa có số liệu. */
 export const effectText = (part) =>
-  part ? `${count(part.views)} lượt xem, ${count(part.clicks)} lượt nhấp mỗi ngày` : 'Chưa có số liệu'
+  part
+    ? `${count(part.views)} lượt xem, ${count(part.clicks)} lượt nhấp mỗi ngày`
+    : 'Chưa có số liệu'
 export const payLabel = (item) => `Thanh toán ${formatPrice(item.price)}`

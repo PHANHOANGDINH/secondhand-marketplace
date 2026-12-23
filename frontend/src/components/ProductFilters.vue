@@ -25,6 +25,17 @@ const set = (key, value) => emit('update:modelValue', { ...props.modelValue, [ke
             { value: '0', label: 'Không có video' },
           ],
         },
+        // Both set: listings of shops that are Mall and trusted.
+        {
+          key: 'mall',
+          label: 'Gian hàng Mall',
+          options: [...all, { value: '1', label: 'Chỉ Mall' }],
+        },
+        {
+          key: 'trusted',
+          label: 'Gian hàng uy tín',
+          options: [...all, { value: '1', label: 'Chỉ uy tín' }],
+        },
         {
           key: 'sale_type',
           label: 'Hình thức bán',

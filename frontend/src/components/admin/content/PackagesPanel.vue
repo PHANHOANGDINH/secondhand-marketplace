@@ -1,21 +1,22 @@
-<!-- Quản lý nội dung: gói dịch vụ (giá, số ngày, số lần đẩy, lượt đẩy miễn phí của gói Pro, lượt mở phiên đấu giá, quyền lợi, thứ tự, ẩn hiện). -->
+<!-- Quản lý nội dung: gói dịch vụ (giá, số ngày, số lần đẩy, hạng và lượt đẩy miễn phí của gói Mall, lượt mở phiên đấu giá, quyền lợi, thứ tự, ẩn hiện). -->
 <script setup>
 import '../../../styles/content-admin.css'
 import { useContentSection } from '../../../composables/useContentSection'
 import { formatPrice } from '../../../composables/productPresentation'
-import { benefitLines, packageLength, serviceTypeLabels } from '../../../composables/servicePresentation'
+import { benefitLines, mallTierLabels, packageLength, serviceLabel, serviceTypeLabels } from '../../../composables/servicePresentation'
 import DomainFeedback from '../../DomainFeedback.vue'
 import MoneyInput from '../../ui/MoneyInput.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
 import FormErrors from './FormErrors.vue'
 // A price or benefit changed here applies to the next purchases: what was bought keeps the package as it was sold.
 const section = useContentSection('packages', {
-  blank: () => ({ name: '', type: 'BUMP', price: '', duration_days: '', bump_count: 1, free_bumps_per_month: 5, benefits: '', is_active: true, sort_order: 100 }),
+  blank: () => ({ name: '', type: 'BUMP', price: '', duration_days: '', bump_count: 1, free_bumps_per_month: 5, mall_tier: 'BRONZE', benefits: '', is_active: true, sort_order: 100 }),
   toForm: (row) => ({
     ...row,
     price: String(Math.round(Number(row.price))),
     duration_days: row.duration_days ?? '',
     free_bumps_per_month: row.free_bumps_per_month ?? 5,
+    mall_tier: row.mall_tier || 'BRONZE',
     benefits: row.benefits || '',
   }),
   toData: (form) => ({
@@ -24,7 +25,7 @@ const section = useContentSection('packages', {
     price: String(form.price),
     duration_days: form.duration_days === '' ? null : Number(form.duration_days),
     ...(form.type === 'BUMP' ? { bump_count: Number(form.bump_count) } : {}),
-    ...(form.type === 'PRO_SHOP' ? { free_bumps_per_month: Number(form.free_bumps_per_month) } : {}),
+    ...(form.type === 'PRO_SHOP' ? { free_bumps_per_month: Number(form.free_bumps_per_month), mall_tier: form.mall_tier } : {}),
     benefits: form.benefits.trim() || null,
     is_active: form.is_active,
     sort_order: Number(form.sort_order),
@@ -66,6 +67,12 @@ const { rows, editing, form, busy, error, errors, success, open, close, save } =
           <input id="package-days" v-model.number="form.duration_days" type="number" min="1" max="365" class="form-control" required />
         </div>
         <div v-if="form.type === 'PRO_SHOP'">
+          <label class="form-label" for="package-tier">Hạng Mall</label>
+          <select id="package-tier" v-model="form.mall_tier" class="form-select" required data-package-tier>
+            <option v-for="(label, tier) in mallTierLabels" :key="tier" :value="tier">{{ label }}</option>
+          </select>
+        </div>
+        <div v-if="form.type === 'PRO_SHOP'">
           <label class="form-label" for="package-free-bumps">Lượt đẩy tin miễn phí mỗi tháng</label>
           <input
             id="package-free-bumps"
@@ -102,7 +109,7 @@ const { rows, editing, form, busy, error, errors, success, open, close, save } =
         <div class="content-row-main">
           <strong>{{ row.name }}</strong>
           <span
-            >{{ serviceTypeLabels[row.type] }} · {{ formatPrice(row.price) }} · {{ packageLength(row)
+            >{{ serviceLabel(row) }} · {{ formatPrice(row.price) }} · {{ packageLength(row)
             }}{{ row.type === 'PRO_SHOP' ? ` · ${row.free_bumps_per_month ?? 0} lượt đẩy miễn phí/tháng` : '' }}</span
           >
           <span class="content-row-meta">{{ benefitLines(row.benefits).join(' · ') || 'Chưa ghi quyền lợi' }}</span>

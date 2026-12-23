@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MallTier;
 use App\Enums\ServicePackageType;
 use App\Enums\ShopSanctionType;
 use App\Enums\ShopStatus;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /** Gian hàng. */
@@ -60,10 +62,30 @@ class Shop extends Model
         return $this->hasMany(ShopSanction::class);
     }
 
-    /** Gói Cửa hàng Pro đang chạy. */
+    /** Gói gian hàng Mall đang chạy (mọi hạng). */
     public function proBoosts(): HasMany
     {
         return $this->hasMany(ListingBoost::class)->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->running();
+    }
+
+    /**
+     * Thêm cột mall_rank: hạng Mall cao nhất đang chạy (0: không phải Mall), đọc bằng mallTier().
+     */
+    public function scopeWithMallRank(Builder $query): Builder
+    {
+        return $query->addSelect(['mall_rank' => ListingBoost::query()->selectRaw('COALESCE(MAX('.MallTier::rankSql('listing_boosts.mall_tier').'), 0)')
+            ->running()->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->whereColumn('listing_boosts.shop_id', 'shops.id')]);
+    }
+
+    /** Hạng Mall cao nhất đang chạy; null khi gian hàng không phải Mall. */
+    public function mallTier(): ?MallTier
+    {
+        if (array_key_exists('mall_rank', $this->getAttributes())) {
+            return MallTier::fromRank($this->getAttributes()['mall_rank']);
+        }
+
+        return MallTier::fromRank(ListingBoost::running()->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->where('listing_boosts.shop_id', $this->id)
+            ->max(DB::raw(MallTier::rankSql('listing_boosts.mall_tier'))));
     }
 
     public function owner(): BelongsTo

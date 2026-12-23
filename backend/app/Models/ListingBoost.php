@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MallTier;
 use App\Enums\ServicePackageType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -23,11 +24,11 @@ class ListingBoost extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['product_id', 'shop_id', 'service_package_id', 'service_purchase_id', 'type', 'starts_at', 'ends_at', 'remaining_bumps', 'bump_every_minutes', 'next_bump_at', 'status', 'paused_at'];
+    protected $fillable = ['product_id', 'shop_id', 'service_package_id', 'service_purchase_id', 'type', 'mall_tier', 'starts_at', 'ends_at', 'remaining_bumps', 'bump_every_minutes', 'next_bump_at', 'status', 'paused_at'];
 
     protected function casts(): array
     {
-        return ['type' => ServicePackageType::class, 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'next_bump_at' => 'datetime', 'paused_at' => 'datetime',
+        return ['type' => ServicePackageType::class, 'mall_tier' => MallTier::class, 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'next_bump_at' => 'datetime', 'paused_at' => 'datetime',
             'remaining_bumps' => 'integer', 'bump_every_minutes' => 'integer'];
     }
 

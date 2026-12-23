@@ -217,7 +217,7 @@ const activeFilters = computed(() => [
     >
     <p v-if="credits" class="auction-credits small" data-auction-credits>
       <AppIcon name="gavel" :size="16" />
-      <span v-if="credits.free_left">Tháng này còn 1 lượt mở phiên miễn phí</span>
+      <span v-if="credits.free_left">Tháng này còn {{ credits.free_left }} lượt mở phiên miễn phí</span>
       <span v-else>Tháng này đã dùng lượt mở phiên miễn phí</span
       ><span v-if="credits.paid_left">, còn {{ credits.paid_left }} lượt đã mua</span>.
       <RouterLink :to="BUY_CREDIT" data-buy-auction-credit>Mua thêm lượt</RouterLink>

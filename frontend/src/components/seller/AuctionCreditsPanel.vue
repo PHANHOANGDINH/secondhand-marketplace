@@ -23,8 +23,8 @@ const paidLeft = computed(() => props.credits?.paid_left ?? 0)
       <h2 id="auction-credits-title">Lượt mở phiên đấu giá</h2>
     </div>
     <p v-if="credits" data-auction-credits>
-      Mỗi tháng gian hàng được mở 1 phiên miễn phí (không cộng dồn).
-      <strong>{{ freeLeft ? 'Tháng này còn lượt miễn phí' : 'Tháng này đã dùng lượt miễn phí' }}</strong
+      Mỗi tháng gian hàng được mở 1 phiên miễn phí, Mall Bạc thêm 1, Mall Vàng thêm 3 (không cộng dồn).
+      <strong>{{ freeLeft ? `Tháng này còn ${freeLeft} lượt miễn phí` : 'Tháng này đã dùng lượt miễn phí' }}</strong
       ><template v-if="paidLeft">
         · còn {{ paidLeft }} lượt đã mua (lượt gần hết hạn nhất dùng đến
         {{ moment(credits.paid_expires_at) }})</template

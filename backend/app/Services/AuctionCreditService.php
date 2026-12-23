@@ -10,9 +10,11 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 
 /**
- * Lượt mở phiên đấu giá: mỗi tháng 1 lượt miễn phí, muốn mở thêm thì mua lượt (gói loại AUCTION).
+ * Lượt mở phiên đấu giá: mỗi tháng 1 lượt miễn phí (gian hàng Mall Bạc thêm 1, Mall Vàng thêm 3), muốn mở thêm thì
+ * mua lượt (gói loại AUCTION).
  *
- * The free credit of a month is used first, then the bought credit that expires soonest. A month is a calendar month in
+ * Free credits of a month are FREE rows, one per slot (0, 1, …); how many a month gives is read when one is taken, from
+ * the shop's Mall tier at that moment. The free credits of a month are used first, then the bought credit that expires soonest. A month is a calendar month in
  * Vietnam time and is not carried over. An auction cancelled before it opened gives its credit back. Every method runs
  * inside the caller's transaction with the shop row locked when credits are taken, so credits of one shop are never
  * taken twice; credits are locked after the auction (user -> shop -> categories -> product -> auction -> credits).
@@ -20,6 +22,12 @@ use Carbon\CarbonImmutable;
 class AuctionCreditService
 {
     public const FREE_PER_MONTH = 1;
+
+    /** Lượt miễn phí của tháng: 1, cộng lượt thêm của hạng Mall đang chạy. */
+    public static function freePerMonth(Shop $shop): int
+    {
+        return self::FREE_PER_MONTH + ($shop->mallTier()?->extraAuctions() ?? 0);
+    }
 
     public function __construct(private AuditService $audit) {}
 
@@ -39,7 +47,7 @@ class AuctionCreditService
         $freeUsed = AuctionCredit::where('shop_id', $shop->id)->where('kind', AuctionCredit::FREE)->where('month', $month)->whereNotNull('auction_id')->count();
         $paid = $this->usable($shop->id)->get(['id', 'expires_at']);
 
-        return ['month' => $month, 'free_left' => max(0, self::FREE_PER_MONTH - $freeUsed), 'paid_left' => $paid->count(),
+        return ['month' => $month, 'free_left' => max(0, self::freePerMonth($shop) - $freeUsed), 'paid_left' => $paid->count(),
             'paid_expires_at' => $paid->first()?->expires_at?->toISOString()];
     }
 
@@ -49,12 +57,12 @@ class AuctionCreditService
     public function take(User $actor, Shop $shop, Auction $auction): AuctionCredit
     {
         $month = self::month();
-        $free = AuctionCredit::where('shop_id', $shop->id)->where('kind', AuctionCredit::FREE)->where('month', $month)->lockForUpdate()->first();
-        $credit = match (true) {
-            $free === null => new AuctionCredit(['shop_id' => $shop->id, 'kind' => AuctionCredit::FREE, 'month' => $month]),
-            $free->auction_id === null => $free,
-            default => $this->usable($shop->id)->lockForUpdate()->first(),
-        };
+        $free = AuctionCredit::where('shop_id', $shop->id)->where('kind', AuctionCredit::FREE)->where('month', $month)->orderBy('slot')->lockForUpdate()->get();
+        // A free slot given back first, then a new slot while the month allows more, then a bought credit.
+        $credit = $free->first(fn (AuctionCredit $row): bool => $row->auction_id === null)
+            ?? ($free->count() < self::freePerMonth($shop)
+                ? new AuctionCredit(['shop_id' => $shop->id, 'kind' => AuctionCredit::FREE, 'month' => $month, 'slot' => (int) ($free->max('slot') ?? -1) + 1])
+                : $this->usable($shop->id)->lockForUpdate()->first());
         abort_if($credit === null, 409, 'Bạn đã dùng lượt mở phiên miễn phí của tháng này. Hãy mua thêm lượt để mở phiên khác.');
         $credit->forceFill(['auction_id' => $auction->id, 'used_at' => now()])->save();
         $this->audit->record($actor, 'auction_credits', $credit->id, 'auction_credit.used', null, $credit->kind, 'auction '.$auction->id.($credit->month ? ' '.$credit->month : ''));

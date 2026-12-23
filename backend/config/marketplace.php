@@ -2,6 +2,12 @@
 
 // Cấu hình chung của sàn. Đăng tin và bán hàng miễn phí: không có phí sàn, không có ký quỹ.
 return [
+    // Gian hàng Mall (gói PRO_SHOP) theo hạng: phiên đấu giá miễn phí thêm mỗi tháng và mức nâng tin trong danh sách.
+    // Lượt đẩy tin miễn phí mỗi tháng nằm ở từng gói (free_bumps_per_month: 5, 15, 30).
+    'mall' => [
+        'extra_auctions' => ['BRONZE' => 0, 'SILVER' => 1, 'GOLD' => 3],
+        'listing_rank' => ['BRONZE' => 0, 'SILVER' => 1, 'GOLD' => 2],
+    ],
     // Danh mục "Khác": món không thuộc danh mục nào; người bán ghi tên danh mục mong muốn, quản trị viên xếp lại.
     'other_category_slug' => 'khac',
 

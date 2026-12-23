@@ -146,7 +146,9 @@ class ListingServicesTest extends TestCase
     {
         $this->login($this->seller);
         $rows = collect($this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
-        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00', 'PRO_90' => '549000.00', 'PRO_180' => '999000.00', 'AUCTION_1' => '20000.00'], $rows->pluck('price', 'code')->all());
+        $this->assertSame(['BUMP_1' => '10000.00', 'BUMP_3' => '25000.00', 'PRIORITY_3' => '30000.00', 'PRIORITY_7' => '60000.00', 'HIGHLIGHT_7' => '50000.00', 'PRO_30' => '199000.00', 'PRO_90' => '549000.00', 'PRO_180' => '999000.00',
+            'MALL_SILVER_30' => '399000.00', 'MALL_SILVER_90' => '1098000.00', 'MALL_SILVER_180' => '2010000.00', 'MALL_GOLD_30' => '699000.00', 'MALL_GOLD_90' => '1929000.00', 'MALL_GOLD_180' => '3522000.00',
+            'AUCTION_1' => '20000.00'], $rows->pluck('price', 'code')->all());
         $this->package('BUMP_1')->update(['is_active' => false]);
         $this->assertNotContains('BUMP_1', collect($this->getJson('/api/v1/seller/services/packages')->json('data'))->pluck('code'));
         $this->order('BUMP_1', $this->listing())->assertConflict();
@@ -416,7 +418,7 @@ class ListingServicesTest extends TestCase
 
     public function test_a_longer_pro_package_runs_its_own_days_with_five_free_bumps_each_month(): void
     {
-        $this->assertSame([['PRO_30', 30, 5], ['PRO_90', 90, 5], ['PRO_180', 180, 5]], ServicePackage::where('type', 'PRO_SHOP')->orderBy('sort_order')->get()
+        $this->assertSame([['PRO_30', 30, 5], ['PRO_90', 90, 5], ['PRO_180', 180, 5]], ServicePackage::where('type', 'PRO_SHOP')->where('mall_tier', 'BRONZE')->orderBy('sort_order')->get()
             ->map(fn (ServicePackage $row): array => [$row->code, $row->duration_days, $row->free_bumps_per_month])->all());
         $this->assertStringContainsString('rẻ hơn 16%', $this->package('PRO_180')->benefits);
         $boost = $this->buy('PRO_180');
@@ -897,5 +899,137 @@ class ListingServicesTest extends TestCase
         $ask('session-0000000000000002')->assertCreated()->assertJsonPath('data.message', 'Tin ưu tiên: “Máy ảnh ưu tiên”, đang bán 900.000 ₫. Bạn xem thử nhé?');
         $this->assertSame(0, AssistantNudge::where('type', 'product_spotlight')->whereNull('shown_at')->count());
         $this->assertNotNull($plain->id);
+    }
+
+    /** Một gian hàng khác mua gói Mall `$code`; người bán và gian hàng của bài test giữ nguyên. */
+    private function mallShop(?string $code, array $over = []): Shop
+    {
+        [$seller, $shop] = [$this->seller, $this->shop];
+        $this->seller = User::factory()->create();
+        $this->shop = Shop::factory()->create(['owner_id' => $this->seller->id, 'status' => ShopStatus::ACTIVE, ...$over]);
+        if ($code !== null) {
+            $this->buy($code);
+        }
+        $other = $this->shop;
+        [$this->seller, $this->shop] = [$seller, $shop];
+
+        return $other;
+    }
+
+    public function test_the_pro_packages_are_mall_dong_beside_mall_bac_and_mall_vang(): void
+    {
+        $rows = ServicePackage::where('type', 'PRO_SHOP')->orderBy('sort_order')->get();
+        $this->assertSame(['PRO_30' => 'BRONZE', 'PRO_90' => 'BRONZE', 'PRO_180' => 'BRONZE', 'MALL_SILVER_30' => 'SILVER', 'MALL_SILVER_90' => 'SILVER', 'MALL_SILVER_180' => 'SILVER',
+            'MALL_GOLD_30' => 'GOLD', 'MALL_GOLD_90' => 'GOLD', 'MALL_GOLD_180' => 'GOLD'], $rows->mapWithKeys(fn (ServicePackage $row): array => [$row->code => $row->mall_tier->value])->all());
+        $this->assertSame(['Mall Đồng 30 ngày', 15, 30], [$this->package('PRO_30')->name, $this->package('MALL_SILVER_90')->free_bumps_per_month, $this->package('MALL_GOLD_180')->free_bumps_per_month]);
+        $this->assertStringContainsString('rẻ hơn 16%', $this->package('MALL_GOLD_180')->benefits);
+        $this->login($this->seller);
+        $this->getJson('/api/v1/seller/services/packages')->assertOk()->assertJsonFragment(['code' => 'MALL_GOLD_30', 'mall_tier' => 'GOLD']);
+    }
+
+    public function test_a_higher_mall_tier_runs_at_once_and_the_lower_one_runs_on_afterwards_with_its_days(): void
+    {
+        $bronze = $this->buy('PRO_30');
+        $this->assertSame('BRONZE', $bronze->mall_tier->value);
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', true)->assertJsonPath('data.mall_tier', 'BRONZE');
+        $this->travel(10)->days();
+        // The same tier waits for the one running, as before.
+        $queued = $this->buy('PRO_90');
+        $this->assertAt($bronze->ends_at, $queued->starts_at);
+        $gold = $this->buy('MALL_GOLD_30');
+        $this->assertAt(now(), $gold->starts_at);
+        $this->assertAt(now()->addDays(30), $gold->ends_at);
+        // Every Mall Đồng day not used yet moves behind Mall Vàng: none is lost.
+        $this->assertAt($bronze->starts_at, $bronze->fresh()->starts_at);
+        $this->assertAt($bronze->ends_at->copy()->addDays(30), $bronze->fresh()->ends_at);
+        $this->assertAt($queued->starts_at->copy()->addDays(30), $queued->fresh()->starts_at);
+        $this->assertAt($queued->ends_at->copy()->addDays(30), $queued->fresh()->ends_at);
+        $this->assertSame(2, AuditLog::where('action', 'boost.mall_deferred')->count());
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.mall_tier', 'GOLD');
+        $this->login($this->seller);
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.mall_tier', 'GOLD')->assertJsonPath('data.shop.free_bumps.allowance', 30);
+        // A lower tier bought now waits for Mall Vàng; Mall Đồng moves behind it too.
+        $silver = $this->buy('MALL_SILVER_30');
+        $this->assertAt($gold->ends_at, $silver->starts_at);
+        $this->assertAt($bronze->ends_at->copy()->addDays(60), $bronze->fresh()->ends_at);
+        $this->assertSame(['GOLD', 'GOLD'], [$gold->fresh()->mall_tier->value, ListingBoostService::runningPro($this->shop)->mall_tier->value]);
+
+        $this->travel(30)->days();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.mall_tier', 'SILVER');
+        $this->login($this->seller);
+        $this->getJson('/api/v1/seller/services')->assertJsonPath('data.shop.free_bumps.allowance', 15);
+        $this->travel(30)->days();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.mall_tier', 'BRONZE');
+        // 20 + 90 days of Mall Đồng were left when Mall Vàng was bought.
+        $this->travelTo($queued->fresh()->ends_at->copy()->subMinute());
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.mall_tier', 'BRONZE');
+        $this->travel(2)->minutes();
+        $this->getJson('/api/v1/shops/'.$this->shop->slug)->assertJsonPath('data.is_pro', false)->assertJsonPath('data.mall_tier', null);
+        $this->assertAt($gold->starts_at->copy()->addDays(30 + 30 + 20 + 90), $queued->fresh()->ends_at);
+    }
+
+    public function test_mall_vang_then_mall_bac_listings_lead_and_the_lists_filter_mall_and_trusted_shops(): void
+    {
+        $gold = $this->mallShop('MALL_GOLD_30', ['name' => 'Tiệm Vàng']);
+        $silver = $this->mallShop('MALL_SILVER_30', ['name' => 'Tiệm Bạc', 'trusted_at' => now()]);
+        $bronze = $this->mallShop('PRO_30', ['name' => 'Tiệm Đồng']);
+        $plain = $this->shop;
+        $plain->forceFill(['name' => 'Tiệm Thường', 'trusted_at' => now()])->save();
+        $priority = $this->listing(['created_at' => now()->subDays(9)], $plain);
+        $this->buy('PRIORITY_3', $priority);
+        $newest = $this->listing(['created_at' => now()->subHour()], $plain);
+        $ofBronze = $this->listing(['created_at' => now()->subHours(2)], $bronze);
+        $ofSilver = $this->listing(['created_at' => now()->subHours(3)], $silver);
+        $ofGold = $this->listing(['created_at' => now()->subHours(4)], $gold);
+        $category = ['category' => $this->category->id];
+
+        // A priority listing first, then Mall Vàng, Mall Bạc, then by renewal (Mall Đồng ranks as any shop).
+        $this->assertSame([$priority->id, $ofGold->id, $ofSilver->id, $newest->id, $ofBronze->id], $this->ids($category));
+        $this->assertSame([$ofGold->id, $ofSilver->id, $ofBronze->id], $this->ids([...$category, 'mall' => 1]));
+        $this->assertSame([$priority->id, $ofSilver->id, $newest->id], $this->ids([...$category, 'trusted' => 1]));
+        $this->assertSame([$ofSilver->id], $this->ids([...$category, 'mall' => 1, 'trusted' => 1]));
+        $this->getJson('/api/v1/products?'.http_build_query([...$category, 'mall' => 'x']))->assertJsonValidationErrors('mall');
+        $cards = collect($this->getJson('/api/v1/products?'.http_build_query($category))->json('data'))->keyBy('id');
+        $this->assertSame(['GOLD', 'SILVER', 'BRONZE', null], [$cards[$ofGold->id]['shop']['mall_tier'], $cards[$ofSilver->id]['shop']['mall_tier'], $cards[$ofBronze->id]['shop']['mall_tier'], $cards[$newest->id]['shop']['mall_tier']]);
+
+        $names = fn (array $query): array => collect($this->getJson('/api/v1/shops?'.http_build_query(['search' => 'Tiệm', ...$query]))->assertOk()->json('data'))->pluck('name')->sort()->values()->all();
+        $this->assertSame(['Tiệm Bạc', 'Tiệm Vàng', 'Tiệm Đồng'], $names(['mall' => 1]));
+        $this->assertSame(['Tiệm Bạc', 'Tiệm Thường'], $names(['trusted' => 1]));
+        $this->assertSame(['Tiệm Bạc'], $names(['mall' => 1, 'trusted' => 1]));
+        $this->getJson('/api/v1/shops/'.$gold->slug)->assertJsonPath('data.mall_tier', 'GOLD');
+        // Once Mall Vàng is over its listings rank as any other.
+        $this->travel(31)->days();
+        $this->assertNotContains($ofGold->id, $this->ids([...$category, 'mall' => 1]));
+    }
+
+    public function test_mall_bac_and_mall_vang_shops_open_more_auctions_free_each_month(): void
+    {
+        $this->travelTo('2026-12-10 03:00:00');
+        $this->buy('MALL_SILVER_30');
+        $this->assertSame(2, $this->credits()['free_left']);
+        $this->buy('MALL_GOLD_30');
+        $this->assertSame(4, $this->credits()['free_left']);
+        $opened = array_map(fn (): string => (string) $this->openAuction($this->listing())->assertCreated()->json('data.id'), range(1, 4));
+        $this->assertSame(0, $this->credits()['free_left']);
+        $this->openAuction($this->listing())->assertConflict();
+        // Given back before it opened: that slot is used again.
+        $this->postJson("/api/v1/seller/auctions/{$opened[1]}/cancel")->assertOk();
+        $this->assertSame(1, $this->credits()['free_left']);
+        $this->openAuction($this->listing())->assertCreated();
+        $this->assertSame([0, 1, 2, 3], AuctionCredit::where('kind', 'FREE')->orderBy('slot')->pluck('slot')->all());
+        // Next month Mall Vàng is over and Mall Bạc runs: 2 free, not carried over.
+        $this->travelTo('2027-01-10 03:00:00');
+        $this->assertSame(['2027-01', 2], [$this->credits()['month'], $this->credits()['free_left']]);
+    }
+
+    public function test_passi_introduces_a_mall_vang_shops_listing_first(): void
+    {
+        $paid = $this->listing(['name' => 'Máy ảnh ưu tiên']);
+        $this->buy('PRIORITY_3', $paid);
+        $gold = $this->listing(['name' => 'Máy ảnh Mall Vàng', 'created_at' => now()->subDays(3)], $this->mallShop('MALL_GOLD_30'));
+        $this->login(User::factory()->create());
+        $ask = fn () => $this->withHeaders(['X-Assistant-Session' => 'session-0000000000000003'])->postJson('/api/v1/assistant/nudges', ['type' => 'product_spotlight'])->assertCreated();
+        $this->assertSame('/products/'.$gold->slug, $ask()->json('data.replies.0.to'));
+        $this->assertSame('/products/'.$paid->slug, $ask()->json('data.replies.0.to'));
     }
 }

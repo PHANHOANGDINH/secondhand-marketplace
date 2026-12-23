@@ -138,7 +138,7 @@ const lowStock = computed(() => {
           }})</span
         >
         <TrustedShopBadge v-if="product.shop?.is_trusted" compact />
-        <ProShopBadge v-if="product.shop?.is_pro" compact />
+        <ProShopBadge v-if="product.shop?.is_pro" :tier="product.shop.mall_tier" compact />
         <RouterLink
           v-if="product.shop"
           class="product-card-shop"

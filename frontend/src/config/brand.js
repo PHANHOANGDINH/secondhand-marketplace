@@ -61,7 +61,7 @@ export const pageNames = {
   'seller-auctions': 'Phiên đấu giá của tôi',
   'seller-vouchers': 'Mã giảm giá của gian hàng',
   'seller-services': 'Dịch vụ của tôi',
-  'seller-services-pro': 'Cửa hàng Pro',
+  'seller-services-pro': 'Gian hàng Mall',
   'seller-services-report': 'Hiệu quả tin',
   'seller-services-history': 'Lịch sử mua dịch vụ',
   'my-ads': 'Quản lý tin',

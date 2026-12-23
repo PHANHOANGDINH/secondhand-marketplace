@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AssistantNudgeType as Type;
 use App\Enums\AuctionStatus;
+use App\Enums\MallTier;
 use App\Enums\ProductStatus;
 use App\Enums\ServicePackageType;
 use App\Enums\ShopStatus;
@@ -305,11 +306,12 @@ class AssistantNudgeService
             ->where('action', UserActivityAction::VIEW_PRODUCT)->orderByDesc('id')->limit(20)->pluck('target_id'))->pluck('category_id')->map(fn ($id): int => (int) $id)->unique()->values()->all() : []);
         $listing = ListingBoost::selectRaw('COUNT(*)')->running()->whereColumn('listing_boosts.product_id', 'products.id')
             ->whereIn('listing_boosts.type', [ServicePackageType::PRIORITY->value, ServicePackageType::HIGHLIGHT->value]);
-        $pro = ListingBoost::selectRaw('COUNT(*)')->running()->whereColumn('listing_boosts.shop_id', 'products.shop_id')->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value);
+        // The shop's highest running Mall tier (0: none): Mall Vàng is offered first.
+        $pro = ListingBoost::selectRaw('COALESCE(MAX('.MallTier::rankSql('listing_boosts.mall_tier').'), 0)')->running()->whereColumn('listing_boosts.shop_id', 'products.shop_id')->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value);
         $query = app(AdvisorCatalog::class)->listings()->whereNotIn('products.slug', $offered)
             ->when($current, fn (Builder $q): Builder => $q->where('products.id', '!=', $current->id))
             ->select('products.*')->selectSub($listing, 'paid_listing')->selectSub($pro, 'paid_shop')
-            ->orderByRaw('(paid_listing + paid_shop > 0) DESC');
+            ->orderByRaw('(paid_shop = '.MallTier::GOLD->rank().') DESC')->orderByRaw('(paid_listing + paid_shop > 0) DESC');
         if ($categories !== []) {
             $query->orderByRaw('products.category_id IN ('.implode(',', array_map('intval', $categories)).') DESC');
         }

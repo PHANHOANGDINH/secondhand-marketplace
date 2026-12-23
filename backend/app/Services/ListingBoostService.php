@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\MallTier;
 use App\Enums\ProductStatus;
 use App\Enums\ServicePackageType;
 use App\Enums\ShopSanctionType;
@@ -23,8 +24,10 @@ use Illuminate\Support\Facades\DB;
  * A paid purchase gives one boost (activate). The same timed service bought again waits for the one before it, so no
  * paid day is lost. BUMP moves the listing up at once, then every bump_every_minutes until none remain; a listing not
  * on sale then keeps its bumps until it is. A shop under "Giảm đề xuất", "Tạm ẩn" or "Khóa" (or suspended) cannot buy
- * and its services stop; they go on with the time left afterwards (syncShop). A running Pro shop gives free bumps each
- * Vietnam month (freeBump), as many as its purchase says; unused ones do not carry over.
+ * and its services stop; they go on with the time left afterwards (syncShop). A running Mall shop gives free bumps each
+ * Vietnam month (freeBump), as many as the highest running tier's purchase says; unused ones do not carry over.
+ * Mall tiers (PRO_SHOP): a tier bought while a lower one runs starts at once and the lower ones move later by its
+ * length, so no paid day is lost; the same or a lower tier waits for those of the same or a higher tier.
  * Lock order: account, shop, product, boost.
  */
 class ListingBoostService
@@ -39,10 +42,11 @@ class ListingBoostService
         return $shop->status === ShopStatus::SUSPENDED || ShopSanction::inForce()->where('shop_id', $shop->id)->whereIn('type', self::BLOCKING)->exists();
     }
 
-    /** Cửa hàng Pro đang chạy của gian hàng (cái bắt đầu sớm nhất). */
+    /** Gói Mall đang chạy của gian hàng: hạng cao nhất, cùng hạng thì cái bắt đầu sớm nhất. */
     public static function runningPro(Shop $shop): ?ListingBoost
     {
-        return ListingBoost::running()->where('shop_id', $shop->id)->where('type', ServicePackageType::PRO_SHOP)->orderBy('starts_at')->orderBy('id')->first();
+        return ListingBoost::running()->where('shop_id', $shop->id)->where('type', ServicePackageType::PRO_SHOP)
+            ->orderByRaw(MallTier::rankSql('mall_tier').' DESC')->orderBy('starts_at')->orderBy('id')->first();
     }
 
     /**
@@ -77,7 +81,7 @@ class ListingBoostService
             abort_if($product === null, 422, 'Hãy chọn một tin đăng của gian hàng.');
             abort_unless(app(ProductQuery::class)->publicVisible()->whereKey($product->id)->exists(), 409, 'Tin này chưa hiển thị trên sàn nên chưa đẩy được.');
             $running = self::runningPro($shop);
-            abort_if($running === null, 409, 'Lượt đẩy miễn phí dành cho Cửa hàng Pro đang chạy.');
+            abort_if($running === null, 409, 'Lượt đẩy miễn phí dành cho gian hàng Mall đang chạy.');
             $pro = ListingBoost::whereKey($running->id)->lockForUpdate()->firstOrFail();
             $state = self::freeBumps($shop, $pro);
             abort_if($state['left'] < 1, 409, 'Bạn đã dùng hết lượt đẩy miễn phí của tháng này.');
@@ -103,11 +107,15 @@ class ListingBoostService
         $product = $purchase->product_id ? Product::withTrashed()->whereKey($purchase->product_id)->lockForUpdate()->firstOrFail() : null;
         $now = now();
         $blocked = self::blocked($shop);
-        $start = $bump ? $now : $this->nextStart($type, $shop, $product, $now);
+        $tier = $type === ServicePackageType::PRO_SHOP ? MallTier::tryFrom((string) ($bought['mall_tier'] ?? '')) ?? MallTier::BRONZE : null;
+        $start = $bump ? $now : $this->nextStart($type, $shop, $product, $now, $tier);
         $days = (int) $bought['duration_days'];
+        if ($tier !== null) {
+            $this->makeRoom($shop, $tier, $start, $start->copy()->addDays($days));
+        }
         $count = (int) $bought['bump_count'];
         $boost = ListingBoost::create(['product_id' => $product?->id, 'shop_id' => $shop->id, 'service_package_id' => $purchase->service_package_id, 'service_purchase_id' => $purchase->id,
-            'type' => $type, 'starts_at' => $start, 'ends_at' => $bump ? null : $start->copy()->addDays($days),
+            'type' => $type, 'mall_tier' => $tier, 'starts_at' => $start, 'ends_at' => $bump ? null : $start->copy()->addDays($days),
             ...($bump ? ['remaining_bumps' => $count, 'bump_every_minutes' => $count > 1 ? max(1, intdiv($days * 1440, $count)) : null, 'next_bump_at' => $now] : []),
             'status' => $blocked ? ListingBoost::PAUSED : ListingBoost::ACTIVE, 'paused_at' => $blocked ? $now : null]);
         $this->audit->record(null, 'listing_boosts', $boost->id, 'boost.activated', null, $boost->status, $bought['code'].' purchase '.$purchase->id);
@@ -118,14 +126,37 @@ class ListingBoostService
         return $boost;
     }
 
-    /** Lúc bắt đầu của dịch vụ có hạn: ngay bây giờ, hoặc nối sau dịch vụ cùng loại còn chạy của cùng tin. */
-    private function nextStart(ServicePackageType $type, Shop $shop, ?Product $product, CarbonInterface $now): CarbonInterface
+    /**
+     * Lúc bắt đầu của dịch vụ có hạn: ngay bây giờ, hoặc nối sau dịch vụ cùng loại còn chạy của cùng tin. Gói Mall chỉ
+     * nối sau gói cùng hạng hoặc hạng cao hơn.
+     */
+    private function nextStart(ServicePackageType $type, Shop $shop, ?Product $product, CarbonInterface $now, ?MallTier $tier = null): CarbonInterface
     {
         return ListingBoost::where('shop_id', $shop->id)->where('type', $type)->where('product_id', $product?->id)
             ->whereIn('status', [ListingBoost::ACTIVE, ListingBoost::PAUSED])->orderBy('id')->lockForUpdate()->get()
+            ->filter(fn (ListingBoost $row): bool => $tier === null || ($row->mall_tier ?? MallTier::BRONZE)->rank() >= $tier->rank())
             // A paused one ends later by the time it has been stopped so far.
             ->map(fn (ListingBoost $row): CarbonInterface => $row->status === ListingBoost::PAUSED ? $this->shift($row->ends_at, $row->paused_at, $now) : $row->ends_at)
             ->push($now)->max();
+    }
+
+    /**
+     * Gói Mall hạng thấp hơn còn chạy sau lúc bắt đầu của gói mới: lùi lại đúng bằng độ dài gói mới (phần chưa dùng
+     * chạy tiếp khi gói mới hết), nên không mất ngày nào đã trả.
+     */
+    private function makeRoom(Shop $shop, MallTier $tier, CarbonInterface $start, CarbonInterface $end): void
+    {
+        $length = (int) $start->diffInMicroseconds($end);
+        $lower = ListingBoost::where('shop_id', $shop->id)->where('type', ServicePackageType::PRO_SHOP)
+            ->whereIn('status', [ListingBoost::ACTIVE, ListingBoost::PAUSED])->where('ends_at', '>', $start->format('Y-m-d H:i:s.u'))
+            ->orderBy('id')->lockForUpdate()->get()
+            ->filter(fn (ListingBoost $row): bool => ($row->mall_tier ?? MallTier::BRONZE)->rank() < $tier->rank());
+        foreach ($lower as $row) {
+            $row->forceFill(['starts_at' => $row->starts_at->gte($start) ? $row->starts_at->copy()->addMicroseconds($length) : $row->starts_at,
+                'ends_at' => $row->ends_at->copy()->addMicroseconds($length)])->save();
+            $this->audit->record(null, 'listing_boosts', $row->id, 'boost.mall_deferred', $row->status, $row->status,
+                'Chờ '.$tier->label().' chạy xong, giữ nguyên số ngày còn lại.');
+        }
     }
 
     private function onSale(?Product $product): bool

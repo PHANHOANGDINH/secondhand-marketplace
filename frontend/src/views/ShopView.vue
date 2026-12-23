@@ -60,7 +60,7 @@ watch(() => route.params.slug, load, { immediate: true })
         <div class="shop-hero-body">
           <PageHeader :title="shop.name" eyebrow="Gian hàng trên sàn mua bán" />
           <p v-if="shop.is_trusted || shop.is_pro" class="shop-hero-trusted">
-            <TrustedShopBadge v-if="shop.is_trusted" /><ProShopBadge v-if="shop.is_pro" />
+            <TrustedShopBadge v-if="shop.is_trusted" /><ProShopBadge v-if="shop.is_pro" :tier="shop.mall_tier" />
           </p>
           <a v-if="rating" href="#shop-reviews" class="shop-hero-rating" data-shop-rating>
             <StarRating :value="rating.average || 0" :size="18" />
@@ -114,7 +114,7 @@ watch(() => route.params.slug, load, { immediate: true })
 .shop-hero :deep(.buyer-page-header h1) {
   font-size: clamp(1.5rem, 3vw, 2.1rem);
 }
-/* The Pro shop's cover: 3:1, full width of the page column. */
+/* The Mall shop's cover: 3:1, full width of the page column. */
 .shop-cover {
   display: block;
   width: 100%;

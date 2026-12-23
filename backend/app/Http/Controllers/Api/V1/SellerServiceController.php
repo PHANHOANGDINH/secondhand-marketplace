@@ -25,7 +25,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-/** API "Dịch vụ của tôi": gói đang bán, mua, dịch vụ đang chạy, lịch sử, trang Cửa hàng Pro. */
+/** API "Dịch vụ của tôi": gói đang bán, mua, dịch vụ đang chạy, lịch sử, trang gian hàng Mall. */
 class SellerServiceController extends Controller
 {
     private function shop(User $user): Shop
@@ -45,7 +45,7 @@ class SellerServiceController extends Controller
 
         return response()->json(['data' => [
             'refusal' => ServicePurchaseService::refusal($shop),
-            'shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'slug' => $shop->slug, 'is_pro' => $shop->proBoosts()->exists(), 'cover_url' => $shop->coverUrl(), 'introduction' => $shop->introduction,
+            'shop' => ['id' => (string) $shop->id, 'name' => $shop->name, 'slug' => $shop->slug, 'is_pro' => $shop->mallTier() !== null, 'mall_tier' => $shop->mallTier()?->value, 'cover_url' => $shop->coverUrl(), 'introduction' => $shop->introduction,
                 'free_bumps' => ListingBoostService::freeBumps($shop), 'auction_credits' => app(AuctionCreditService::class)->summary($shop)],
             'boosts' => $boosts->map(fn (ListingBoost $boost): array => [...(new ListingBoostResource($boost))->resolve($request), 'effect' => $effects[$boost->id] ?? null])->values(),
             'purchases' => ServicePurchaseResource::collection($purchases)->resolve($request),
@@ -72,7 +72,7 @@ class SellerServiceController extends Controller
         return new ServicePurchaseResource($purchases->sync($purchase));
     }
 
-    /** Dùng một lượt đẩy tin miễn phí của Cửa hàng Pro. */
+    /** Dùng một lượt đẩy tin miễn phí của gian hàng Mall. */
     public function freeBump(FreeBumpRequest $request, ListingBoostService $boosts): JsonResponse
     {
         return response()->json(['data' => ['free_bumps' => $boosts->freeBump($request->user(), $request->validated('product_id'))]]);
@@ -82,7 +82,7 @@ class SellerServiceController extends Controller
     public function report(ListingReportRequest $request, ListingStats $stats): JsonResponse
     {
         $shop = $this->shop($request->user());
-        abort_unless($shop->proBoosts()->exists(), 403, 'Báo cáo này dành cho Cửa hàng Pro.');
+        abort_unless($shop->proBoosts()->exists(), 403, 'Báo cáo này dành cho gian hàng Mall.');
         $days = $request->integer('days', 30);
 
         return response()->json(['data' => ['days' => $days, 'since' => ListingStats::since()?->toDateString(), 'listings' => $stats->report($shop, $days)]]);

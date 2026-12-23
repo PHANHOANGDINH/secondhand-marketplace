@@ -19,7 +19,7 @@ class AuctionCredit extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['shop_id', 'kind', 'month', 'service_purchase_id', 'expires_at', 'auction_id', 'used_at', 'revoked_at'];
+    protected $fillable = ['shop_id', 'kind', 'month', 'slot', 'service_purchase_id', 'expires_at', 'auction_id', 'used_at', 'revoked_at'];
 
     protected function casts(): array
     {

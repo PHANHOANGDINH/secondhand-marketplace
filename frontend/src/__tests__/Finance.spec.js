@@ -165,7 +165,7 @@ it('shows an administrator the platform revenue from packages only, by type, wit
   const types = w.findAll('[data-revenue-types] tbody tr').map((row) => row.text())
   expect(types[0]).toContain('Đẩy tin')
   expect(types[0]).toContain('20.000 ₫')
-  expect(types[3]).toContain('Cửa hàng Pro')
+  expect(types[3]).toContain('Gian hàng Mall')
   expect(types[3]).toContain('60.000 ₫')
   expect(w.get('[data-revenue-rule]').text()).toContain('không tính gói đã hoàn tiền')
   expect(w.text()).toContain('2 trên 10 gian hàng')

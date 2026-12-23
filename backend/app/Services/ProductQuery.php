@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\MallTier;
 use App\Enums\ProductStatus;
 use App\Enums\ProductVideoStatus;
 use App\Enums\ReviewStatus;
 use App\Enums\ServicePackageType;
+use App\Models\ListingBoost;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopReview;
@@ -34,10 +36,10 @@ class ProductQuery
             $query->withExists(['wishlistEntries as is_wishlisted' => fn (Builder $rows) => $rows->where('user_id', $user->id)]);
         }
 
-        // Paid visibility is always labelled on the card ("Ưu tiên", "Nổi bật", "Cửa hàng Pro").
+        // Paid visibility is always labelled on the card ("Ưu tiên", "Nổi bật", "Mall Đồng/Bạc/Vàng").
         $query->withExists(['videos as has_video' => $this->publicVideos(), 'boosts as is_priority' => $this->running(ServicePackageType::PRIORITY), 'boosts as is_highlighted' => $this->running(ServicePackageType::HIGHLIGHT)]);
 
-        return ReviewService::withSummary($query)->with(['auctionClaim:id,product_id,status,current_price,starts_at,ends_at', 'shop' => fn (BelongsTo $q) => $this->sellerStats($q->withTrashed()->select('id', 'name', 'slug', 'logo_path', 'owner_id', 'status', 'deleted_at', 'created_at', 'province_code', 'trusted_at')->withExists('proBoosts as is_pro'))->with('activeVouchers:id,shop_id,type,value,min_order,max_discount'), 'category:id,name,slug', 'images' => fn (HasMany $q) => $q->orderBy('sort_order')->orderBy('id')]);
+        return ReviewService::withSummary($query)->with(['auctionClaim:id,product_id,status,current_price,starts_at,ends_at', 'shop' => fn (BelongsTo $q) => $this->sellerStats($q->withTrashed()->select('id', 'name', 'slug', 'logo_path', 'owner_id', 'status', 'deleted_at', 'created_at', 'province_code', 'trusted_at')->withMallRank())->with('activeVouchers:id,shop_id,type,value,min_order,max_discount'), 'category:id,name,slug', 'images' => fn (HasMany $q) => $q->orderBy('sort_order')->orderBy('id')]);
     }
 
     /**
@@ -83,7 +85,8 @@ class ProductQuery
      * Áp dụng từ khóa, bộ lọc và cách sắp xếp.
      *
      * `$placed` (the public list and search): listings with a running priority service come first, among those that
-     * match the filters; then, unless another order was asked for, by when the listing was last renewed: a bump
+     * match the filters; then, unless another order was asked for, Mall Vàng and Mall Bạc shops' listings, then by when
+     * the listing was last renewed: a bump
      * renews it as if posted at that moment (COALESCE(bumped_at, created_at)), so newer listings pass it again.
      */
     public function apply(Builder $query, array $filters, bool $descendants = false, bool $placed = false): Builder
@@ -108,6 +111,12 @@ class ProductQuery
         }
         if (isset($filters['shop'])) {
             $query->where('shop_id', $filters['shop']);
+        }
+        if (! empty($filters['mall'])) {
+            $query->whereIn('products.shop_id', ListingBoost::running()->where('listing_boosts.type', ServicePackageType::PRO_SHOP->value)->select('listing_boosts.shop_id'));
+        }
+        if (! empty($filters['trusted'])) {
+            $query->whereIn('products.shop_id', Shop::whereNotNull('trusted_at')->select('id'));
         }
         if (isset($filters['category'])) {
             $ids = [(int) $filters['category']];
@@ -146,7 +155,11 @@ class ProductQuery
             $query->orderByRaw("CASE WHEN name = ? THEN 0 WHEN name LIKE ? ESCAPE '!' THEN 1 WHEN name LIKE ? ESCAPE '!' THEN 2 ELSE 3 END", [$keyword, $escaped.'%', '%'.$escaped.'%']);
         }
         if ($placed && in_array($sort, ['newest', 'relevance'], true)) {
-            $query->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC');
+            // Mall Vàng, then Mall Bạc, above other shops; then by last renewal.
+            $now = now()->format('Y-m-d H:i:s.u');
+            $query->orderByRaw('(SELECT COALESCE(MAX('.MallTier::listingRankSql('lb.mall_tier').'), 0) FROM listing_boosts lb WHERE lb.shop_id = products.shop_id'
+                ." AND lb.type = 'PRO_SHOP' AND lb.status = ? AND lb.starts_at <= ? AND (lb.ends_at IS NULL OR lb.ends_at > ?)) DESC", [ListingBoost::ACTIVE, $now, $now])
+                ->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC');
         }
         match ($sort) {
             'oldest' => $query->orderBy('created_at')->orderBy('id'),

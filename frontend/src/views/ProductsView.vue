@@ -34,6 +34,8 @@ const form = reactive({
   shop: '',
   has_video: '',
   sale_type: '',
+  mall: '',
+  trusted: '',
   province: '',
   sort: 'newest',
 })
@@ -136,6 +138,8 @@ const filterNames = {
   search: 'Tìm kiếm',
   q: 'Tìm kiếm',
   has_video: 'Video',
+  mall: 'Gian hàng',
+  trusted: 'Gian hàng',
   sale_type: 'Hình thức bán',
   category: 'Danh mục',
   condition: 'Tình trạng',
@@ -153,6 +157,8 @@ function filterValue(key, value) {
   if (key === 'condition')
     return conditions.find((option) => option.value === value)?.label || 'Không xác định'
   if (key === 'has_video') return value === '1' ? 'Có video' : 'Không có video'
+  if (key === 'mall') return 'Gian hàng Mall'
+  if (key === 'trusted') return 'Gian hàng uy tín'
   if (key === 'sale_type') return value === 'auction' ? 'Đấu giá' : 'Bán thường'
   return value
 }

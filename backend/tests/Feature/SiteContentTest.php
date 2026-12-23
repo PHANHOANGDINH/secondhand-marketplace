@@ -172,20 +172,22 @@ class SiteContentTest extends TestCase
         $this->assertStringContainsString('price: "100000.00" → "90000', AuditLog::where('action', 'content.updated')->sole()->reason);
         foreach ([[['price' => '0'], 'price'], [['price' => '1000.50'], 'price'], [['price' => '-5000'], 'price'], [['duration_days' => null], 'duration_days'], [['bump_count' => 3], 'bump_count'], [['type' => 'FREE'], 'type'],
             [['type' => 'BUMP'], 'bump_count'], [['type' => 'BUMP', 'bump_count' => 3, 'duration_days' => null], 'duration_days'],
-            [['free_bumps_per_month' => 5], 'free_bumps_per_month'], [['type' => 'PRO_SHOP'], 'free_bumps_per_month'], [['type' => 'PRO_SHOP', 'free_bumps_per_month' => 101], 'free_bumps_per_month']] as [$bad, $field]) {
+            [['free_bumps_per_month' => 5], 'free_bumps_per_month'], [['type' => 'PRO_SHOP'], 'free_bumps_per_month'], [['type' => 'PRO_SHOP', 'free_bumps_per_month' => 101], 'free_bumps_per_month'],
+            [['mall_tier' => 'GOLD'], 'mall_tier'], [['type' => 'PRO_SHOP', 'free_bumps_per_month' => 5], 'mall_tier'], [['type' => 'PRO_SHOP', 'free_bumps_per_month' => 5, 'mall_tier' => 'DIAMOND'], 'mall_tier']] as [$bad, $field]) {
             $this->postJson(self::API.'packages', $this->package($bad))->assertJsonValidationErrors($field);
         }
         $this->postJson(self::API.'packages', $this->package(['type' => 'BUMP', 'bump_count' => 1, 'duration_days' => null]))->assertCreated();
-        // A Pro shop package says how many free bumps a month it gives; the first one gives 5, administrators change it.
+        // A Mall package says its tier and how many free bumps a month it gives; the first one gives 5, administrators change it.
         $pro = ServicePackage::where('code', 'PRO_30')->firstOrFail();
         $this->assertSame(5, $pro->free_bumps_per_month);
-        $this->patchJson(self::API.'packages/'.$pro->id, ['name' => $pro->name, 'price' => '199000', 'duration_days' => 30, 'free_bumps_per_month' => 8, 'benefits' => $pro->benefits, 'is_active' => true, 'sort_order' => 60,
-            'expected_updated_at' => $pro->updated_at->toISOString()])->assertOk()->assertJsonPath('data.free_bumps_per_month', 8);
+        $this->patchJson(self::API.'packages/'.$pro->id, ['name' => $pro->name, 'price' => '199000', 'duration_days' => 30, 'free_bumps_per_month' => 8, 'mall_tier' => 'SILVER', 'benefits' => $pro->benefits, 'is_active' => true, 'sort_order' => 60,
+            'expected_updated_at' => $pro->updated_at->toISOString()])->assertOk()->assertJsonPath('data.free_bumps_per_month', 8)->assertJsonPath('data.mall_tier', 'SILVER');
+        $this->postJson(self::API.'packages', $this->package(['type' => 'PRO_SHOP', 'free_bumps_per_month' => 30, 'mall_tier' => 'GOLD']))->assertCreated()->assertJsonPath('data.mall_tier', 'GOLD');
         // On sale to sellers at once, the hidden one is not.
         $seller = User::factory()->create();
         Shop::factory()->create(['owner_id' => $seller->id, 'status' => ShopStatus::ACTIVE]);
         $this->login($seller);
-        $this->assertCount(10, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
+        $this->assertCount(17, $this->getJson('/api/v1/seller/services/packages')->assertOk()->json('data'));
     }
 
     public function test_home_slides_start_with_the_three_messages_and_show_within_their_dates_in_order(): void

@@ -197,7 +197,12 @@ class AdvisorCatalog
             return [];
         }
 
+        $now = now()->format('Y-m-d H:i:s.u');
+
+        // Mall Vàng shops' listings first, then the most recently renewed.
         return $this->paidOnly($this->listings())->whereIn('products.category_id', $categoryIds)->whereNotIn('products.id', $exceptIds)
+            ->orderByRaw("EXISTS (SELECT 1 FROM listing_boosts gold WHERE gold.shop_id = products.shop_id AND gold.type = 'PRO_SHOP' AND gold.mall_tier = 'GOLD'"
+                .' AND gold.status = ? AND gold.starts_at <= ? AND (gold.ends_at IS NULL OR gold.ends_at > ?)) DESC', [ListingBoost::ACTIVE, $now, $now])
             ->orderByRaw('COALESCE(products.bumped_at, products.created_at) DESC')->orderByDesc('products.id')->limit($limit)->pluck('products.id')
             ->map(fn ($id): array => ['type' => 'PRODUCT', 'id' => (int) $id])->all();
     }

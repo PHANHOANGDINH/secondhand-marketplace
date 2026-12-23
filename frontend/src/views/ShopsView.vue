@@ -2,6 +2,7 @@
 <script setup>
 import UserAvatar from '../components/ui/UserAvatar.vue'
 import ProShopBadge from '../components/ui/ProShopBadge.vue'
+import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
 import { onMounted, ref } from 'vue'
 import { listShops } from '../api/shop.api'
 import { useFeedback } from '../composables/useFeedback'
@@ -11,11 +12,19 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import CollectionPager from '../components/CollectionPager.vue'
 const rows = ref([]),
   meta = ref(null),
-  search = ref('')
+  search = ref(''),
+  mall = ref(false),
+  trusted = ref(false)
 const { busy, error, run } = useFeedback()
 const load = (page = 1) =>
   run(async () => {
-    const result = await listShops({ page, search: search.value || undefined })
+    const result = await listShops({
+      page,
+      search: search.value || undefined,
+      // Both ticked: shops that are Mall and trusted.
+      mall: mall.value ? 1 : undefined,
+      trusted: trusted.value ? 1 : undefined,
+    })
     rows.value = result.data
     meta.value = result.meta
   })
@@ -37,6 +46,30 @@ onMounted(() => load())
         class="form-control"
       /><button class="btn btn-outline-secondary" :disabled="busy">Tìm</button>
     </form>
+    <div class="d-flex flex-wrap gap-3 mb-3" role="group" aria-label="Lọc gian hàng">
+      <div class="form-check">
+        <input
+          id="shops-mall"
+          v-model="mall"
+          class="form-check-input"
+          type="checkbox"
+          data-filter-mall
+          @change="load()"
+        />
+        <label class="form-check-label" for="shops-mall">Gian hàng Mall</label>
+      </div>
+      <div class="form-check">
+        <input
+          id="shops-trusted"
+          v-model="trusted"
+          class="form-check-input"
+          type="checkbox"
+          data-filter-trusted
+          @change="load()"
+        />
+        <label class="form-check-label" for="shops-trusted">Gian hàng uy tín</label>
+      </div>
+    </div>
     <DomainFeedback :busy="busy" :error="error" />
     <EmptyState
       v-if="!rows.length && !busy && !error"
@@ -52,7 +85,11 @@ onMounted(() => load())
               <h2 class="h5">
                 <RouterLink :to="`/shops/${shop.slug}`">{{ shop.name }}</RouterLink>
               </h2>
-              <p v-if="shop.is_pro"><ProShopBadge /></p>
+              <p v-if="shop.is_pro || shop.is_trusted" class="d-flex flex-wrap gap-1">
+                <ProShopBadge v-if="shop.is_pro" :tier="shop.mall_tier" /><TrustedShopBadge
+                  v-if="shop.is_trusted"
+                />
+              </p>
               <p class="text-break">{{ shop.description }}</p>
             </div>
           </div>

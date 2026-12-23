@@ -29,7 +29,7 @@ enum ServicePackageType: string
             self::BUMP => 'Đẩy tin',
             self::PRIORITY => 'Tin ưu tiên',
             self::HIGHLIGHT => 'Tin nổi bật',
-            self::PRO_SHOP => 'Cửa hàng Pro',
+            self::PRO_SHOP => 'Gian hàng Mall',
             self::AUCTION => 'Lượt mở phiên đấu giá',
         };
     }

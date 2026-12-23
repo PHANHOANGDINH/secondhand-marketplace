@@ -28,7 +28,7 @@ onMounted(load)
     <PageHeader
       title="Doanh thu sàn"
       eyebrow="Quản trị"
-      description="Doanh thu từ gói dịch vụ tin đăng người bán mua: đẩy tin, ưu tiên, nổi bật, cửa hàng Pro và lượt đấu giá."
+      description="Doanh thu từ gói dịch vụ tin đăng người bán mua: đẩy tin, ưu tiên, nổi bật, gian hàng Mall và lượt đấu giá."
     />
     <div class="d-flex gap-2 align-items-center mb-3">
       <label for="finance-month" class="form-label m-0">Tháng</label>

@@ -1,4 +1,4 @@
-<!-- Người bán: hiệu quả tin của Cửa hàng Pro (lượt đẩy tin miễn phí mỗi tháng, lượt xem và lượt nhấp theo tin). -->
+<!-- Người bán: hiệu quả tin của Gian hàng Mall (lượt đẩy tin miễn phí mỗi tháng, lượt xem và lượt nhấp theo tin). -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { freeBump, getListingReport } from '../../api/service.api'
@@ -13,7 +13,7 @@ const days = ref(30),
   report = ref(null)
 const { busy: saving, error, success, run } = useFeedback()
 const rows = computed(() => report.value?.listings || [])
-// Free bumps of this Vietnam month (null when the Pro shop is not running); unused ones do not carry over.
+// Free bumps of this Vietnam month (null when no Mall package is running); unused ones do not carry over.
 const free = ref(props.shop.free_bumps || null)
 const bumping = ref('')
 watch(
@@ -53,12 +53,12 @@ watch([() => props.shop.is_pro, days], loadReport, { immediate: true })
     <EmptyState
       v-if="!shop.is_pro"
       icon="chart"
-      title="Dành cho Cửa hàng Pro"
-      description="Cửa hàng Pro xem được lượt xem, lượt nhấp của từng tin và có lượt đẩy tin miễn phí mỗi tháng."
+      title="Dành cho Gian hàng Mall"
+      description="Gian hàng Mall xem được lượt xem, lượt nhấp của từng tin và có lượt đẩy tin miễn phí mỗi tháng (Mall Đồng 5, Mall Bạc 15, Mall Vàng 30)."
       data-pro-report-locked
     >
       <RouterLink to="/seller/services/pro" class="btn btn-primary"
-        >Xem gói Cửa hàng Pro</RouterLink
+        >Xem gói Gian hàng Mall</RouterLink
       >
     </EmptyState>
     <template v-else>

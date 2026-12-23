@@ -1,6 +1,6 @@
-<!-- Người bán: gói Cửa hàng Pro (mua, gia hạn, ảnh bìa, giới thiệu). Báo cáo theo tin ở ProReportPanel. -->
+<!-- Người bán: gói Gian hàng Mall theo hạng Đồng, Bạc, Vàng (mua, gia hạn, nâng hạng, ảnh bìa, giới thiệu). Báo cáo theo tin ở ProReportPanel. -->
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { removeCover, saveIntroduction, uploadCover } from '../../api/service.api'
 import { shrinkPicture } from '../../api/profile.api'
 import { useFeedback } from '../../composables/useFeedback'
@@ -20,6 +20,25 @@ const cover = ref(props.shop.cover_url),
   introduction = ref(props.shop.introduction || ''),
   input = ref(null)
 const { busy: saving, error, errors, success, run } = useFeedback()
+const ranks = { BRONZE: 1, SILVER: 2, GOLD: 3 }
+const rank = (tier) => ranks[tier] || ranks.BRONZE
+// The packages by tier, Đồng first; each tier keeps the order the admin set.
+const tiers = computed(() =>
+  Object.keys(ranks)
+    .map((tier) => ({
+      tier,
+      items: props.packages.filter((item) => rank(item.mall_tier) === rank(tier)),
+    }))
+    .filter((group) => group.items.length),
+)
+/** "Gia hạn 30 ngày:" for the running tier, "Nâng hạng:" above it, nothing otherwise. */
+function action(item) {
+  if (!props.shop.is_pro) return ''
+  const mine = rank(props.shop.mall_tier),
+    theirs = rank(item.mall_tier)
+  if (theirs === mine) return `Gia hạn ${packageLength(item)}:`
+  return theirs > mine ? 'Nâng hạng:' : ''
+}
 watch(
   () => props.shop,
   (shop) => {
@@ -48,40 +67,49 @@ const clearCover = () =>
 <template>
   <section class="workspace-panel" aria-labelledby="pro-title" data-pro-panel>
     <div class="workspace-panel-heading">
-      <h2 id="pro-title">Cửa hàng Pro</h2>
-      <ProShopBadge v-if="shop.is_pro" />
+      <h2 id="pro-title">Gian hàng Mall</h2>
+      <ProShopBadge v-if="shop.is_pro" :tier="shop.mall_tier" />
     </div>
-    <div class="pro-packages">
-      <article
-        v-for="item in packages"
-        :key="item.id"
-        class="pro-package"
-        :data-package="item.code"
-      >
-        <h3>{{ item.name }}</h3>
-        <ul>
-          <li v-if="item.free_bumps_per_month" data-package-free-bumps>
-            <AppIcon name="check" :size="16" />Kèm {{ item.free_bumps_per_month }} lượt đẩy tin miễn
-            phí mỗi tháng
-          </li>
-          <li v-for="line in benefitLines(item.benefits)" :key="line">
-            <AppIcon name="check" :size="16" />{{ line }}
-          </li>
-        </ul>
-        <button
-          type="button"
-          class="btn btn-outline-primary"
-          :disabled="disabled || busy"
-          data-pay-pro
-          @click="$emit('buy', { item, listing: null })"
+    <p class="text-secondary" data-mall-rules>
+      Hạng càng cao, tin của gian hàng càng được xếp trên và càng nhiều lượt miễn phí. Mua hạng cao
+      hơn thì hạng đó chạy ngay, gói hạng thấp đang chạy tạm dừng và chạy tiếp phần ngày còn lại sau
+      đó.
+    </p>
+    <div v-for="group in tiers" :key="group.tier" class="mall-tier" :data-mall-group="group.tier">
+      <h3 class="mall-tier-title">
+        <ProShopBadge :tier="group.tier" />
+      </h3>
+      <div class="pro-packages">
+        <article
+          v-for="item in group.items"
+          :key="item.id"
+          class="pro-package"
+          :data-package="item.code"
         >
-          {{ shop.is_pro ? `Gia hạn ${packageLength(item)}:` : '' }} {{ payLabel(item) }} qua
-          ZaloPay
-        </button>
-      </article>
+          <h3>{{ item.name }}</h3>
+          <ul>
+            <li v-if="item.free_bumps_per_month" data-package-free-bumps>
+              <AppIcon name="check" :size="16" />Kèm {{ item.free_bumps_per_month }} lượt đẩy tin
+              miễn phí mỗi tháng
+            </li>
+            <li v-for="line in benefitLines(item.benefits)" :key="line">
+              <AppIcon name="check" :size="16" />{{ line }}
+            </li>
+          </ul>
+          <button
+            type="button"
+            class="btn btn-outline-primary"
+            :disabled="disabled || busy"
+            data-pay-pro
+            @click="$emit('buy', { item, listing: null })"
+          >
+            {{ action(item) }} {{ payLabel(item) }} qua ZaloPay
+          </button>
+        </article>
+      </div>
     </div>
     <p v-if="!packages.length && !shop.is_pro" class="mb-0">
-      Hiện chưa có gói Cửa hàng Pro đang bán.
+      Hiện chưa có gói Gian hàng Mall đang bán.
     </p>
     <template v-if="shop.is_pro">
       <DomainFeedback :busy="saving" :error="errors.avatar?.[0] || error" :success="success" />
@@ -140,6 +168,12 @@ const clearCover = () =>
   </section>
 </template>
 <style scoped>
+.mall-tier + .mall-tier {
+  margin-top: var(--space-4);
+}
+.mall-tier-title {
+  margin-bottom: var(--space-3);
+}
 .pro-packages {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));

@@ -154,7 +154,7 @@ class ShopService
             $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $locked = Shop::whereKey($shop->id)->lockForUpdate()->firstOrFail();
             Gate::forUser($owner)->authorize('update', $locked);
-            abort_unless($value === null || $locked->proBoosts()->exists(), 403, 'Phần này dành cho Cửa hàng Pro.');
+            abort_unless($value === null || $locked->proBoosts()->exists(), 403, 'Phần này dành cho gian hàng Mall.');
             $previous = $locked->{$field};
             if ($previous !== $value) {
                 $locked->forceFill([$field => $value])->save();

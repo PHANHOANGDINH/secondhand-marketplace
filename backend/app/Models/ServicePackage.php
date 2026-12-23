@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MallTier;
 use App\Enums\ServicePackageType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -16,17 +17,17 @@ class ServicePackage extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['code', 'name', 'type', 'price', 'duration_days', 'bump_count', 'free_bumps_per_month', 'benefits', 'is_active', 'sort_order'];
+    protected $fillable = ['code', 'name', 'type', 'mall_tier', 'price', 'duration_days', 'bump_count', 'free_bumps_per_month', 'benefits', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {
-        return ['type' => ServicePackageType::class, 'price' => 'decimal:2', 'duration_days' => 'integer', 'bump_count' => 'integer', 'free_bumps_per_month' => 'integer', 'is_active' => 'boolean', 'sort_order' => 'integer'];
+        return ['type' => ServicePackageType::class, 'mall_tier' => MallTier::class, 'price' => 'decimal:2', 'duration_days' => 'integer', 'bump_count' => 'integer', 'free_bumps_per_month' => 'integer', 'is_active' => 'boolean', 'sort_order' => 'integer'];
     }
 
     /** Những gì người mua nhận, giữ nguyên trong lượt mua dù gói đổi sau này. */
     public function snapshot(): array
     {
-        return ['code' => $this->code, 'name' => $this->name, 'type' => $this->type->value, 'price' => $this->price, 'duration_days' => $this->duration_days,
+        return ['code' => $this->code, 'name' => $this->name, 'type' => $this->type->value, 'mall_tier' => $this->mall_tier?->value, 'price' => $this->price, 'duration_days' => $this->duration_days,
             'bump_count' => $this->bump_count, 'free_bumps_per_month' => $this->free_bumps_per_month, 'benefits' => $this->benefits];
     }
 }

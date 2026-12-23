@@ -79,7 +79,7 @@ it('labels paid listings on the card and frames a highlighted one', async () => 
   const highlighted = await card({ is_highlighted: true, shop: { ...product(1).shop, is_pro: true } })
   expect(highlighted.get('[data-highlighted]').text()).toBe('Nổi bật')
   expect(highlighted.classes()).toContain('is-highlighted')
-  expect(highlighted.get('[data-pro-shop]').text()).toContain('Pro')
+  expect(highlighted.get('[data-pro-shop]').text()).toContain('Mall')
 })
 
 it('counts a press on the card without waiting for the answer', async () => {
@@ -195,7 +195,7 @@ it('shows the cover, the label and the introduction on a Pro shop page', async (
   }))
   const { wrapper } = await view(ShopView, '/shops/tiem')
   expect(wrapper.get('[data-shop-cover]').attributes('src')).toBe('http://x/a.jpg')
-  expect(wrapper.get('[data-pro-shop]').text()).toBe('Cửa hàng Pro')
+  expect(wrapper.get('[data-pro-shop]').text()).toBe('Mall Đồng')
   expect(wrapper.get('[data-shop-introduction]').text()).toBe('Giao trong ngày')
 })
 
@@ -237,7 +237,7 @@ it('splits the services into four tabs, each at its own address, and keeps the r
   const links = wrapper.findAll('[data-service-tabs] a')
   expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
     ['Mua dịch vụ', '/seller/services'],
-    ['Cửa hàng Pro', '/seller/services/pro'],
+    ['Gian hàng Mall', '/seller/services/pro'],
     ['Hiệu quả tin', '/seller/services/report'],
     ['Lịch sử mua', '/seller/services/history'],
   ])
@@ -248,7 +248,7 @@ it('splits the services into four tabs, each at its own address, and keeps the r
   await flushPromises()
   expect(wrapper.get('[data-service-tab="report"]').attributes('aria-current')).toBe('page')
   expect(wrapper.find('[data-service-picker]').exists()).toBe(false)
-  expect(wrapper.get('[data-pro-report-locked]').text()).toContain('Dành cho Cửa hàng Pro')
+  expect(wrapper.get('[data-pro-report-locked]').text()).toContain('Dành cho Gian hàng Mall')
   expect(wrapper.get('[data-pro-report-locked] a').attributes('href')).toBe('/seller/services/pro')
   expect(api.get.mock.calls.some(([url]) => url.endsWith('seller/services/report'))).toBe(false)
 })

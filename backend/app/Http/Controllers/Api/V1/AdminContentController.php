@@ -251,7 +251,7 @@ class AdminContentController extends Controller
     private function package(ServicePackage $row): array
     {
         return ['id' => (string) $row->id, 'code' => $row->code, 'name' => $row->name, 'type' => $row->type->value, 'price' => bcadd((string) $row->price, '0', 2), 'duration_days' => $row->duration_days, 'bump_count' => $row->bump_count,
-            'free_bumps_per_month' => $row->free_bumps_per_month, 'benefits' => $row->benefits, 'is_active' => $row->is_active, 'sort_order' => $row->sort_order, 'updated_at' => $row->updated_at?->toISOString()];
+            'free_bumps_per_month' => $row->free_bumps_per_month, 'mall_tier' => $row->mall_tier?->value, 'benefits' => $row->benefits, 'is_active' => $row->is_active, 'sort_order' => $row->sort_order, 'updated_at' => $row->updated_at?->toISOString()];
     }
 
     private function page(ContentPage $row): array

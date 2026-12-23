@@ -1,4 +1,4 @@
-<!-- Người bán: dịch vụ của tôi, chia 4 trang con: mua dịch vụ, Cửa hàng Pro, hiệu quả tin, lịch sử mua. -->
+<!-- Người bán: dịch vụ của tôi, chia 4 trang con: mua dịch vụ, Gian hàng Mall, hiệu quả tin, lịch sử mua. -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -41,7 +41,7 @@ const route = useRoute(),
 // One page, four addresses: switching tabs keeps this page, so a payment opened on one tab is still followed on another.
 const tabs = [
   { path: '/seller/services', label: 'Mua dịch vụ', key: 'buy' },
-  { path: '/seller/services/pro', label: 'Cửa hàng Pro', key: 'pro' },
+  { path: '/seller/services/pro', label: 'Gian hàng Mall', key: 'pro' },
   { path: '/seller/services/report', label: 'Hiệu quả tin', key: 'report' },
   { path: '/seller/services/history', label: 'Lịch sử mua', key: 'history' },
 ]

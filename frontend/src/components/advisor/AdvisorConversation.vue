@@ -19,7 +19,7 @@ const fileInput = ref(null)
 const KINDS = { SOLD: 'Đã bán', LISTING: 'Đang bán', AUCTION: 'Đấu giá' }
 const when = (value) =>
   new Date(value).toLocaleString('vi-VN', { timeStyle: 'short', dateStyle: 'short' })
-// A paid listing (Tin ưu tiên, Tin nổi bật, Cửa hàng Pro) says so, found or introduced as well.
+// A paid listing (Tin ưu tiên, Tin nổi bật, Gian hàng Mall) says so, found or introduced as well.
 const kindLabel = (source) =>
   source.sponsored ? 'Tin ưu tiên' : source.promoted ? 'Gợi ý đấu giá' : KINDS[source.kind] || ''
 // The line under the name: what was paid, what it costs now, or where the auction stands.

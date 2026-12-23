@@ -71,10 +71,18 @@ class ProductResource extends JsonResource
             'stock_quantity' => $this->stock_quantity, 'condition' => $this->condition->value,
             'images' => ProductImageResource::collection($this->whenLoaded('images')),
             'primary_image' => $this->whenLoaded('images', fn () => ($primary = $this->images->firstWhere('is_primary', true)) ? new ProductImageResource($primary) : null),
-            'shop' => $this->whenLoaded('shop', fn () => $this->shop ? ['id' => (string) $this->shop->id, 'name' => $this->shop->name, 'slug' => $this->shop->slug, 'logo_url' => $this->shop->logoUrl(), 'is_trusted' => $this->shop->trusted_at !== null, 'is_pro' => (bool) ($this->shop->getAttributes()['is_pro'] ?? false), ...$this->area(), ...$this->sellerStats(), ...$this->shopVoucher()] : null),
+            'shop' => $this->whenLoaded('shop', fn () => $this->shop ? ['id' => (string) $this->shop->id, 'name' => $this->shop->name, 'slug' => $this->shop->slug, 'logo_url' => $this->shop->logoUrl(), 'is_trusted' => $this->shop->trusted_at !== null, ...$this->mall(), ...$this->area(), ...$this->sellerStats(), ...$this->shopVoucher()] : null),
             'category' => $this->whenLoaded('category', fn () => $this->category ? ['id' => (string) $this->category->id, 'name' => $this->category->name, 'slug' => $this->category->slug] : null),
             'auction' => $this->whenLoaded('auctionClaim', fn () => $this->auctionClaim ? ['id' => (string) $this->auctionClaim->id, 'status' => $this->auctionClaim->status->value, 'current_price' => $this->auctionClaim->current_price, 'starts_at' => $this->auctionClaim->starts_at?->toISOString(), 'ends_at' => $this->auctionClaim->ends_at?->toISOString()] : null),
             'created_at' => $this->created_at?->toISOString(), 'published_at' => $this->published_at?->toISOString(),
         ];
+    }
+
+    /** Hạng Mall của gian hàng, chỉ khi truy vấn đã nạp mall_rank (không truy vấn thêm cho từng tin). */
+    private function mall(): array
+    {
+        $tier = array_key_exists('mall_rank', $this->shop->getAttributes()) ? $this->shop->mallTier() : null;
+
+        return ['is_pro' => $tier !== null, 'mall_tier' => $tier?->value];
     }
 }

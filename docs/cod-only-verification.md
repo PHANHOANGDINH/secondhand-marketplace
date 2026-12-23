@@ -47,8 +47,19 @@ giữ nguyên: không đọc, không ghi nữa (docblock model ghi "dữ liệu 
 - DB test: migrate → rollback → migrate đạt (đếm câu cũ 0 → 1 → 0).
 - DB dev: `mysqldump` vào `.runtime/p10-dev-backup.sql` trước khi migrate; hash bảng `.runtime/p10-before.txt` /
   `p10-after.txt`. Đổi: `content_pages`, `content_page_revisions`, `faq_items`, `home_slides`, `migrations`.
-  `service_payments` cũng đổi nhưng không do migration: `schedule:work` đang chạy hỏi ZaloPay và chuyển 2 lượt mua
-  gói #52, #53 (tạo 08:12, trước bản sao lưu) sang FAILED lúc 08:26.
+  `service_payments` cũng đổi nhưng không do migration: `zalopay:reconcile` (qua `schedule:work`) hỏi lại 2 lượt mua
+  gói #52, #53 (đã FAILED từ 08:12, trước bản sao lưu) và chỉ cập nhật `updated_at`.
+
+## Sửa thêm: mua gói báo "Server Error"
+
+- Hiện tượng: `/seller/services` bấm thanh toán báo "Server Error"; 3 lượt mua thật trên DB dev (#52–#54) đều FAILED
+  ngay khi tạo. ZaloPay sandbox trả `-401 Dữ liệu yêu cầu không hợp lệ`.
+- Nguyên nhân: mã giao dịch gói dịch vụ dài 41 ký tự (`yymmdd_DV` + 32 hex), ZaloPay chỉ nhận tối đa 40. Có từ trước
+  lần sửa này. Đã thử thẳng trên sandbox: 41 ký tự thì -401, 40 ký tự thì trả `order_url`.
+- Sửa: `yymmdd_DV` + 31 hex = 40 ký tự, vẫn có `_DV` để callback vào đúng lượt mua dịch vụ. Thêm kiểm tra trong
+  `ListingServicesTest`. ListingServices + ZaloPay + CashOnDeliveryOnly: 60/60 đạt, pint đạt.
+- Câu "Server Error" thay cho câu tiếng Việt vì `bootstrap/app.php` thay mọi phản hồi API ≥ 500 (kể cả 502 "Chưa mở được
+  trang thanh toán ZaloPay") bằng "Server Error". Chưa đổi (câu hỏi mở).
 
 ## Kiểm thử
 

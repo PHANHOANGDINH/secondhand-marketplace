@@ -157,6 +157,8 @@ class ListingServicesTest extends TestCase
         $product = $this->listing();
         $this->order('PRIORITY_3', $product)->assertCreated()->assertJsonPath('data.status', 'PENDING')->assertJsonPath('data.order_url', 'https://sbgateway.zalopay.vn/openinapp?token=service');
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v2/create') && $request['amount'] == 30000 && $request['app_user'] === 'seller-'.$this->seller->id && str_contains($request['embed_data'], '/seller/services?purchase='));
+        // ZaloPay refuses an app_trans_id over 40 characters; "_DV" sends the callback to the service purchases.
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v2/create') && preg_match('/^\d{6}_DV[0-9a-f]{31}$/D', $request['app_trans_id']) === 1 && strlen($request['app_trans_id']) === 40);
         $purchase = ServicePurchase::sole();
         $this->assertSame(0, ListingBoost::count());
         // Wrong money, a wrong account or a false signature give nothing.

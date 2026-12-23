@@ -64,7 +64,8 @@ class ServicePurchaseService
                 return $pending;
             }
             $payment = ServicePayment::create(['user_id' => $owner->id, 'amount' => $package->price, 'status' => ServicePayment::PENDING,
-                'transaction_reference' => now('Asia/Ho_Chi_Minh')->format('ymd').'_DV'.str_replace('-', '', (string) Str::uuid()),
+                // ZaloPay refuses an app_trans_id over 40 characters (-401): yymmdd + "_DV" + 31 hex digits = 40.
+                'transaction_reference' => now('Asia/Ho_Chi_Minh')->format('ymd').'_DV'.substr(str_replace('-', '', (string) Str::uuid()), 0, 31),
                 'gateway_app_id' => (int) config('zalopay.app_id'), 'gateway_app_time' => now()->getTimestampMs(), 'expires_at' => now()->addSeconds(config('zalopay.expire_seconds'))]);
             $purchase = ServicePurchase::create(['user_id' => $owner->id, 'shop_id' => $shop->id, 'service_package_id' => $package->id, 'product_id' => $product?->id,
                 'amount' => $package->price, 'payment_id' => $payment->id, 'status' => ServicePurchase::PENDING, 'snapshot' => $package->snapshot()]);

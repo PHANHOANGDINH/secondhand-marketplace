@@ -96,8 +96,9 @@ class SiteContentTest extends TestCase
         $this->assertStringContainsString('title: "Giới thiệu" → "Về chúng tôi"', $log->reason);
         $this->savePage($this->row('pages', 'slug', 'about'), ['is_published' => false])->assertOk();
         $this->getJson('/api/v1/content/pages/about')->assertNotFound();
-        // Hiding a page is not a new version of its text.
-        $this->assertSame(2, ContentPageRevision::where('content_page_id', ContentPage::where('slug', 'about')->value('id'))->count());
+        // Hiding a page is not a new version of its text: the first text, the cash-on-delivery wording
+        // (2026_12_29_100400) and this edit.
+        $this->assertSame(3, ContentPageRevision::where('content_page_id', ContentPage::where('slug', 'about')->value('id'))->count());
     }
 
     public function test_saving_over_somebody_elses_edit_is_refused(): void
@@ -189,7 +190,7 @@ class SiteContentTest extends TestCase
     public function test_home_slides_start_with_the_three_messages_and_show_within_their_dates_in_order(): void
     {
         $titles = fn (): array => array_column($this->getJson('/api/v1/content/site')->assertOk()->json('data.slides'), 'title');
-        $first = ['Đăng là hiện ngay, không chờ duyệt', 'Phiên đấu giá đang chạy, trả giá trực tiếp', 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD'];
+        $first = ['Đăng là hiện ngay, không chờ duyệt', 'Phiên đấu giá đang chạy, trả giá trực tiếp', 'Đặt hàng qua giỏ, trả tiền khi nhận hàng'];
         $this->assertSame($first, $titles());
         $this->assertSame(['/?quick-listing=1', '/auctions', '/products?sort=newest'], array_column($this->getJson(self::API.'slides')->assertOk()->json('data'), 'link'));
         $send = fn (array $data): TestResponse => $this->postJson(self::API.'slides', [...['eyebrow' => 'Tuần lễ đồ cũ', 'title' => 'Khuyến mãi', 'text' => 'Giảm đến 50%.', 'icon' => 'gift', 'tone' => 'primary',

@@ -135,7 +135,8 @@ it('lets the seller confirm the refund of an online payment with a reference', a
     ret: ret({ status: 'RECEIVED', payment_method: 'ZALOPAY', actions: ['refund'] }),
     role: 'seller',
   })
-  expect(w.text()).toContain('sàn trả lại số tiền này')
+  expect(w.text()).toContain('Đơn ZaloPay cũ: bạn chuyển khoản hoàn cho người mua')
+  expect(w.text()).not.toContain('sàn trả lại')
   await w.get('[data-return-action="refund"]').trigger('click')
   await w.get('input[maxlength="100"]').setValue('CK-1')
   await w.get('form').trigger('submit')

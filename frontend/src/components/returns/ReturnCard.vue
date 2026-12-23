@@ -149,8 +149,8 @@ async function submit() {
         <template v-if="ret.refunded_at"> · {{ date(ret.refunded_at) }}</template>
       </li>
       <li v-if="role === 'seller' && ret.payment_method === 'ZALOPAY' && ret.status === 'RECEIVED'">
-        <AppIcon name="wallet" :size="15" />Đơn ZaloPay: bạn chuyển hoàn cho người mua; sàn trả lại
-        số tiền này cho bạn khi chốt sổ đơn.
+        <AppIcon name="wallet" :size="15" />Đơn ZaloPay cũ: bạn chuyển khoản hoàn cho người mua vào tài
+        khoản họ cung cấp, như đơn COD.
       </li>
     </ul>
     <ReportDialog

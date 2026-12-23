@@ -209,6 +209,20 @@ class ListingServicesTest extends TestCase
         $this->assertSame(2, ListingBoost::count());
     }
 
+    public function test_a_purchase_never_sent_to_zalopay_ends_after_its_fifteen_minutes(): void
+    {
+        $id = $this->order('BUMP_1', $this->listing())->json('data.id');
+        // As if the request broke off before ZaloPay was asked.
+        ServicePayment::whereKey(ServicePurchase::findOrFail($id)->payment_id)->update(['gateway_requested_at' => null, 'order_url' => null]);
+        $this->travel(14)->minutes();
+        $this->artisan('zalopay:reconcile')->assertSuccessful();
+        $this->assertSame(ServicePurchase::PENDING, ServicePurchase::find($id)->status);
+        $this->travel(2)->minutes();
+        $this->artisan('zalopay:reconcile')->assertSuccessful();
+        $this->assertSame([ServicePurchase::FAILED, ServicePayment::FAILED], [ServicePurchase::find($id)->status, ServicePayment::whereKey(ServicePurchase::find($id)->payment_id)->value('status')]);
+        $this->assertTrue(AuditLog::where('action', 'service.payment_failed')->where('entity_id', $id)->exists());
+    }
+
     public function test_a_pending_purchase_is_given_back_and_a_gateway_refusal_fails_it(): void
     {
         $product = $this->listing();
@@ -824,6 +838,9 @@ class ListingServicesTest extends TestCase
         $sample = $this->buy('BUMP_1', $this->listing());
         // As the sample data was made: a MAU_ reference, marked as sample.
         $sample->purchase->payment->forceFill(['transaction_reference' => 'MAU_261210_'.$this->shop->id.'_1', 'is_sample' => true])->save();
+        // Not paid yet (no callback, no query answer), and paid then refunded: neither is revenue.
+        $this->order('HIGHLIGHT_7', $this->listing())->assertCreated();
+        $this->buy('PRIORITY_7', $this->listing())->purchase->forceFill(['status' => ServicePurchase::REFUNDED])->save();
 
         $this->admin();
         $this->getJson('/api/v1/admin/finance?month=2026-12')->assertOk()
@@ -831,12 +848,17 @@ class ListingServicesTest extends TestCase
             ->assertJsonPath('data.services.packages.0.count', 1)->assertJsonPath('data.services.packages.0.revenue', $price)
             ->assertJsonPath('data.services.days.9.count', 1)->assertJsonPath('data.services.months.11.revenue', $price)
             ->assertJsonPath('data.services.buyers', 1)->assertJsonPath('data.services.bumped_listings', 1);
+        $types = collect($this->getJson('/api/v1/admin/finance?month=2026-12')->json('data.services.types'))->keyBy('type');
+        $this->assertSame(['BUMP', 'PRIORITY', 'HIGHLIGHT', 'PRO_SHOP', 'AUCTION'], $types->keys()->all());
+        $this->assertSame([1, $price], [$types['BUMP']['count'], $types['BUMP']['revenue']]);
+        $this->assertSame([0, '0.00', 0, '0.00'], [$types['PRIORITY']['count'], $types['PRIORITY']['revenue'], $types['HIGHLIGHT']['count'], $types['HIGHLIGHT']['revenue']]);
         $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.service_revenue_month', $price)
             ->assertJsonPath('data.service_purchases_month', 1)->assertJsonPath('data.service_revenue_series.11.count', 1);
         // The records stay: both purchases are still listed, and both bumps still run.
         $listed = collect($this->getJson('/api/v1/admin/service-purchases?month=2026-12')->assertOk()->json('data'))->pluck('id')->all();
-        $this->assertEqualsCanonicalizing([(string) $real->service_purchase_id, (string) $sample->service_purchase_id], $listed);
-        $this->assertSame(2, ServicePayment::count());
+        $this->assertContains((string) $real->service_purchase_id, $listed);
+        $this->assertContains((string) $sample->service_purchase_id, $listed);
+        $this->assertSame(4, ServicePayment::count());
     }
 
     public function test_passi_offers_another_listing_after_an_unanswered_one_paid_first_and_never_twice_a_visit(): void

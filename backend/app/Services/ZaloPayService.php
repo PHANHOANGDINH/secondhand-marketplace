@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\ShopOrderStatus;
+use App\Http\Requests\Domain\CheckoutRequest;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
@@ -220,6 +221,8 @@ class ZaloPayService
     public function retry(User $user, Order $order, string $key, array $channels): Payment
     {
         Gate::forUser($user)->authorize('view', $order);
+        // Orders are cash on delivery only: an old ZaloPay order keeps its attempts but never starts a new one.
+        abort_unless(config('zalopay.order_payments'), 409, CheckoutRequest::COD_ONLY);
         abort_unless($order->payment_method === PaymentMethod::ZALOPAY, 409, 'This order does not use ZaloPay.');
         $prior = $order->payments()->where('request_key', $key)->first();
         if (! $prior) {
@@ -256,6 +259,6 @@ class ZaloPayService
     {
         $payments = $order->payments;
 
-        return $order->payment_method === PaymentMethod::ZALOPAY && $payments->sortBy('attempt_number')->last()?->status === PaymentStatus::FAILED && ! $payments->contains('status', PaymentStatus::PAID) && ! $payments->contains('reconciliation_required', true) && $order->shopOrders->isNotEmpty() && $order->shopOrders->every(fn ($part): bool => $part->status === ShopOrderStatus::PENDING);
+        return config('zalopay.order_payments') && $order->payment_method === PaymentMethod::ZALOPAY && $payments->sortBy('attempt_number')->last()?->status === PaymentStatus::FAILED && ! $payments->contains('status', PaymentStatus::PAID) && ! $payments->contains('reconciliation_required', true) && $order->shopOrders->isNotEmpty() && $order->shopOrders->every(fn ($part): bool => $part->status === ShopOrderStatus::PENDING);
     }
 }

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Một biến động ký quỹ thời sàn còn thu ký quỹ (chỉ còn để trả lại phần dư, DepositReleaseService).
+ * Một biến động ký quỹ thời sàn còn thu ký quỹ (chỉ còn là dữ liệu cũ: sàn không còn giữ hộ hay chuyển tiền).
  *
  * One deposit movement (signed): DEPOSIT paid through ZaloPay (+), TRANSFER from the ZaloPay money the platform
  * still held for the shop (+), OFFSET an order's fee taken from it (−), REFUND paid back after the shop closed (−).

@@ -12,9 +12,19 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-/** Thống kê cho người bán. */
+/**
+ * Thống kê cho người bán.
+ *
+ * Doanh thu bán hàng người bán tự ghi nhận (sàn không giữ hộ tiền): a shop order counts on the day it became COMPLETED,
+ * never when it was paid, for what the buyer pays the shop (total_amount: goods less the vouchers applied to this part,
+ * the platform's included, which the seller bears) less what was refunded for returns. Cash on delivery and the old
+ * ZaloPay orders alike; a cancelled order never completes, so it never counts.
+ */
 class SellerDashboardService
 {
+    /** Revenue of one completed shop order, never below zero (DECIMAL in the database). */
+    public const NET_REVENUE_SQL = "GREATEST(shop_orders.total_amount - COALESCE((SELECT SUM(return_requests.refund_amount) FROM return_requests WHERE return_requests.shop_order_id = shop_orders.id AND return_requests.status = 'REFUNDED'), 0), 0)";
+
     /** Gian hàng của người dùng hiện tại. */
     private function ownShop(User $user): Shop
     {
@@ -55,7 +65,7 @@ class SellerDashboardService
     /** Tổng doanh thu và số đơn hoàn tất. */
     private function totals(Shop $shop, SellerReportRange $range): array
     {
-        $totals = $this->completed($shop, $range)->toBase()->selectRaw('COALESCE(SUM(subtotal), 0) AS revenue, COUNT(*) AS completed_orders')->first();
+        $totals = $this->completed($shop, $range)->toBase()->selectRaw('COALESCE(SUM('.self::NET_REVENUE_SQL.'), 0) AS revenue, COUNT(*) AS completed_orders')->first();
 
         return ['total_revenue' => bcadd((string) $totals->revenue, '0', 2), 'completed_orders' => (int) $totals->completed_orders];
     }
@@ -85,6 +95,29 @@ class SellerDashboardService
         });
     }
 
+    /**
+     * Thu nhập bán hàng của gian hàng: tháng này, 12 tháng gần nhất và từ trước tới nay (giờ Việt Nam).
+     *
+     * @return array{month: array{period: string, revenue: string, completed_orders: int}, months: list<array{period: string, revenue: string, completed_orders: int}>, total: array{revenue: string, completed_orders: int}}
+     */
+    public function income(Shop $shop): array
+    {
+        $base = fn () => ShopOrder::where('shop_id', $shop->id)->where('status', ShopOrderStatus::COMPLETED)->whereNotNull('completed_at')->toBase();
+        $first = now()->setTimezone(SellerReportRange::TIMEZONE)->startOfMonth()->subMonths(11);
+        $rows = $base()->where('completed_at', '>=', $first->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s.u'))
+            ->selectRaw("DATE_FORMAT(DATE_ADD(completed_at, INTERVAL 7 HOUR), '%Y-%m') AS period")
+            ->selectRaw('SUM('.self::NET_REVENUE_SQL.') AS revenue, COUNT(*) AS completed_orders')->groupBy('period')->get()->keyBy('period');
+        $months = array_map(function (int $index) use ($first, $rows): array {
+            $period = $first->copy()->addMonths($index)->format('Y-m');
+            $row = $rows->get($period);
+
+            return ['period' => $period, 'revenue' => bcadd((string) ($row?->revenue ?? '0'), '0', 2), 'completed_orders' => (int) ($row?->completed_orders ?? 0)];
+        }, range(0, 11));
+        $total = $base()->selectRaw('COALESCE(SUM('.self::NET_REVENUE_SQL.'), 0) AS revenue, COUNT(*) AS completed_orders')->first();
+
+        return ['month' => $months[11], 'months' => $months, 'total' => ['revenue' => bcadd((string) $total->revenue, '0', 2), 'completed_orders' => (int) $total->completed_orders]];
+    }
+
     /** Doanh thu theo ngày hoặc theo tháng để vẽ biểu đồ. */
     public function revenue(User $user, array $filters): array
     {
@@ -96,7 +129,7 @@ class SellerDashboardService
             // Reporting dates >=2000 use Vietnam's UTC+07; no MySQL timezone-table dependency.
             $rows = $this->completed($shop, $range)->toBase()
                 ->selectRaw('DATE_FORMAT(DATE_ADD(completed_at, INTERVAL 7 HOUR), ?) AS period', [$format])
-                ->selectRaw('SUM(subtotal) AS revenue, COUNT(*) AS completed_orders')->groupBy('period')->orderBy('period')->get()->keyBy('period');
+                ->selectRaw('SUM('.self::NET_REVENUE_SQL.') AS revenue, COUNT(*) AS completed_orders')->groupBy('period')->orderBy('period')->get()->keyBy('period');
             $totals = $this->totals($shop, $range);
             $series = [];
             $cursor = $group === 'month' ? $range->from->startOfMonth() : $range->from;

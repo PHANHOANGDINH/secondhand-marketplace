@@ -24,8 +24,8 @@ const steps = [
   },
   {
     icon: 'shield',
-    title: 'Thanh toán qua giỏ',
-    text: 'ZaloPay hoặc COD, theo dõi đơn tới khi nhận hàng.',
+    title: 'Thanh toán khi nhận hàng',
+    text: 'Trả tiền khi nhận hàng, theo dõi đơn tới khi giao xong.',
   },
 ]
 const status = ref('checking')

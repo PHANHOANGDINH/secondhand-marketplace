@@ -20,7 +20,7 @@ const tiles = [
 const perks = [
   ['upload', 'Đăng tin miễn phí, hiện ngay không chờ duyệt'],
   ['gavel', 'Đấu giá trực tiếp, giá cập nhật tức thì'],
-  ['shield', 'Thanh toán qua giỏ: ZaloPay hoặc COD'],
+  ['shield', 'Đặt hàng qua giỏ, trả tiền khi nhận hàng'],
 ]
 // GSAP: panels slide in, fields follow, tiles float and lean with the pointer, the form shakes on an error.
 // Skipped where matchMedia is missing and when the visitor asks for reduced motion.

@@ -1,22 +1,24 @@
-<!-- Người bán: tiền bán hàng sàn sẽ chuyển và đóng/mở lại gian hàng. -->
+<!-- Người bán: doanh thu bán hàng tự ghi nhận, lịch sử mua gói dịch vụ, huy hiệu uy tín và đóng/mở lại gian hàng. -->
 <script setup>
 import LteSmallBox from '../components/lte/LteSmallBox.vue'
 import { onMounted, ref } from 'vue'
 import { sellerFinance } from '../api/finance.api'
 import { useFeedback } from '../composables/useFeedback'
 import { formatPrice } from '../composables/productPresentation'
+import { moment, purchaseStatusLabels } from '../composables/servicePresentation'
 import DomainFeedback from '../components/DomainFeedback.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
-import LedgerTable from '../components/LedgerTable.vue'
+import RevenueChart from '../components/RevenueChart.vue'
 import TrustedShopBadge from '../components/ui/TrustedShopBadge.vue'
 import ShopClosure from '../components/seller/ShopClosure.vue'
 
-// Selling is free: the platform transfers the whole ZaloPay revenue it holds for the shop, plus what it bears of the
-// platform's own vouchers.
+// Orders are paid on delivery, straight to the seller: the platform holds no money for the shop. Revenue here is what
+// buyers paid for the shop's completed parts, counted when a part is completed, less what returns refunded.
 const data = ref(null),
   noShop = ref(false)
 const { busy, error, success, run } = useFeedback()
+const number = (value) => Number(value || 0).toLocaleString('vi-VN')
 
 async function load() {
   try {
@@ -34,14 +36,14 @@ onMounted(() => run(load))
     <PageHeader
       title="Thu nhập"
       eyebrow="Không gian người bán"
-      description="Đăng tin và bán hàng miễn phí. Tiền đơn ZaloPay sàn giữ hộ được chuyển đủ cho bạn."
+      description="Đăng tin và bán hàng miễn phí. Người mua trả tiền cho bạn khi nhận hàng."
     />
     <DomainFeedback :busy="busy" :error="error" :success="success" />
     <EmptyState
       v-if="noShop"
       icon="wallet"
       title="Bạn chưa có gian hàng"
-      description="Thu nhập được ghi theo đơn hàng của gian hàng. Mở gian hàng để bắt đầu bán."
+      description="Doanh thu được ghi theo đơn hàng của gian hàng. Mở gian hàng để bắt đầu bán."
       data-no-shop
     >
       <RouterLink to="/seller/shop" class="btn btn-primary">Mở gian hàng</RouterLink>
@@ -49,22 +51,35 @@ onMounted(() => run(load))
     <div v-if="data" class="motion-enter">
       <div class="finance-cards">
         <LteSmallBox
-          data-payout
-          :value="data.payout_owed"
+          data-income-month
+          :value="data.income.month.revenue"
           :format="formatPrice"
-          label="Sàn cần chuyển cho bạn"
-          icon="receipt"
+          label="Doanh thu tháng này"
+          icon="wallet"
           tone="success"
         >
-          <span>Tiền đơn ZaloPay và phần sàn bù mã giảm giá.</span>
+          <span>{{ number(data.income.month.completed_orders) }} đơn hoàn tất</span>
+        </LteSmallBox>
+        <LteSmallBox
+          data-income-total
+          :value="data.income.total.revenue"
+          :format="formatPrice"
+          label="Tổng doanh thu"
+          icon="receipt"
+          tone="primary"
+        >
+          <span>{{ number(data.income.total.completed_orders) }} đơn hoàn tất</span>
         </LteSmallBox>
         <article class="workspace-panel">
           <span class="text-secondary small">Cách tính</span>
-          <p class="small mb-0" data-payout-policy>
-            Sàn không thu phần trăm trên đơn hàng. Đơn ZaloPay: sàn chuyển đủ tiền hàng, trừ mã giảm
-            giá của gian hàng và hàng đã hoàn tiền. Đơn COD: bạn đã nhận tiền từ người mua. Mã giảm
-            giá của sàn do sàn bù. Đơn được ghi sổ sau {{ data.return_window_days }} ngày kể từ khi
-            giao.
+          <p class="small mb-0" data-income-policy>
+            Sàn không thu phần trăm trên đơn và không thu hộ tiền đơn hàng: người mua trả tiền cho bạn
+            khi nhận hàng. Doanh thu là số tiền người mua trả cho phần đơn của gian hàng, ghi nhận khi
+            đơn hoàn tất, trừ phần đã hoàn do trả hàng. Đơn bị hủy không được tính.
+          </p>
+          <p class="small mb-0" data-platform-voucher>
+            Mã giảm giá của sàn người mua dùng cho đơn của bạn do gian hàng chịu: số tiền bạn nhận là
+            số đã trừ mã.
           </p>
         </article>
         <article class="workspace-panel" data-trusted-status>
@@ -79,13 +94,54 @@ onMounted(() => run(load))
           </p>
         </article>
       </div>
-      <EmptyState
-        v-if="!data.entries.length"
-        icon="wallet"
-        title="Chưa có đơn nào được ghi sổ"
-        description="Đơn hoàn tất sẽ xuất hiện ở đây sau khi hết hạn trả hàng."
-      />
-      <LedgerTable v-else :entries="data.entries" seller />
+      <section class="workspace-panel mb-4" aria-labelledby="income-chart-title">
+        <div class="workspace-panel-heading">
+          <h2 id="income-chart-title">Doanh thu 12 tháng gần nhất</h2>
+        </div>
+        <RevenueChart
+          :series="data.income.months"
+          amount-label="Doanh thu"
+          count-label="Đơn hoàn tất"
+          chart-label="Doanh thu bán hàng theo tháng"
+        />
+      </section>
+      <section class="workspace-panel mb-4" aria-labelledby="purchases-title">
+        <div class="workspace-panel-heading">
+          <h2 id="purchases-title">Lịch sử mua gói dịch vụ</h2>
+          <RouterLink to="/seller/services" class="btn btn-sm btn-outline-primary"
+            >Mua gói dịch vụ</RouterLink
+          >
+        </div>
+        <EmptyState v-if="!data.purchases.length" icon="receipt" title="Bạn chưa mua gói dịch vụ nào" />
+        <div v-else class="table-responsive">
+          <table class="table align-middle" data-purchases>
+            <thead>
+              <tr>
+                <th scope="col">Ngày</th>
+                <th scope="col">Gói</th>
+                <th scope="col">Tin đăng</th>
+                <th scope="col" class="text-end">Số tiền</th>
+                <th scope="col">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in data.purchases" :key="row.id" :data-purchase="row.id">
+                <td>{{ moment(row.created_at) }}</td>
+                <td>{{ row.package.name }}</td>
+                <td>{{ row.product?.name || 'Cả gian hàng' }}</td>
+                <td class="text-end">{{ formatPrice(row.amount) }}</td>
+                <td>
+                  {{
+                    row.refund && row.refund.status !== 'DONE'
+                      ? 'Đang hoàn tiền'
+                      : purchaseStatusLabels[row.status] || 'Không xác định'
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <ShopClosure :data="data" @changed="run(load)" />
     </div>
   </section>

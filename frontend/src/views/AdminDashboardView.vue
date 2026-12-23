@@ -80,16 +80,16 @@ onMounted(load)
       </div>
       <div class="lte-grid">
         <div class="lte-stack">
-          <LteCard title="Doanh thu dịch vụ" subtitle="Dịch vụ tin đăng, 12 tháng gần nhất" tone="primary">
+          <LteCard title="Doanh thu sàn" subtitle="Gói dịch vụ đã thanh toán, 12 tháng gần nhất" tone="primary">
             <p class="admin-revenue-total">
               <strong data-service-month>{{ formatPrice(data.service_revenue_month) }}</strong
               ><span>tháng này, {{ data.service_purchases_month }} lượt mua</span>
             </p>
             <RevenueChart
               :series="(data.service_revenue_series || []).map((row) => ({ ...row, completed_orders: row.count }))"
-              amount-label="Doanh thu dịch vụ"
+              amount-label="Doanh thu sàn"
               count-label="Lượt mua"
-              chart-label="Doanh thu dịch vụ theo tháng"
+              chart-label="Doanh thu sàn theo tháng"
             />
             <template #footer>
               <RouterLink to="/admin/finance" class="lte-footer-link"

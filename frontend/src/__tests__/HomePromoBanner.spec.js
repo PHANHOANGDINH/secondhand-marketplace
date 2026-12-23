@@ -30,9 +30,9 @@ const point = (icon, text) => ({ icon, text })
 const SLIDES = [
   { id: '1', eyebrow: 'Đăng tin miễn phí', title: 'Đăng là hiện ngay, không chờ duyệt', text: 'Chụp ảnh, đặt giá, bấm Đăng bán: người mua gần bạn thấy liền.', icon: 'upload', tone: 'band',
     points: [point('image', 'Chụp ảnh món đồ'), point('tag', 'Đặt giá bạn muốn'), point('bolt', 'Bấm Đăng bán là hiện ngay')], cta: 'Đăng tin', link: '/?quick-listing=1' },
-  { id: '2', eyebrow: 'Sàn đấu giá', title: 'Phiên đấu giá đang chạy, trả giá trực tiếp', text: 'Giá cập nhật theo thời gian thực; thắng phiên là thanh toán ngay.', icon: 'gavel', tone: 'auction',
+  { id: '2', eyebrow: 'Sàn đấu giá', title: 'Phiên đấu giá đang chạy, trả giá trực tiếp', text: 'Giá cập nhật theo thời gian thực; thắng phiên thì đặt hàng, trả tiền khi nhận.', icon: 'gavel', tone: 'auction',
     points: [point('clock', 'Giá cập nhật theo thời gian thực')], cta: 'Vào sàn đấu giá', link: '/auctions' },
-  { id: '3', eyebrow: 'Mua bán an toàn', title: 'Thanh toán qua giỏ hàng: ZaloPay hoặc COD', text: 'Không chuyển khoản riêng cho người bán.', icon: 'shield', tone: 'primary',
+  { id: '3', eyebrow: 'Mua bán an toàn', title: 'Đặt hàng qua giỏ, trả tiền khi nhận hàng', text: 'Không chuyển khoản trước cho người bán.', icon: 'shield', tone: 'primary',
     points: [], cta: 'Xem tin mới', link: '/products?sort=newest' },
 ]
 let slides = SLIDES

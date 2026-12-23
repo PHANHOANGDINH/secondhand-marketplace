@@ -224,8 +224,6 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class, EnsureSpaSession:
         Route::post('/voucher-missions', [VoucherMissionController::class, 'adminStore']);
         Route::patch('/voucher-missions/{voucherMission}/status', [VoucherMissionController::class, 'adminStatus']);
         Route::get('/finance', [FinanceController::class, 'admin']);
-        Route::get('/finance/shops/{shop}', [FinanceController::class, 'adminShop'])->withTrashed();
-        Route::post('/finance/shops/{shop}/payments', [FinanceController::class, 'adminPayment'])->withTrashed();
         Route::get('/service-purchases', [AdminServicePurchaseController::class, 'index']);
         Route::post('/service-purchases/{purchase}/refund', [AdminServicePurchaseController::class, 'refund'])->whereNumber('purchase')->middleware('throttle:payment');
         Route::get('/assistant/nudges/stats', [AssistantNudgeController::class, 'stats']);

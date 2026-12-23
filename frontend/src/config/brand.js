@@ -78,7 +78,7 @@ export const pageNames = {
   'admin-reviews': 'Duyệt đánh giá',
   'admin-orders': 'Tổng quan đơn hàng',
   'admin-returns': 'Trả hàng',
-  'admin-finance': 'Doanh thu và chuyển tiền',
+  'admin-finance': 'Doanh thu sàn',
   'admin-content': 'Quản lý nội dung',
   'admin-assistant': 'Lời mời của trợ lý',
   'admin-shop-appeals': 'Kháng nghị gian hàng',

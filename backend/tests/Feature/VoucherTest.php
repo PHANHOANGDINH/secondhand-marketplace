@@ -307,9 +307,10 @@ class VoucherTest extends TestCase
         $this->preview(['platform_voucher' => 'SAN10K'])->assertOk();
     }
 
-    public function test_zalopay_is_charged_the_discounted_total_and_seller_revenue_stays_the_subtotal(): void
+    public function test_an_old_zalopay_order_was_charged_the_discounted_total_and_seller_revenue_is_what_the_buyer_paid_for_the_part(): void
     {
-        config(['zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create', 'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.return_url' => 'http://localhost:5173/payment/result', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
+        // Orders are cash on delivery now; an old ZaloPay order is recreated to check what was charged.
+        config(['zalopay.order_payments' => true, 'zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create', 'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.return_url' => 'http://localhost:5173/payment/result', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
         Http::preventStrayRequests();
         Http::fake(['*/v2/create' => Http::response(['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/pay'])]);
         [, $address, , $products] = $this->cart(['125000.00', '75000.00']);
@@ -321,11 +322,13 @@ class VoucherTest extends TestCase
         $this->assertSame('185000.00', $order->shopOrders->reduce(fn ($sum, $part) => bcadd($sum, $part->total_amount, 2), '0.00'));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v2/create') && (int) $request['amount'] === 185000);
 
-        // Revenue is SUM(subtotal) of completed shop orders, before any voucher.
+        // Revenue is what the buyer paid for the completed part: the shop's voucher and its share of the platform's
+        // voucher come off, because the seller bears both.
         $part = $order->shopOrders->firstWhere('shop_id', $products[0]->shop_id);
         $part->update(['status' => 'COMPLETED', 'completed_at' => now()]);
+        $this->assertSame(-1, bccomp($part->total_amount, '120000.00', 2));
         $this->login($products[0]->shop->owner);
-        $this->getJson('/api/v1/seller/dashboard')->assertOk()->assertJsonPath('data.total_revenue', '125000.00');
+        $this->getJson('/api/v1/seller/dashboard')->assertOk()->assertJsonPath('data.total_revenue', $part->total_amount);
     }
 
     public function test_recommendations_still_count_orders_placed_with_a_voucher(): void

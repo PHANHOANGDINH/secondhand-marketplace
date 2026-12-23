@@ -300,63 +300,46 @@ it('ownership failure and invalid result order reveal no payment details', async
   expect(invalid.wrapper.find('a[href="/orders"]').exists()).toBe(true)
   expect(orderApi.getOrder).toHaveBeenCalledTimes(1)
 })
-it('checkout chooses online channels and redirects using backend url without payment amounts', async () => {
-  const { wrapper } = await setup(CheckoutView, {}, '/checkout')
-  await wrapper.get('#checkout-payment').setValue('ZALOPAY')
-  await wrapper.get('#checkout-channel').setValue('domestic')
+it('checkout offers cash on delivery only and never opens ZaloPay for an order', async () => {
+  const { wrapper, router } = await setup(CheckoutView, {}, '/checkout')
+  expect(wrapper.find('#checkout-payment').exists()).toBe(false)
+  expect(wrapper.find('#checkout-channel').exists()).toBe(false)
+  expect(wrapper.get('[data-payment-cod]').text()).toContain('Thanh toán khi nhận hàng (COD)')
+  expect(wrapper.get('[data-payment-cod]').text()).toContain('Sàn không thu hộ tiền đơn hàng')
+  expect(wrapper.text()).not.toContain('ZaloPay')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(orderApi.checkout).toHaveBeenCalledWith(
-    {
-      address_id: '10',
-      payment_method: 'ZALOPAY',
-      preferred_payment_method: ['domestic_card', 'account'],
-    },
+    { address_id: '10', payment_method: 'COD' },
     expect.any(String),
   )
-  expect(paymentApi.redirectToGateway).toHaveBeenCalledWith(pending.order_url)
-  expect(wrapper.find('input[name="card_number"]').exists()).toBe(false)
-})
-it('failed online creation navigates to persisted order with attempt history', async () => {
-  orderApi.checkout.mockResolvedValue({
-    ...order,
-    payment_status: 'FAILED',
-    payments: [{ ...pending, status: 'FAILED', order_url: null }],
-    can_retry_payment: true,
-  })
-  const { wrapper, router } = await setup(CheckoutView, {}, '/checkout')
-  await wrapper.get('#checkout-payment').setValue('ZALOPAY')
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
   expect(router.currentRoute.value.path).toBe('/orders/7')
   expect(paymentApi.redirectToGateway).not.toHaveBeenCalled()
 })
-it('online checkout network retry keeps identical key and original payload', async () => {
+it('checkout network retry keeps identical key and original payload', async () => {
   orderApi.checkout.mockRejectedValueOnce(new Error('Lost response'))
   const { wrapper } = await setup(CheckoutView, {}, '/checkout')
-  await wrapper.get('#checkout-payment').setValue('ZALOPAY')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   const first = orderApi.checkout.mock.calls[0]
-  expect(wrapper.get('#checkout-payment').element.disabled).toBe(true)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(orderApi.checkout.mock.calls[1]).toEqual(first)
+  expect(first[0].payment_method).toBe('COD')
 })
-it('restores the selected gateway channel for a pending checkout without changing its payload', async () => {
-  const payload = {
-    address_id: '10',
-    payment_method: 'ZALOPAY',
-    preferred_payment_method: ['domestic_card', 'account'],
-  }
+it('drops a checkout attempt saved for ZaloPay before orders became cash on delivery only', async () => {
   const key = '11111111-1111-4111-8111-111111111111'
-  sessionStorage.setItem('checkout-attempt:4', JSON.stringify({ key, payload }))
+  sessionStorage.setItem(
+    'checkout-attempt:4',
+    JSON.stringify({ key, payload: { address_id: '10', payment_method: 'ZALOPAY' } }),
+  )
   const { wrapper } = await setup(CheckoutView, {}, '/checkout')
-  expect(wrapper.get('#checkout-channel').element.value).toBe('domestic')
-  expect(wrapper.get('#checkout-channel').element.disabled).toBe(true)
+  expect(wrapper.find('.alert-warning').exists()).toBe(false)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(orderApi.checkout).toHaveBeenCalledWith(payload, key)
+  const [payload, sent] = orderApi.checkout.mock.calls[0]
+  expect(payload).toEqual({ address_id: '10', payment_method: 'COD' })
+  expect(sent).not.toBe(key)
 })
 it('retry creates fresh backend attempt and retains idempotency key after network error', async () => {
   paymentApi.retryPayment.mockRejectedValueOnce(new Error('Lost response'))
@@ -486,15 +469,6 @@ it('payment API uses CSRF, strict server actions and retry key, never client PAI
     data: {},
   })
   expect(axios.get).toHaveBeenCalledWith('/sanctum/csrf-cookie')
-})
-it('opens ZaloPay in a new tab and keeps this tab on the verified result page', async () => {
-  paymentApi.redirectToGateway.mockReturnValue('tab')
-  const { wrapper, router } = await setup(CheckoutView, {}, '/checkout')
-  await wrapper.get('#checkout-payment').setValue('ZALOPAY')
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
-  expect(paymentApi.redirectToGateway).toHaveBeenCalledWith(pending.order_url)
-  expect(router.currentRoute.value.fullPath).toBe('/payment/result?order=7')
 })
 it('redirectToGateway uses a new tab, cuts the opener, and falls back to this tab when blocked', () => {
   vi.restoreAllMocks()

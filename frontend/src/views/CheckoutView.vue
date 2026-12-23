@@ -4,7 +4,6 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { previewCheckout, voucherOptions } from '../api/voucher.api'
 import VoucherPicker from '../components/VoucherPicker.vue'
 import { domainError } from '../api/domain.api'
-import * as paymentApi from '../api/payment.api'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCartStore } from '../stores/cart'
@@ -20,8 +19,6 @@ const route = useRoute(),
   cart = useCartStore()
 const addresses = ref([]),
   addressId = ref(''),
-  paymentMethod = ref('COD'),
-  channel = ref(''),
   attempt = ref(null)
 const { busy, error, errors, run } = useFeedback()
 const storageKey = `checkout-attempt:${auth.user?.id}`
@@ -30,18 +27,10 @@ try {
   if (
     saved?.key &&
     saved?.payload?.address_id &&
-    ['COD', 'ZALOPAY'].includes(saved.payload.payment_method)
+    saved.payload.payment_method === 'COD'
   ) {
     attempt.value = saved
     addressId.value = saved.payload.address_id
-    paymentMethod.value = saved.payload.payment_method
-    const methods = saved.payload.preferred_payment_method || []
-    channel.value =
-      methods.length === 2 && methods.includes('domestic_card') && methods.includes('account')
-        ? 'domestic'
-        : methods.length === 1
-          ? methods[0]
-          : ''
   }
 } catch {
   /* Storage may be unavailable. */
@@ -186,20 +175,11 @@ async function submit() {
         key: crypto.randomUUID(),
         payload: {
           address_id: addressId.value,
-          payment_method: paymentMethod.value,
+          // Orders are paid on delivery only; ZaloPay is for sellers' service packages.
+          payment_method: 'COD',
           ...(selected.value.length ? { cart_item_ids: selected.value.map(Number) } : {}),
           ...(applied.platform ? { platform_voucher: applied.platform } : {}),
           ...(Object.keys(applied.shops).length ? { shop_vouchers: { ...applied.shops } } : {}),
-          ...(paymentMethod.value === 'ZALOPAY'
-            ? {
-                preferred_payment_method:
-                  channel.value === 'domestic'
-                    ? ['domestic_card', 'account']
-                    : channel.value
-                      ? [channel.value]
-                      : [],
-              }
-            : {}),
         },
       })
     let order
@@ -214,18 +194,7 @@ async function submit() {
     if (auth.user?.id !== buyerId) return
     cart.reset()
     await cart.load()
-    const online = order.payments?.at(-1)
-    if (
-      order.payment_method === 'ZALOPAY' &&
-      online?.status === 'PENDING' &&
-      online.order_url &&
-      !order.reconciliation_required
-    )
-    {
-      // ZaloPay opens in a new tab; this tab waits for the verified result.
-      if (paymentApi.redirectToGateway(online.order_url) === 'tab')
-        await router.push(paymentApi.paymentResultPath(order.id))
-    } else await router.push(`/orders/${order.id}`)
+    await router.push(`/orders/${order.id}`)
   })
 }
 onMounted(load)
@@ -234,7 +203,7 @@ onMounted(load)
   <section class="buyer-flow">
     <PageHeader
       title="Đặt hàng"
-      description="Chọn địa chỉ giao hàng và phương thức thanh toán để hoàn tất đơn mua."
+      description="Chọn địa chỉ giao hàng, áp mã giảm giá rồi đặt hàng; bạn trả tiền khi nhận hàng."
     />
     <DomainFeedback :busy="busy || cart.busy" :error="error || cart.error" />
     <p v-for="(messages, field) in errors" :key="field" class="text-danger">
@@ -397,45 +366,12 @@ onMounted(load)
         </section>
         <section class="buyer-panel">
           <h2>03 · Thanh toán</h2>
-          <div class="buyer-payment-choice" aria-hidden="true">
-            <div :class="{ selected: paymentMethod === 'COD' }">
-              <strong>Thanh toán khi nhận hàng</strong>
-              <p>Thanh toán khi nhận hàng.</p>
-            </div>
-            <div :class="{ selected: paymentMethod === 'ZALOPAY' }">
-              <strong>Thanh toán trực tuyến qua ZaloPay</strong>
-              <p>Thanh toán tại cổng ZaloPay.</p>
+          <div class="buyer-payment-choice" data-payment-cod>
+            <div class="selected">
+              <strong>Thanh toán khi nhận hàng (COD)</strong>
+              <p>Bạn trả tiền cho người bán khi nhận và kiểm tra hàng. Sàn không thu hộ tiền đơn hàng.</p>
             </div>
           </div>
-          <label for="checkout-payment" class="form-label">Phương thức thanh toán</label>
-          <select
-            id="checkout-payment"
-            v-model="paymentMethod"
-            class="form-select mb-3"
-            :disabled="busy || !!attempt"
-          >
-            <option value="COD">Thanh toán khi nhận hàng</option>
-            <option value="ZALOPAY">Thanh toán trực tuyến qua ZaloPay</option>
-          </select>
-          <template v-if="paymentMethod === 'ZALOPAY'">
-            <label for="checkout-channel" class="form-label">Kênh ưu tiên tại ZaloPay</label>
-            <select
-              id="checkout-channel"
-              v-model="channel"
-              class="form-select mb-3"
-              :disabled="busy || !!attempt"
-            >
-              <option value="">Tất cả kênh</option>
-              <option value="international_card">Thẻ quốc tế</option>
-              <option value="domestic">Thẻ / tài khoản ngân hàng nội địa</option>
-              <option value="zalopay_wallet">Ví ZaloPay</option>
-              <option value="vietqr">VietQR</option>
-            </select>
-            <p>
-              Bạn nhập thông tin thanh toán tại cổng ZaloPay. Cửa hàng không lưu thông tin thẻ hoặc
-              tài khoản ngân hàng.
-            </p>
-          </template>
         </section>
       </div>
       <aside class="buyer-panel buyer-sticky-summary" aria-label="Tóm tắt thanh toán">

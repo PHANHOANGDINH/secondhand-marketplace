@@ -5,7 +5,6 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { getAuctionCheckout, checkoutAuction } from '../api/auction.api'
-import { paymentResultPath, redirectToGateway } from '../api/payment.api'
 import { domainError } from '../api/domain.api'
 import { formatPrice } from '../composables/productPresentation'
 import { checkoutDeadlineLabel } from '../composables/auctionPresentation'
@@ -23,7 +22,6 @@ const data = ref(null),
   errors = ref({}),
   forbidden = ref(false)
 const addressId = ref(''),
-  method = ref('COD'),
   attempt = ref(null)
 let generation = 0
 const storageKey = computed(() => `auction-checkout:${auth.user?.id}:${route.params.id}`)
@@ -71,17 +69,15 @@ async function load() {
     data.value = response
     addressId.value =
       (response.addresses.find((a) => a.is_default) || response.addresses[0])?.id || ''
-    method.value = 'COD'
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey.value) || 'null')
       if (
         saved?.key &&
         saved?.payload?.address_id &&
-        response.payment_methods.includes(saved.payload.payment_method)
+        saved.payload.payment_method === 'COD'
       ) {
         attempt.value = saved
         addressId.value = saved.payload.address_id
-        method.value = saved.payload.payment_method
       }
     } catch {
       /* Ignore unavailable storage. */
@@ -105,23 +101,15 @@ async function submit() {
   if (!attempt.value)
     persist({
       key: crypto.randomUUID(),
-      payload: { address_id: addressId.value, payment_method: method.value },
+      // A won auction is paid on delivery, as every order is.
+      payload: { address_id: addressId.value, payment_method: 'COD' },
     })
   try {
     const order = await checkoutAuction(id, attempt.value.payload, attempt.value.key)
     if (g !== generation || auth.user?.id !== buyerId) return
     persist(null)
     data.value.winner_order = order
-    const payment = order.payments?.at(-1)
-    if (
-      order.payment_method === 'ZALOPAY' &&
-      payment?.status === 'PENDING' &&
-      payment.order_url &&
-      !order.reconciliation_required
-    ) {
-      if (redirectToGateway(payment.order_url) === 'tab')
-        await router.push(paymentResultPath(order.id))
-    } else await router.push(`/orders/${order.id}`)
+    await router.push(`/orders/${order.id}`)
   } catch (e) {
     if (g !== generation) return
     if (e.response?.status && e.response.status < 500) persist(null)
@@ -151,7 +139,7 @@ onUnmounted(() => {
     <template v-if="data">
       <section v-if="data.winner_order" class="buyer-panel" data-existing-auction-order>
         <h2>Đơn thắng đấu giá đã được tạo</h2>
-        <p>Bạn có thể xem tiến trình, thanh toán hoặc thử lại ZaloPay trong đơn hàng hiện có.</p>
+        <p>Bạn có thể xem tiến trình giao hàng trong đơn hàng hiện có.</p>
         <RouterLink :to="`/orders/${data.winner_order.id}`" class="btn btn-primary"
           >Xem đơn hàng {{ data.winner_order.order_code }}</RouterLink
         >
@@ -207,22 +195,9 @@ onUnmounted(() => {
         </div>
         <aside class="buyer-panel buyer-sticky-summary">
           <h2>Xác nhận đơn mua</h2>
-          <label for="auction-payment" class="form-label">Phương thức thanh toán</label>
-          <select
-            id="auction-payment"
-            v-model="method"
-            class="form-select mb-3"
-            :disabled="busy || !!attempt || expired"
-          >
-            <option v-for="payment in data.payment_methods" :key="payment" :value="payment">
-              {{
-                payment === 'COD' ? 'Thanh toán khi nhận hàng' : 'Thanh toán trực tuyến qua ZaloPay'
-              }}
-            </option>
-          </select>
-          <p v-if="method === 'ZALOPAY'" class="small">
-            Thông tin thanh toán được nhập tại cổng ZaloPay. Quay lại đơn hàng nếu cần kiểm tra hoặc
-            thử thanh toán lại.
+          <p data-payment-cod>
+            <strong>Thanh toán khi nhận hàng (COD)</strong><br />
+            Bạn trả tiền cho người bán khi nhận hàng. Sàn không thu hộ tiền đơn hàng.
           </p>
           <p>Phí giao hàng: 0 ₫. Giảm giá: 0 ₫.</p>
           <p class="buyer-summary-total">Tổng: {{ formatPrice(data.winning_price) }}</p>

@@ -11,9 +11,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Doanh thu dịch vụ tin đăng: nguồn thu duy nhất của sàn.
+ * Doanh thu sàn: chỉ từ gói dịch vụ người bán mua qua ZaloPay (sàn không giữ hộ tiền đơn hàng).
  *
- * Counted on the day ZaloPay confirmed the money (Vietnam date); refunded purchases and sample data (payments marked
+ * A purchase counts once it is PAID (a valid ZaloPay callback, or /v2/query answering paid), on the day ZaloPay confirmed
+ * the money (Vietnam date); refunded purchases (REFUNDED) and sample data (payments marked
  * is_sample, the MAU_... purchases made without ZaloPay) are left out. DECIMAL sums from the database, BCMath here.
  */
 class ServiceRevenue
@@ -32,13 +33,16 @@ class ServiceRevenue
 
             return ['code' => (string) $code, 'name' => $snapshot['name'], 'type' => $snapshot['type'], 'count' => $rows->count(), 'revenue' => $sum($rows)];
         })->sort(fn (array $a, array $b): int => bccomp($b['revenue'], $a['revenue'], 2) ?: strcmp($a['code'], $b['code']))->values()->all();
+        // Every kind of package, even one not bought this month: bump, priority, highlight, Pro shop, auction credit.
+        $byType = $rows->groupBy(fn ($row): string => json_decode($row->snapshot, true)['type']);
+        $types = array_map(fn (ServicePackageType $type): array => ['type' => $type->value, 'count' => ($byType[$type->value] ?? collect())->count(), 'revenue' => $sum($byType[$type->value] ?? collect())], ServicePackageType::cases());
         $sellers = Shop::where('status', ShopStatus::ACTIVE)->count();
         $buyers = $rows->pluck('shop_id')->unique()->count();
         $bumped = ListingBoost::where('type', ServicePackageType::BUMP)
             ->whereHas('purchase', fn ($query) => $query->where('status', ServicePurchase::PAID)->whereDoesntHave('payment', fn ($payment) => $payment->where('is_sample', true)))
             ->where('created_at', '>=', $this->bound($start))->where('created_at', '<', $this->bound($end))->distinct()->count('product_id');
 
-        return ['month' => $month, 'revenue' => $sum($rows), 'purchases' => $rows->count(), 'packages' => $packages,
+        return ['month' => $month, 'revenue' => $sum($rows), 'purchases' => $rows->count(), 'packages' => $packages, 'types' => $types,
             'days' => array_map(function (int $day) use ($start, $byDay, $sum): array {
                 $date = $start->addDays($day)->toDateString();
                 $rows = $byDay[$date] ?? collect();

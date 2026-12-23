@@ -21,8 +21,7 @@ use Illuminate\Support\Str;
  *
  * Closing needs nothing left to finish: no order part still open, no return still open, no auction scheduled, live
  * or waiting for its winner to check out. The shop and its listings leave the public pages (listings go to HIDDEN,
- * for the seller to publish again later). Money the platform still holds is transferred as usual
- * (SellerPayoutService). Lock order: account, shop, products.
+ * for the seller to publish again later). Lock order: account, shop, products.
  */
 class ShopClosureService
 {
@@ -63,7 +62,7 @@ class ShopClosureService
             $shop->forceFill(['status' => ShopStatus::CLOSED, 'closed_at' => now(), 'trusted_at' => null])->save();
             $reason = trim($data['reason']);
             $this->audit->record($owner, 'shops', $shop->id, 'shop.closed', ShopStatus::ACTIVE->value, ShopStatus::CLOSED->value, mb_substr($reason, 0, 900).' (ẩn '.$hidden->count().' tin)');
-            $this->notify($owner, 'SHOP_CLOSED', 'shop-closed|'.$shop->id.'|'.$shop->closed_at->format('Y-m-d H:i:s.u'), "Gian hàng \"{$shop->name}\" đã đóng. Tiền bán hàng sàn còn giữ vẫn được chuyển cho bạn như thường.");
+            $this->notify($owner, 'SHOP_CLOSED', 'shop-closed|'.$shop->id.'|'.$shop->closed_at->format('Y-m-d H:i:s.u'), "Gian hàng \"{$shop->name}\" đã đóng. Bạn có thể mở lại bất cứ lúc nào.");
 
             return $shop;
         }, 3);

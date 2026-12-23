@@ -8,35 +8,51 @@ import SellerFinanceView from '../views/SellerFinanceView.vue'
 import AdminFinanceView from '../views/AdminFinanceView.vue'
 import { formatSignedPrice, subtractPrice } from '../composables/productPresentation'
 
+// The revenue charts draw on a canvas jsdom does not have.
+vi.mock('chart.js', () => ({
+  Chart: class {
+    static register = vi.fn()
+    constructor(canvas, config) {
+      this.config = config
+      this.data = config.data
+      this.update = vi.fn()
+      this.destroy = vi.fn()
+    }
+  },
+  BarController: {},
+  BarElement: {},
+  CategoryScale: {},
+  LinearScale: {},
+  Tooltip: {},
+}))
+
 const router = () =>
   createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:p(.*)*', component: { template: '<div />' } }],
   })
-const entry = (over = {}) => ({
-  id: '1',
-  type: 'ORDER',
-  payment_method: 'ZALOPAY',
-  shop_order_id: '4',
-  order_code: 'SHM-1',
-  gross: '500000.00',
-  refunds: '0.00',
-  platform_subsidy: '0.00',
-  commission_rate: '0.0000',
-  commission: '0.00',
-  amount: '500000.00',
-  reference: null,
-  note: null,
-  created_at: '2026-11-25T10:00:00Z',
-  ...over,
-})
+const month = (period, revenue, completed_orders) => ({ period, revenue, completed_orders })
 const sellerData = (over = {}) => ({
-  payout_owed: '1000000.00',
+  income: {
+    month: month('2026-12', '750000.00', 5),
+    months: [month('2026-11', '0.00', 0), month('2026-12', '750000.00', 5)],
+    total: { revenue: '1250000.00', completed_orders: 7 },
+  },
+  purchases: [
+    {
+      id: '3',
+      status: 'PAID',
+      amount: '20000.00',
+      package: { name: 'Đẩy tin 1 lần', type: 'BUMP' },
+      product: { id: '5', name: 'Máy ảnh phim', slug: 'may-anh-phim' },
+      order_url: null,
+      created_at: '2026-12-02T03:00:00Z',
+      refund: null,
+    },
+  ],
   shop: { id: '7', status: 'ACTIVE', is_trusted: false, closed_at: null },
   trusted_criteria: { orders: 5, rating: '4.5', reviews: 2, open_days: 30, clean_days: 90 },
   unfinished: { orders: 0, returns: 0, auctions: 0 },
-  return_window_days: 3,
-  entries: [entry()],
   ...over,
 })
 const sellerView = async (data) => {
@@ -61,35 +77,30 @@ it('tells an account without a shop to open one instead of showing an error', as
   expect(w.find('[role="alert"]').exists()).toBe(false)
 })
 
-it('shows a seller what the platform transfers, with no fee and no deposit anywhere', async () => {
+it('shows a seller the revenue of completed orders and the packages bought, never money held by the platform', async () => {
   const w = await sellerView(sellerData())
-  expect(w.get('[data-payout]').text()).toContain('1.000.000 ₫')
-  expect(w.get('[data-payout-policy]').text()).toContain('không thu phần trăm')
+  expect(w.get('[data-income-month]').text()).toContain('750.000 ₫')
+  expect(w.get('[data-income-month]').text()).toContain('5 đơn hoàn tất')
+  expect(w.get('[data-income-total]').text()).toContain('1.250.000 ₫')
+  expect(w.get('[data-income-policy]').text()).toContain('ghi nhận khi đơn hoàn tất')
+  expect(w.get('[data-income-policy]').text()).toContain('trừ phần đã hoàn do trả hàng')
+  expect(w.get('[data-platform-voucher]').text()).toContain('do gian hàng chịu')
+  expect(w.get('[data-purchase="3"]').text()).toContain('Đẩy tin 1 lần')
+  expect(w.get('[data-purchase="3"]').text()).toContain('20.000 ₫')
   expect(w.get('[data-trusted-status]').text()).toContain('từ 5 đơn hoàn tất')
   expect(w.get('[data-trusted-status]').text()).toContain('từ 4,5 với ít nhất 2 đánh giá')
   expect(w.find('[data-trusted-shop]').exists()).toBe(false)
-  expect(w.get('[data-ledger="1"] [data-ledger-amount]').text()).toBe('+500.000 ₫')
-  expect(w.text().toLowerCase()).not.toContain('ký quỹ')
-  expect(w.text().toLowerCase()).not.toContain('phí sàn')
+  const text = w.text().toLowerCase()
+  for (const gone of ['sàn cần chuyển', 'giữ hộ', 'chờ chuyển', 'ký quỹ', 'phí sàn', 'ghi sổ'])
+    expect(text).not.toContain(gone)
 })
 
-it('keeps the fee column only for rows from before, and names the deposit given back', async () => {
+it('marks a trusted shop and says when no package was bought yet', async () => {
   const w = await sellerView(
-    sellerData({
-      shop: { ...sellerData().shop, is_trusted: true },
-      entries: [
-        entry({ id: '4', type: 'DEPOSIT', amount: '147500.00', reference: 'TRA-KQ-7' }),
-        entry({ id: '3', type: 'PAYMENT', amount: '-200000.00', reference: 'CK-1' }),
-        entry({ id: '2', type: 'PAYMENT', amount: '15000.00', reference: 'PHI-4' }),
-        entry({ commission: '15000.00', amount: '485000.00' }),
-      ],
-    }),
+    sellerData({ shop: { ...sellerData().shop, is_trusted: true }, purchases: [] }),
   )
   expect(w.find('[data-trusted-shop]').exists()).toBe(true)
-  expect(w.get('thead').text()).toContain('Phí sàn cũ')
-  expect(w.get('[data-ledger="1"] [data-ledger-fee]').text()).toBe('−15.000 ₫')
-  expect(w.get('[data-ledger="4"]').text()).toContain('Trả lại ký quỹ')
-  expect(w.get('[data-ledger="3"]').text()).toContain('Sàn chuyển tiền cho gian hàng')
+  expect(w.text()).toContain('Bạn chưa mua gói dịch vụ nào')
 })
 
 it('lets the seller close the shop with a reason once nothing is left open, and reopen it free', async () => {
@@ -120,75 +131,49 @@ it('lets the seller close the shop with a reason once nothing is left open, and 
   expect(sent('seller/shop/reopen')).toEqual({ expected_status: 'CLOSED' })
 })
 
-// What the admin API returns: the platform's side only, without the shops' revenue.
-const adminEntry = (over = {}) => ({
-  id: '1',
-  type: 'ORDER',
-  payment_method: 'ZALOPAY',
-  order_code: 'SHM-1',
-  commission_rate: '0.0000',
-  commission: '0.00',
-  platform_subsidy: '0.00',
-  amount: null,
-  reference: null,
-  note: null,
-  created_at: '2026-11-25T10:00:00Z',
+const report = (over = {}) => ({
+  month: '2026-12',
+  revenue: '120000.00',
+  purchases: 3,
+  bumped_listings: 1,
+  buyers: 2,
+  sellers: 10,
+  buyer_share: '20.0',
+  types: [
+    { type: 'BUMP', count: 1, revenue: '20000.00' },
+    { type: 'PRIORITY', count: 0, revenue: '0.00' },
+    { type: 'HIGHLIGHT', count: 1, revenue: '40000.00' },
+    { type: 'PRO_SHOP', count: 1, revenue: '60000.00' },
+    { type: 'AUCTION', count: 0, revenue: '0.00' },
+  ],
+  packages: [],
+  days: [],
+  months: [],
   ...over,
 })
 
-it('shows an administrator what to transfer and records money paid to a shop', async () => {
-  api.get.mockImplementation((url) =>
-    Promise.resolve({
-      data: url.includes('/shops/9')
-        ? {
-            data: {
-              shop: { id: '9' },
-              payout_owed: '1000000.00',
-              entries: [
-                adminEntry({ id: '2', type: 'PAYMENT', amount: '-1000000.00', reference: 'CK-0' }),
-                adminEntry(),
-              ],
-            },
-          }
-        : url.includes('csrf')
-          ? {}
-          : {
-              data: {
-                month: '2026-11',
-                orders: 2,
-                platform_subsidy: '0.00',
-                shops: [{ shop: { id: '9', name: 'Shop A' }, payout_owed: '1000000.00' }],
-              },
-            },
-    }),
+it('shows an administrator the platform revenue from packages only, by type, with no payout to shops', async () => {
+  api.get.mockImplementation(async (url) =>
+    url.endsWith('/admin/service-purchases')
+      ? { data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, open_refunds: 0 } } }
+      : { data: { data: { month: '2026-12', services: report() } } },
   )
-  api.request.mockResolvedValue({ data: { data: entry({ type: 'PAYMENT' }) } })
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })
   await flushPromises()
-  expect(w.text()).not.toContain('Doanh thu gian hàng')
-  expect(w.text().toLowerCase()).not.toContain('ký quỹ')
-  const row = w.get('[data-shop-balance="9"]')
-  expect(row.text()).toContain('Sàn cần chuyển 1.000.000 ₫')
-  await row.get('button').trigger('click')
-  await flushPromises()
-  expect(w.get('[data-pay-hint]').text()).toContain('Sàn còn phải chuyển cho gian hàng 1.000.000 ₫')
-  expect(w.get('[data-pay-preview]').text()).toBe('Sẽ ghi nhận: 1.000.000 ₫')
-  expect(w.get('[data-ledger="2"] [data-ledger-amount]').text()).toBe('−1.000.000 ₫')
-  expect(w.findAll('[data-ledger-amount]')).toHaveLength(1)
-  expect(w.get('[data-shop-ledger] thead').text()).not.toContain('Doanh thu')
-  expect(w.get('[data-shop-ledger] thead').text()).not.toContain('Phí sàn')
-  // "38.100" would be 38,1 ₫: the form refuses it instead of recording a wrong amount.
-  await w.get('#pay-amount').setValue('38.100')
-  expect(w.get('[data-pay-preview]').text()).toContain('không dùng dấu chấm')
-  expect(w.get('[data-pay-submit]').attributes('disabled')).toBeDefined()
-  await w.get('#pay-amount').setValue('500000')
-  await w.get('#pay-ref').setValue('CK-1')
-  await w.get('[data-shop-ledger] form').trigger('submit')
-  await flushPromises()
-  expect(api.request.mock.calls[0][0]).toMatchObject({
-    url: '/api/v1/admin/finance/shops/9/payments',
-    data: { direction: 'TO_SHOP', amount: '500000.00', reference: 'CK-1' },
-  })
+  expect(w.text()).toContain('Doanh thu sàn tháng 12/2026')
+  expect(w.get('[data-service-total]').text()).toContain('120.000 ₫')
+  const types = w.findAll('[data-revenue-types] tbody tr').map((row) => row.text())
+  expect(types[0]).toContain('Đẩy tin')
+  expect(types[0]).toContain('20.000 ₫')
+  expect(types[3]).toContain('Cửa hàng Pro')
+  expect(types[3]).toContain('60.000 ₫')
+  expect(w.get('[data-revenue-rule]').text()).toContain('không tính gói đã hoàn tiền')
+  expect(w.text()).toContain('2 trên 10 gian hàng')
+  const text = w.text().toLowerCase()
+  for (const gone of ['sàn cần chuyển', 'giữ hộ', 'chuyển tiền', 'ký quỹ'])
+    expect(text).not.toContain(gone)
+  expect(w.find('[data-shop-balance]').exists()).toBe(false)
+  expect(api.get.mock.calls.some(([url]) => url.includes('/finance/shops'))).toBe(false)
 })
 
 it('asks for this month in local time and for the month the administrator picks', async () => {
@@ -199,7 +184,7 @@ it('asks for this month in local time and for the month the administrator picks'
   api.get.mockImplementation(async (url) =>
     url.endsWith('/admin/service-purchases')
       ? { data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, open_refunds: 0 } } }
-      : { data: { data: { month: '2026-12', orders: 0, platform_subsidy: '0.00', shops: [] } } },
+      : { data: { data: { month: '2026-12', services: report() } } },
   )
   const finance = () => api.get.mock.calls.filter(([url]) => url === '/api/v1/admin/finance').at(-1)
   const w = mount(AdminFinanceView, { global: { plugins: [router()] } })

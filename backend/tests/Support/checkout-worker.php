@@ -43,7 +43,8 @@ try {
         $code = app(ZaloPayService::class)->callback($data['callback']);
         echo json_encode(['status' => $code]);
     } elseif ($data['action'] === 'zalopay_retry') {
-        config(['zalopay.app_id' => '123456', 'zalopay.key1' => $data['key2'], 'zalopay.key2' => $data['key2'], 'zalopay.expire_seconds' => 900]);
+        // An order paid by ZaloPay before orders became cash on delivery only.
+        config(['zalopay.app_id' => '123456', 'zalopay.key1' => $data['key2'], 'zalopay.key2' => $data['key2'], 'zalopay.expire_seconds' => 900, 'zalopay.order_payments' => true]);
         Http::preventStrayRequests();
         Http::fake(['*/v2/query' => Http::response(['return_code' => 2, 'sub_return_code' => -101, 'is_processing' => false]), '*/v2/create' => Http::response(['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/pay'])]);
         $payment = app(ZaloPayService::class)->retry($user, Order::findOrFail($data['order']), $data['key'], []);

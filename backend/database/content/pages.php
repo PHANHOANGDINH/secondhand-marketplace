@@ -1,6 +1,7 @@
 <?php
 
 // The information pages as first published: slug => [title, HTML]. Administrators change them in /admin/content.
+// Seed of 2026_12_27_100100 only; 2026_12_29_100400 rewrites the sentences about payment (orders are cash on delivery).
 return [
     'help' => ['Trợ giúp', <<<'HTML'
         <p>Những việc thường làm trên sàn, và nơi bắt đầu từng việc.</p>

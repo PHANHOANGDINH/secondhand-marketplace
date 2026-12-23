@@ -28,7 +28,7 @@ const fixture = () => ({
       province: 'HCM',
     },
   ],
-  payment_methods: ['COD', 'ZALOPAY'],
+  payment_methods: ['COD'],
   product_available: true,
   winner_order: null,
 })
@@ -70,13 +70,15 @@ async function setup(component = Checkout, props = {}) {
   await flushPromises()
   return { wrapper, router, auth }
 }
-it('shows immutable one-unit winning price, server deadline, addresses and payment methods', async () => {
+it('shows immutable one-unit winning price, server deadline, addresses and cash on delivery only', async () => {
   const { wrapper } = await setup()
   expect(wrapper.text()).toContain('Số lượng: 1')
   expect(wrapper.text()).toContain('150.000,25')
   expect(wrapper.find('input[type="number"]').exists()).toBe(false)
   expect(wrapper.find('#auction-address').element.value).toBe('9')
-  expect(wrapper.find('#auction-payment').findAll('option')).toHaveLength(2)
+  expect(wrapper.find('#auction-payment').exists()).toBe(false)
+  expect(wrapper.get('[data-payment-cod]').text()).toContain('Thanh toán khi nhận hàng (COD)')
+  expect(wrapper.text()).not.toContain('ZaloPay')
   expect(wrapper.find('time').attributes('datetime')).toBe('2026-10-09T00:00:00Z')
 })
 it('COD submits only the supported fields and returns to the existing buyer order', async () => {
@@ -117,33 +119,31 @@ it('keeps the same idempotency key and payload after a network failure', async (
   await flushPromises()
   expect(api.checkoutAuction.mock.calls[1]).toEqual(first)
 })
-it('restores an uncertain attempt after reload', async () => {
+it('restores an uncertain cash-on-delivery attempt after reload', async () => {
   sessionStorage.setItem(
     'auction-checkout:1:7',
-    JSON.stringify({ key: 'saved-key', payload: { address_id: '9', payment_method: 'ZALOPAY' } }),
+    JSON.stringify({ key: 'saved-key', payload: { address_id: '9', payment_method: 'COD' } }),
   )
   const { wrapper } = await setup()
   await wrapper.find('form').trigger('submit')
   await flushPromises()
   expect(api.checkoutAuction).toHaveBeenCalledWith(
     '7',
-    { address_id: '9', payment_method: 'ZALOPAY' },
+    { address_id: '9', payment_method: 'COD' },
     'saved-key',
   )
 })
-it('uses existing ZaloPay redirect only for a pending payment with a valid order URL', async () => {
-  api.checkoutAuction.mockResolvedValue(order('ZALOPAY'))
-  const { wrapper } = await setup()
-  await wrapper.find('#auction-payment').setValue('ZALOPAY')
-  await wrapper.find('form').trigger('submit')
-  await flushPromises()
-  expect(payments.redirectToGateway).toHaveBeenCalledWith('https://sb-openapi.zalopay.vn/test')
-})
-it('failed gateway creation opens the existing order for payment retry', async () => {
-  api.checkoutAuction.mockResolvedValue({ ...order('ZALOPAY'), payments: [{ status: 'FAILED' }] })
+it('drops an attempt saved for ZaloPay before orders became cash on delivery only', async () => {
+  sessionStorage.setItem(
+    'auction-checkout:1:7',
+    JSON.stringify({ key: 'saved-key', payload: { address_id: '9', payment_method: 'ZALOPAY' } }),
+  )
   const { wrapper, router } = await setup()
   await wrapper.find('form').trigger('submit')
   await flushPromises()
+  const [, payload, key] = api.checkoutAuction.mock.calls[0]
+  expect(payload).toEqual({ address_id: '9', payment_method: 'COD' })
+  expect(key).not.toBe('saved-key')
   expect(router.currentRoute.value.path).toBe('/orders/42')
   expect(payments.redirectToGateway).not.toHaveBeenCalled()
 })

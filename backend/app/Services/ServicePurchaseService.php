@@ -126,6 +126,12 @@ class ServicePurchaseService
     public function sync(ServicePurchase $purchase): ServicePurchase
     {
         $payment = $purchase->payment;
+        // Never sent to ZaloPay and past its 15 minutes: nobody can pay it any more.
+        if ($payment->status === ServicePayment::PENDING && $payment->gateway_requested_at === null && $payment->expires_at->isPast()) {
+            $this->fail($purchase);
+
+            return $purchase->refresh()->load('payment');
+        }
         if ($payment->status === ServicePayment::PAID || $payment->gateway_requested_at === null) {
             return $purchase;
         }

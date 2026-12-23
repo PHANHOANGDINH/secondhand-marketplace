@@ -15,8 +15,6 @@ Schedule::command('auctions:sync --limit=100')->everyMinute()->withoutOverlappin
 // Mission vouchers are given once the return window of a completed order has passed.
 Schedule::command('vouchers:award-missions --limit=200')->everyTenMinutes()->withoutOverlapping();
 
-// What the platform owes each shop is booked per shop order after its return window (selling is free: no commission).
-Schedule::command('ledger:settle --limit=200')->everyTenMinutes()->withoutOverlapping();
 // The trusted badge follows completed orders, reviews, the shop's age and sanctions.
 Schedule::command('shops:refresh-trust')->hourly()->withoutOverlapping();
 // Paid listing services: bumps that are due, services that end, stops while a shop is sanctioned.

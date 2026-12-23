@@ -34,6 +34,12 @@ class ReconcileZaloPay extends Command
             $row->touch();
             $count++;
         }
+        // Listing services never sent to ZaloPay (the request broke off) end once their 15 minutes are over.
+        $rows = ServicePayment::where('status', ServicePayment::PENDING)->whereNull('gateway_requested_at')->where('expires_at', '<', now()->format('Y-m-d H:i:s.u'))
+            ->with('purchase')->oldest('id')->limit(max(1, min(500, (int) $this->option('limit'))))->get();
+        foreach ($rows as $row) {
+            $purchases->sync($row->purchase);
+        }
         $this->info("Queried $count payment attempts.");
 
         return self::SUCCESS;

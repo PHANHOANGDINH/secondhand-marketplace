@@ -74,15 +74,16 @@ class SellerDashboardTest extends TestCase
         $this->getJson('/api/v1/seller/dashboard'.self::RANGE)->assertOk()->assertJsonPath('data.total_products', 6)->assertJsonPath('data.active_products', 1)->assertJsonPath('data.pending_products', 1)->assertJsonPath('data.sold_products', 1)->assertJsonPath('data.product_counts.HIDDEN', 1)->assertJsonPath('data.product_counts.DRAFT', 1)->assertJsonPath('data.product_counts.REJECTED', 1);
     }
 
-    public function test_order_counts_use_creation_range_but_revenue_only_completed_subtotal(): void
+    public function test_order_counts_use_creation_range_but_revenue_only_what_buyers_paid_for_completed_parts(): void
     {
         $shop = $this->shop();
         foreach (ShopOrderStatus::cases() as $status) {
-            $this->part($shop, ['status' => $status, 'subtotal' => '0.10', 'shipping_fee' => '5.00', 'discount_amount' => '0.03', 'completed_at' => $status === ShopOrderStatus::COMPLETED ? '2026-09-20 00:00:00' : null]);
+            // What the buyer pays the shop: 0.10 of goods, 0.03 off, 5.00 shipping.
+            $this->part($shop, ['status' => $status, 'subtotal' => '0.10', 'shipping_fee' => '5.00', 'discount_amount' => '0.03', 'total_amount' => '5.07', 'completed_at' => $status === ShopOrderStatus::COMPLETED ? '2026-09-20 00:00:00' : null]);
         }
         $this->part($shop, ['created_at' => '2026-08-01 00:00:00']);
         $this->part(Shop::factory()->create(), ['status' => 'COMPLETED', 'completed_at' => '2026-09-20 00:00:00', 'subtotal' => '999999.99']);
-        $this->getJson('/api/v1/seller/dashboard'.self::RANGE)->assertOk()->assertJsonPath('data.total_orders', 6)->assertJsonPath('data.pending_orders', 1)->assertJsonPath('data.completed_orders', 1)->assertJsonPath('data.cancelled_orders', 1)->assertJsonPath('data.order_counts.SHIPPING', 1)->assertJsonPath('data.order_counts.PROCESSING', 1)->assertJsonPath('data.order_counts.CONFIRMED', 1)->assertJsonPath('data.total_revenue', '0.10')->assertJsonPath('data.completed_in_range', 1);
+        $this->getJson('/api/v1/seller/dashboard'.self::RANGE)->assertOk()->assertJsonPath('data.total_orders', 6)->assertJsonPath('data.pending_orders', 1)->assertJsonPath('data.completed_orders', 1)->assertJsonPath('data.cancelled_orders', 1)->assertJsonPath('data.order_counts.SHIPPING', 1)->assertJsonPath('data.order_counts.PROCESSING', 1)->assertJsonPath('data.order_counts.CONFIRMED', 1)->assertJsonPath('data.total_revenue', '5.07')->assertJsonPath('data.completed_in_range', 1);
     }
 
     public function test_multishop_order_and_payment_attempts_never_mix_or_duplicate_revenue(): void
@@ -204,7 +205,7 @@ class SellerDashboardTest extends TestCase
         $queries = DB::getQueryLog();
         $this->assertLessThanOrEqual($one + 1, count($queries));
         $sql = strtolower(implode(' ', array_column($queries, 'query')));
-        $this->assertStringContainsString('sum(subtotal)', $sql);
+        $this->assertStringContainsString('sum(greatest(shop_orders.total_amount', $sql);
         $this->assertStringNotContainsString('`payments`', $sql);
         DB::disableQueryLog();
     }

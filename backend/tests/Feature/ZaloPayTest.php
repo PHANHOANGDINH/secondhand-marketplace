@@ -34,6 +34,9 @@ class ZaloPayTest extends TestCase
     {
         parent::setUp();
         config(['zalopay.app_id' => '123456', 'zalopay.key1' => bin2hex(random_bytes(32)), 'zalopay.key2' => bin2hex(random_bytes(32)), 'zalopay.create_url' => 'https://sb-openapi.zalopay.vn/v2/create', 'zalopay.query_url' => 'https://sb-openapi.zalopay.vn/v2/query', 'zalopay.redirect_url' => 'http://localhost:5173/payment/result', 'zalopay.callback_url' => null, 'zalopay.expire_seconds' => 900]);
+        // Orders made the way they were before ZaloPay was kept for listing services only: old orders still pay, retry,
+        // cancel and reconcile. CashOnDeliveryOnlyTest checks that a new order cannot use ZaloPay.
+        config(['zalopay.order_payments' => true]);
         Http::preventStrayRequests();
         $this->fakeGateway(['*/v2/create' => Http::response(['return_code' => 1, 'order_url' => 'https://sbgateway.zalopay.vn/openinapp?token=test']), '*/v2/query' => Http::response(['return_code' => 3, 'is_processing' => true])]);
         $this->withHeaders(['Origin' => 'http://localhost:5173', 'Accept' => 'application/json']);

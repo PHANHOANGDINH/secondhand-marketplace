@@ -16,4 +16,7 @@ return [
     // Server-to-server notification. Must be reachable from the internet (see scripts/zalopay-tunnel.ps1).
     'callback_url' => env('ZALOPAY_CALLBACK_URL') ?: rtrim((string) env('APP_URL', 'http://localhost'), '/').'/api/v1/payments/zalopay/callback',
     'expire_seconds' => (int) env('ZALOPAY_EXPIRE_SECONDS', 900),
+    // Đơn hàng chỉ còn thanh toán khi nhận hàng (COD); ZaloPay chỉ dùng để mua gói dịch vụ. Không đọc từ .env: chỉ kiểm
+    // thử bật lên để tạo lại đơn ZaloPay cũ, vì đơn cũ vẫn nhận callback, đối soát, hủy và hoàn tiền như trước.
+    'order_payments' => false,
 ];

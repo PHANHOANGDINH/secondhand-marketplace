@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Một dòng sổ công nợ giữa sàn và gian hàng.
+ * Một dòng sổ công nợ giữa sàn và gian hàng (dữ liệu cũ: sàn không còn giữ hộ tiền, sổ không còn được ghi hay hiển thị).
  *
  * One movement between the platform and a shop. ORDER: a settled order; PAYMENT: money transferred to the shop (−);
  * DEPOSIT: the former deposit given back (+). The commission columns hold history only (selling is free).

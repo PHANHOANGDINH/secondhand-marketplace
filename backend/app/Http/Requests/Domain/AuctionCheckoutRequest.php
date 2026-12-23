@@ -21,6 +21,7 @@ class AuctionCheckoutRequest extends CheckoutRequest
     public function messages(): array
     {
         return [
+            ...parent::messages(),
             'platform_voucher.prohibited' => 'Đơn đấu giá không áp dụng mã giảm giá.',
             'shop_vouchers.prohibited' => 'Đơn đấu giá không áp dụng mã giảm giá.',
         ];

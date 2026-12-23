@@ -211,7 +211,7 @@ class AuctionSettlementTest extends TestCase
 
     public function test_zalopay_uses_winning_amount_retries_without_new_order_or_stock_and_redirect_is_not_payment(): void
     {
-        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2']);
+        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2', 'zalopay.order_payments' => true]);
         Http::fake(['*/v2/create' => Http::sequence()->push(['return_code' => 2, 'sub_return_code' => -401])->push(['return_code' => 1, 'order_url' => 'https://sb-openapi.zalopay.vn/payment/test'])]);
         [$auction, , $address] = $this->fixture('120000.00');
         $order = $this->submitCheckout($auction, $address, ['payment_method' => 'ZALOPAY'])->assertCreated()->assertJsonPath('data.total_amount', '120000.00')->assertJsonPath('data.payment_status', 'FAILED')->json('data');
@@ -226,7 +226,7 @@ class AuctionSettlementTest extends TestCase
 
     public function test_auction_payment_callback_checks_bid_amount_and_remains_idempotent(): void
     {
-        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2']);
+        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2', 'zalopay.order_payments' => true]);
         Http::fake(['*/v2/create' => Http::response(['return_code' => 1, 'order_url' => 'https://sb-openapi.zalopay.vn/payment/test'])]);
         [$auction, , $address] = $this->fixture('120000.00');
         $this->submitCheckout($auction, $address, ['payment_method' => 'ZALOPAY'])->assertCreated();
@@ -250,11 +250,23 @@ class AuctionSettlementTest extends TestCase
 
     public function test_fractional_bid_supports_cod_and_rejects_zalopay_without_mutation(): void
     {
-        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2']);
+        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2', 'zalopay.order_payments' => true]);
         [$auction, , $address] = $this->fixture('110.25');
         $this->getJson('/api/v1/auctions/'.$auction->id.'/checkout')->assertOk()->assertJsonPath('data.payment_methods', ['COD']);
         $this->submitCheckout($auction, $address, ['payment_method' => 'ZALOPAY'])->assertUnprocessable();
         $this->assertDatabaseCount('orders', 0);
         $this->assertSame(2, $auction->product->refresh()->stock_quantity);
+    }
+
+    public function test_a_won_auction_is_paid_on_delivery_only(): void
+    {
+        config(['zalopay.app_id' => '2553', 'zalopay.key1' => 'test-key', 'zalopay.key2' => 'test-key2']);
+        [$auction, , $address] = $this->fixture('120000.00');
+        $this->getJson('/api/v1/auctions/'.$auction->id.'/checkout')->assertOk()->assertJsonPath('data.payment_methods', ['COD']);
+        $this->submitCheckout($auction, $address, ['payment_method' => 'ZALOPAY'])->assertUnprocessable()
+            ->assertJsonPath('errors.payment_method.0', 'Đơn hàng chỉ thanh toán khi nhận hàng (COD). ZaloPay chỉ dùng để mua gói dịch vụ.');
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('payments', 0);
+        $this->submitCheckout($auction, $address)->assertCreated()->assertJsonPath('data.payment_method', 'COD');
     }
 }

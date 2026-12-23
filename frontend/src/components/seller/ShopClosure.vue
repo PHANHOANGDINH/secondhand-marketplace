@@ -64,8 +64,7 @@ const reopen = () => act(reopenShop, 'Gian hàng đã mở lại.')
         {{ left.auctions }} phiên đấu giá chưa xong.
       </p>
       <p v-else class="small text-secondary">
-        Đóng gian hàng sẽ ẩn gian hàng và mọi tin đang bán. Tiền bán hàng sàn còn giữ vẫn được
-        chuyển cho bạn.
+        Đóng gian hàng sẽ ẩn gian hàng và mọi tin đang bán. Bạn có thể mở lại bất cứ lúc nào.
       </p>
       <button
         v-if="!confirming"

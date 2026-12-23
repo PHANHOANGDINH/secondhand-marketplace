@@ -13,12 +13,10 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ReturnRequest;
-use App\Models\SellerLedgerEntry;
 use App\Models\Shop;
 use App\Models\ShopOrder;
 use App\Models\User;
 use App\Services\ReturnService;
-use App\Services\SellerPayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -275,26 +273,6 @@ class ReturnTest extends TestCase
         $this->getJson('/api/v1/seller/returns')->assertJsonPath('data.0.actions', ['refund']);
         $this->act('seller/', $id, 'refund', 'RECEIVED', ['reference' => 'CK-1'])->assertOk()->assertJsonPath('data.status', 'REFUNDED')
             ->assertJsonPath('data.refund_paid_by', 'SELLER');
-
-        // Settlement: the platform, which still holds the buyer's payment, pays the seller the revenue left and the
-        // refunded money back.
-        $this->travel((int) config('returns.window_days') + 1)->days();
-        $this->assertSame(1, app(SellerPayoutService::class)->settleDue());
-        $entry = SellerLedgerEntry::where('shop_order_id', $part->id)->sole();
-        $this->assertSame('450000.00', (string) $entry->refunds);
-        $this->assertSame('500000.00', (string) $entry->amount);
-    }
-
-    public function test_an_older_return_refunded_by_an_administrator_keeps_the_old_settlement(): void
-    {
-        $part = $this->delivered(method: PaymentMethod::ZALOPAY);
-        $this->login($this->buyer);
-        $id = $this->ask($this->item($part))->json('data.id');
-        ReturnRequest::whereKey($id)->update(['status' => 'REFUNDED', 'refunded_at' => now(), 'refund_reference' => 'ZP-OLD']);
-
-        $this->travel((int) config('returns.window_days') + 1)->days();
-        app(SellerPayoutService::class)->settleDue();
-        $this->assertSame('50000.00', (string) SellerLedgerEntry::where('shop_order_id', $part->id)->sole()->amount);
     }
 
     public function test_discounts_are_spread_over_lines_and_auction_items_need_a_seller_fault(): void

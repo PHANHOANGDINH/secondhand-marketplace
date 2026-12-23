@@ -1,8 +1,14 @@
-<!-- Người bán: dịch vụ của tôi (mua đẩy tin, ưu tiên, nổi bật, Cửa hàng Pro; theo dõi hiệu quả). -->
+<!-- Người bán: dịch vụ của tôi, chia 4 trang con: mua dịch vụ, Cửa hàng Pro, hiệu quả tin, lịch sử mua. -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { buyService, checkPurchase, getServices, listServicePackages, serviceError } from '../api/service.api'
+import {
+  buyService,
+  checkPurchase,
+  getServices,
+  listServicePackages,
+  serviceError,
+} from '../api/service.api'
 import { closeGatewayTab, gatewayTabOpen, redirectToGateway } from '../api/payment.api'
 import { domainError } from '../api/domain.api'
 import {
@@ -19,6 +25,7 @@ import DomainFeedback from '../components/DomainFeedback.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import ProShopPanel from '../components/seller/ProShopPanel.vue'
+import ProReportPanel from '../components/seller/ProReportPanel.vue'
 import AuctionCreditsPanel from '../components/seller/AuctionCreditsPanel.vue'
 import ServicePicker from '../components/seller/ServicePicker.vue'
 
@@ -31,6 +38,14 @@ const PAYING_FOR_MS = 15 * 60_000
 
 const route = useRoute(),
   router = useRouter()
+// One page, four addresses: switching tabs keeps this page, so a payment opened on one tab is still followed on another.
+const tabs = [
+  { path: '/seller/services', label: 'Mua dịch vụ', key: 'buy' },
+  { path: '/seller/services/pro', label: 'Cửa hàng Pro', key: 'pro' },
+  { path: '/seller/services/report', label: 'Hiệu quả tin', key: 'report' },
+  { path: '/seller/services/history', label: 'Lịch sử mua', key: 'history' },
+]
+const tab = computed(() => (tabs.find((item) => item.path === route.path) || tabs[0]).key)
 const data = ref(null),
   packages = ref([]),
   noShop = ref(false),
@@ -78,8 +93,10 @@ async function follow(id) {
       if (purchase.status !== 'PENDING') {
         if (closeGatewayTab()) window.focus()
         if (purchase.refund)
-          error.value = 'Đã nhận tiền nhưng không bật được dịch vụ. Sàn sẽ hoàn lại số tiền này cho bạn.'
-        else if (purchase.status === 'PAID') notice.value = `Đã thanh toán “${purchase.package.name}”.`
+          error.value =
+            'Đã nhận tiền nhưng không bật được dịch vụ. Sàn sẽ hoàn lại số tiền này cho bạn.'
+        else if (purchase.status === 'PAID')
+          notice.value = `Đã thanh toán “${purchase.package.name}”.`
         else error.value = 'Lượt thanh toán không thành công. Bạn chưa bị trừ tiền cho dịch vụ này.'
         await load()
         return
@@ -134,6 +151,18 @@ onUnmounted(() => {
       eyebrow="Không gian người bán"
       description="Đăng tin và bán hàng miễn phí. Mua thêm dịch vụ khi bạn muốn tin được nhiều người thấy hơn."
     />
+    <nav class="service-tabs" aria-label="Mục dịch vụ" data-service-tabs>
+      <RouterLink
+        v-for="item in tabs"
+        :key="item.key"
+        :to="{ path: item.path }"
+        class="service-tab"
+        :class="{ 'is-active': tab === item.key }"
+        :aria-current="tab === item.key ? 'page' : undefined"
+        :data-service-tab="item.key"
+        >{{ item.label }}</RouterLink
+      >
+    </nav>
     <DomainFeedback :busy="loading" :error="error" :success="notice" />
     <p v-if="waiting" class="alert alert-info" role="status" data-waiting>
       Đang chờ kết quả thanh toán từ ZaloPay…
@@ -151,100 +180,105 @@ onUnmounted(() => {
       <p v-if="data.refusal" class="alert alert-warning" role="status" data-refusal>
         {{ data.refusal }}
       </p>
-      <ServicePicker
-        :packages="listingPackages"
-        :product-id="productId"
-        :busy="buying"
-        :disabled="Boolean(data.refusal)"
-        @buy="buy"
-      />
-
-      <section class="workspace-panel" aria-labelledby="running-title">
-        <div class="workspace-panel-heading">
-          <h2 id="running-title">Đang chạy</h2>
-        </div>
-        <EmptyState
-          v-if="!running.length"
-          icon="bolt"
-          title="Chưa có dịch vụ nào đang chạy"
-          description="Dịch vụ bạn mua hiện ở đây cùng lịch đẩy tin và hiệu quả."
+      <template v-if="tab === 'buy'">
+        <ServicePicker
+          :packages="listingPackages"
+          :product-id="productId"
+          :busy="buying"
+          :disabled="Boolean(data.refusal)"
+          @buy="buy"
         />
-        <ul v-else class="service-rows">
-          <li v-for="boost in running" :key="boost.id" class="service-row" :data-boost="boost.id">
-            <span class="service-row-icon"><AppIcon :name="serviceTypeIcons[boost.type]" /></span>
-            <div class="service-row-body">
-              <p class="service-row-title">
-                <strong>{{ boost.name }}</strong>
-                <span class="service-state" :class="`is-${boostState(boost).tone}`">{{
-                  boostState(boost).label
-                }}</span>
-              </p>
-              <RouterLink v-if="boost.product" :to="`/products/${boost.product.slug}`">{{
-                boost.product.name
-              }}</RouterLink>
-              <p class="service-row-note">{{ boostSchedule(boost) }}</p>
-              <dl v-if="boost.product" class="service-effect">
-                <div>
-                  <dt>7 ngày trước đó</dt>
-                  <dd>{{ effectText(boost.effect?.before) }}</dd>
-                </div>
-                <div>
-                  <dt>Từ khi chạy</dt>
-                  <dd>{{ effectText(boost.effect?.during) }}</dd>
-                </div>
-              </dl>
-            </div>
-          </li>
-        </ul>
-      </section>
+
+        <section class="workspace-panel" aria-labelledby="running-title">
+          <div class="workspace-panel-heading">
+            <h2 id="running-title">Đang chạy</h2>
+          </div>
+          <EmptyState
+            v-if="!running.length"
+            icon="bolt"
+            title="Chưa có dịch vụ nào đang chạy"
+            description="Dịch vụ bạn mua hiện ở đây cùng lịch đẩy tin và hiệu quả."
+          />
+          <ul v-else class="service-rows">
+            <li v-for="boost in running" :key="boost.id" class="service-row" :data-boost="boost.id">
+              <span class="service-row-icon"><AppIcon :name="serviceTypeIcons[boost.type]" /></span>
+              <div class="service-row-body">
+                <p class="service-row-title">
+                  <strong>{{ boost.name }}</strong>
+                  <span class="service-state" :class="`is-${boostState(boost).tone}`">{{
+                    boostState(boost).label
+                  }}</span>
+                </p>
+                <RouterLink v-if="boost.product" :to="`/products/${boost.product.slug}`">{{
+                  boost.product.name
+                }}</RouterLink>
+                <p class="service-row-note">{{ boostSchedule(boost) }}</p>
+                <dl v-if="boost.product" class="service-effect">
+                  <div>
+                    <dt>7 ngày trước đó</dt>
+                    <dd>{{ effectText(boost.effect?.before) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Từ khi chạy</dt>
+                    <dd>{{ effectText(boost.effect?.during) }}</dd>
+                  </div>
+                </dl>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <AuctionCreditsPanel
+          :credits="data.shop.auction_credits"
+          :packages="auctionPackages"
+          :wanted="wantedPackage"
+          :busy="buying"
+          :disabled="Boolean(data.refusal)"
+          @buy="buy"
+        />
+
+        <section v-if="ended.length" class="workspace-panel" aria-labelledby="ended-title">
+          <div class="workspace-panel-heading">
+            <h2 id="ended-title">Đã xong gần đây</h2>
+          </div>
+          <div class="table-responsive">
+            <table class="table align-middle" data-ended>
+              <thead>
+                <tr>
+                  <th scope="col">Dịch vụ</th>
+                  <th scope="col">Tin đăng</th>
+                  <th scope="col">7 ngày trước đó</th>
+                  <th scope="col">Từ khi chạy</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="boost in ended" :key="boost.id" :data-boost="boost.id">
+                  <td>
+                    {{ boost.name
+                    }}<small class="d-block text-secondary">{{ boostSchedule(boost) }}</small>
+                  </td>
+                  <td>{{ boost.product?.name || 'Cả gian hàng' }}</td>
+                  <td>{{ boost.product ? effectText(boost.effect?.before) : '' }}</td>
+                  <td>{{ boost.product ? effectText(boost.effect?.during) : '' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </template>
 
       <ProShopPanel
+        v-else-if="tab === 'pro'"
         :shop="data.shop"
         :packages="proPackages"
         :busy="buying"
         :disabled="Boolean(data.refusal)"
         @buy="buy"
-        @changed="load"
       />
 
-      <AuctionCreditsPanel
-        :credits="data.shop.auction_credits"
-        :packages="auctionPackages"
-        :wanted="wantedPackage"
-        :busy="buying"
-        :disabled="Boolean(data.refusal)"
-        @buy="buy"
-      />
+      <ProReportPanel v-else-if="tab === 'report'" :shop="data.shop" @changed="load" />
 
-      <section v-if="ended.length" class="workspace-panel" aria-labelledby="ended-title">
-        <div class="workspace-panel-heading">
-          <h2 id="ended-title">Đã xong gần đây</h2>
-        </div>
-        <div class="table-responsive">
-          <table class="table align-middle" data-ended>
-            <thead>
-              <tr>
-                <th scope="col">Dịch vụ</th>
-                <th scope="col">Tin đăng</th>
-                <th scope="col">7 ngày trước đó</th>
-                <th scope="col">Từ khi chạy</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="boost in ended" :key="boost.id" :data-boost="boost.id">
-                <td>
-                  {{ boost.name }}<small class="d-block text-secondary">{{ boostSchedule(boost) }}</small>
-                </td>
-                <td>{{ boost.product?.name || 'Cả gian hàng' }}</td>
-                <td>{{ boost.product ? effectText(boost.effect?.before) : '' }}</td>
-                <td>{{ boost.product ? effectText(boost.effect?.during) : '' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="workspace-panel" aria-labelledby="history-title">
+      <section v-else class="workspace-panel" aria-labelledby="history-title">
         <div class="workspace-panel-heading">
           <h2 id="history-title">Lịch sử mua</h2>
         </div>
@@ -292,6 +326,45 @@ onUnmounted(() => {
   </section>
 </template>
 <style scoped>
+/* The same underlined tabs as "Tin đăng của tôi", each one a page of its own. */
+.service-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.service-tabs::-webkit-scrollbar {
+  display: none;
+}
+.service-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+.service-tab:hover,
+.service-tab.is-active {
+  color: var(--primary);
+}
+.service-tab.is-active {
+  border-bottom-color: var(--primary);
+}
+.service-tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
 .service-rows {
   display: grid;
   gap: var(--space-3);

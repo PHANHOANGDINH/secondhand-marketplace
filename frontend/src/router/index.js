@@ -230,6 +230,25 @@ const router = createRouter({
       component: () => import('../views/SellerServicesView.vue'),
       meta: { requiresAuth: true },
     },
+    // The tabs of "Dịch vụ của tôi": the same page, which shows the part named by the address.
+    {
+      path: '/seller/services/pro',
+      name: 'seller-services-pro',
+      component: () => import('../views/SellerServicesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/seller/services/report',
+      name: 'seller-services-report',
+      component: () => import('../views/SellerServicesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/seller/services/history',
+      name: 'seller-services-history',
+      component: () => import('../views/SellerServicesView.vue'),
+      meta: { requiresAuth: true },
+    },
     {
       path: '/seller/finance',
       name: 'seller-finance',

@@ -125,14 +125,17 @@ it('chooses the listing named in the address and keeps the Pro package apart', a
   const { wrapper } = await view(SellerServicesView, '/seller/services?product=5')
   expect(wrapper.get('[data-listing="5"] input').element.checked).toBe(true)
   expect(wrapper.find('[data-service-picker] [data-package="PRO_30"]').exists()).toBe(false)
-  await wrapper.get('[data-pro-panel] [data-pay-pro]').trigger('click')
+  // The Pro shop has a tab of its own.
+  expect(wrapper.find('[data-pro-panel]').exists()).toBe(false)
+  const pro = (await view(SellerServicesView, '/seller/services/pro')).wrapper
+  await pro.get('[data-pro-panel] [data-pay-pro]').trigger('click')
   await flushPromises()
   expect(posted[0].data).toMatchObject({ service_package_id: '2', product_id: null })
 })
 
 it('says why a sanctioned shop cannot buy, and shows the reason the server gives', async () => {
   services = overview({ refusal: 'Gian hàng đang bị chế tài nên chưa mua được dịch vụ.' })
-  const { wrapper } = await view(SellerServicesView)
+  const { wrapper } = await view(SellerServicesView, '/seller/services/pro')
   expect(wrapper.get('[data-refusal]').text()).toContain('chế tài')
   expect(wrapper.get('[data-pay-pro]').attributes('disabled')).toBeDefined()
   services = overview()
@@ -164,13 +167,18 @@ it('lists running services with their bumps and figures, and the purchases as th
   expect(row).toContain('2,5 lượt xem, 1 lượt nhấp mỗi ngày')
   expect(row).toContain('Chưa có số liệu')
   expect(wrapper.get('[data-ended]').text()).toContain('Đã đẩy 3/3 lần')
-  expect(wrapper.get('[data-purchase="8"]').text()).toContain('Tên lúc mua')
+  expect(wrapper.find('[data-purchases]').exists()).toBe(false)
+  const history = (await view(SellerServicesView, '/seller/services/history')).wrapper
+  expect(history.get('[data-purchase="8"]').text()).toContain('Tên lúc mua')
+  expect(history.find('[data-service-picker]').exists()).toBe(false)
 })
 
 it('lets a Pro shop edit its page and see the figures of each listing', async () => {
   services = overview({ shop: { ...overview().shop, is_pro: true, introduction: 'Cũ', cover_url: 'http://x/a.jpg' } })
-  const { wrapper } = await view(SellerServicesView)
-  expect(wrapper.get('[data-report]').text()).toContain('12')
+  const report = (await view(SellerServicesView, '/seller/services/report')).wrapper
+  expect(report.get('[data-report]').text()).toContain('12')
+  const { wrapper } = await view(SellerServicesView, '/seller/services/pro')
+  expect(wrapper.find('[data-report]').exists()).toBe(false)
   api.request.mockResolvedValue({ data: { data: { introduction: 'Mới', cover_url: null } } })
   await wrapper.get('#pro-introduction').setValue('Mới')
   await wrapper.get('[data-pro-panel] form').trigger('submit')
@@ -193,8 +201,9 @@ it('shows the cover, the label and the introduction on a Pro shop page', async (
 
 it('gives a Pro shop its free bumps of the month, one listing at a time', async () => {
   services = overview({ shop: { ...overview().shop, is_pro: true, free_bumps: { month: '2026-12', allowance: 5, used: 3, left: 2 } } })
-  const { wrapper } = await view(SellerServicesView)
-  expect(wrapper.get('[data-package="PRO_30"] [data-package-free-bumps]').text()).toBe('Kèm 5 lượt đẩy tin miễn phí mỗi tháng')
+  const pro = (await view(SellerServicesView, '/seller/services/pro')).wrapper
+  expect(pro.get('[data-package="PRO_30"] [data-package-free-bumps]').text()).toBe('Kèm 5 lượt đẩy tin miễn phí mỗi tháng')
+  const { wrapper } = await view(SellerServicesView, '/seller/services/report')
   expect(wrapper.get('[data-free-bumps]').text()).toContain('còn 2/5')
   expect(wrapper.get('[data-free-bumps]').text()).toContain('không cộng dồn')
   // Only a listing on sale can be bumped.
@@ -217,9 +226,31 @@ it('shows a refund on the service and in the purchases', async () => {
   })
   const { wrapper } = await view(SellerServicesView)
   expect(wrapper.get('[data-ended]').text()).toContain('hoàn tiền')
-  expect(wrapper.get('[data-purchase="7"]').text()).toContain('Đã hoàn tiền')
-  expect(wrapper.get('[data-purchase="8"]').text()).toContain('Đang hoàn tiền')
+  const history = (await view(SellerServicesView, '/seller/services/history')).wrapper
+  expect(history.get('[data-purchase="7"]').text()).toContain('Đã hoàn tiền')
+  expect(history.get('[data-purchase="8"]').text()).toContain('Đang hoàn tiền')
   expect(boostState({ refund_status: 'PENDING', status: 'EXPIRED' }).label).toBe('Đang hoàn tiền')
+})
+
+it('splits the services into four tabs, each at its own address, and keeps the report for Pro shops', async () => {
+  const { wrapper, router } = await view(SellerServicesView)
+  const links = wrapper.findAll('[data-service-tabs] a')
+  expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+    ['Mua dịch vụ', '/seller/services'],
+    ['Cửa hàng Pro', '/seller/services/pro'],
+    ['Hiệu quả tin', '/seller/services/report'],
+    ['Lịch sử mua', '/seller/services/history'],
+  ])
+  expect(wrapper.get('[data-service-tab="buy"]').attributes('aria-current')).toBe('page')
+  expect(wrapper.find('[data-service-picker]').exists()).toBe(true)
+  // The same page goes on: a payment being followed is not lost when the tab changes.
+  await router.push('/seller/services/report')
+  await flushPromises()
+  expect(wrapper.get('[data-service-tab="report"]').attributes('aria-current')).toBe('page')
+  expect(wrapper.find('[data-service-picker]').exists()).toBe(false)
+  expect(wrapper.get('[data-pro-report-locked]').text()).toContain('Dành cho Cửa hàng Pro')
+  expect(wrapper.get('[data-pro-report-locked] a').attributes('href')).toBe('/seller/services/pro')
+  expect(api.get.mock.calls.some(([url]) => url.endsWith('seller/services/report'))).toBe(false)
 })
 
 it('shows the credits to open an auction and buys one more, apart from the listing services', async () => {

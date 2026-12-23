@@ -9,7 +9,9 @@ const props = defineProps({
   canRemind: Boolean,
 })
 const replies = defineModel({ type: Array, required: true })
-const add = () => replies.value.push({ label: '', action: 'to', target: '', users: false })
+const add = () =>
+  replies.value.length < MAX_REPLIES &&
+  replies.value.push({ label: '', action: 'to', target: '', users: false })
 const drop = (index) => replies.value.splice(index, 1)
 const insert = (index, placeholder) => (replies.value[index].target += placeholder)
 const hint = () =>

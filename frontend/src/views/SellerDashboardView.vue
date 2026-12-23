@@ -337,29 +337,31 @@ useSellerIdentity(() => dashboard.value?.shop)
           <p v-if="!dashboard.recent_orders.length" class="dash-empty dash-empty-pad">
             Chưa có đơn hàng trong khoảng thời gian này.
           </p>
-          <table v-else class="lte-table">
-            <thead>
-              <tr>
-                <th scope="col">Mã đơn</th>
-                <th scope="col" class="lte-hide-sm">Người mua</th>
-                <th scope="col" class="is-end">Tổng tiền</th>
-                <th scope="col">Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="order in dashboard.recent_orders" :key="order.id" data-recent-order>
-                <td>
-                  <RouterLink :to="`/seller/orders/${order.id}`" class="dash-order-code">{{
-                    order.code
-                  }}</RouterLink>
-                  <small class="dash-order-when">{{ when(order.created_at) }}</small>
-                </td>
-                <td class="lte-hide-sm">{{ order.buyer.name }}</td>
-                <td class="is-end lte-money">{{ formatPrice(order.total_amount) }}</td>
-                <td><StatusBadge :status="order.status" :label="orderStatuses[order.status]" /></td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-else class="table-responsive">
+            <table class="lte-table">
+              <thead>
+                <tr>
+                  <th scope="col">Mã đơn</th>
+                  <th scope="col" class="lte-hide-sm">Người mua</th>
+                  <th scope="col" class="is-end">Tổng tiền</th>
+                  <th scope="col">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="order in dashboard.recent_orders" :key="order.id" data-recent-order>
+                  <td>
+                    <RouterLink :to="`/seller/orders/${order.id}`" class="dash-order-code">{{
+                      order.code
+                    }}</RouterLink>
+                    <small class="dash-order-when">{{ when(order.created_at) }}</small>
+                  </td>
+                  <td class="lte-hide-sm">{{ order.buyer.name }}</td>
+                  <td class="is-end lte-money">{{ formatPrice(order.total_amount) }}</td>
+                  <td><StatusBadge :status="order.status" :label="orderStatuses[order.status]" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <template #footer>
             <RouterLink to="/seller/orders" class="lte-footer-link"
               >Xem tất cả đơn <AppIcon name="arrow-right" :size="14"

@@ -97,6 +97,9 @@ watch(() => [props.reloadKey, auth.user?.id], load, { immediate: true })
   font-size: var(--font-size-small);
 }
 .for-you-shops {
+  /* Holds the screen-reader name of the trusted badge (absolutely placed) inside the scrolling row,
+     otherwise it would widen the whole page on a phone. */
+  position: relative;
   display: flex;
   gap: var(--space-2);
   margin: 0 0 var(--space-4);

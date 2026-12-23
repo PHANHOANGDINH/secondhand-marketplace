@@ -293,6 +293,10 @@
 .seller-order-card .card-body > div {
   min-width: 0;
 }
+/* The status and total keep their width; the order code column gives way on a phone. */
+.seller-order-card .card-body > div:last-child {
+  flex: none;
+}
 .seller-order-card a {
   font-weight: 650;
   text-decoration: none;

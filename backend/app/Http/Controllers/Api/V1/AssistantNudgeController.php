@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\AssistantNudgeType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Domain\AssistantNudgeStatsRequest;
 use App\Http\Requests\Domain\AssistantVisitorRequest;
 use App\Http\Requests\Domain\DomainRequest;
 use App\Http\Requests\Domain\MarkAssistantNudgeRequest;
@@ -57,7 +58,7 @@ class AssistantNudgeController extends Controller
     }
 
     /** Quản trị: tỉ lệ bấm từng loại lời mời trong N ngày (mặc định 30). */
-    public function stats(DomainRequest $request): array
+    public function stats(AssistantNudgeStatsRequest $request): array
     {
         $days = max(1, min(365, $request->integer('days', 30)));
 

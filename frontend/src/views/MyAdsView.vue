@@ -257,6 +257,7 @@ onMounted(() => {
 }
 .my-ads-shortcuts {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
   padding: 0;

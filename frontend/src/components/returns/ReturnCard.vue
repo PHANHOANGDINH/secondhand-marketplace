@@ -256,6 +256,7 @@ async function submit() {
 }
 .return-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-3);
 }
@@ -266,8 +267,10 @@ async function submit() {
 }
 .return-card-title {
   display: grid;
-  flex: 1;
+  /* Room for the product name first; on a phone the status moves to the next line. */
+  flex: 1 1 10rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .return-card-text {
   margin: 0;

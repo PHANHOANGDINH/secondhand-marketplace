@@ -222,6 +222,18 @@ class AssistantNudgeTest extends TestCase
         $this->assertSame([], array_values(array_filter(AssistantNudgeService::stats(7), fn (array $row): bool => $row['total'] > 0)));
     }
 
+    public function test_an_administrator_reads_the_click_rate_of_the_chosen_days(): void
+    {
+        $this->getJson('/api/v1/admin/assistant/nudges/stats?days=30')->assertUnauthorized();
+        $this->login($this->user);
+        $this->getJson('/api/v1/admin/assistant/nudges/stats?days=30')->assertForbidden();
+        $this->login(User::factory()->admin()->create());
+        $this->getJson('/api/v1/admin/assistant/nudges/stats?days=30')->assertOk()->assertJsonPath('data.days', 30);
+        $this->getJson('/api/v1/admin/assistant/nudges/stats')->assertOk()->assertJsonPath('data.days', 30);
+        $this->getJson('/api/v1/admin/assistant/nudges/stats?days=0')->assertUnprocessable()->assertJsonValidationErrors('days');
+        $this->getJson('/api/v1/admin/assistant/nudges/stats?days=30&x=1')->assertUnprocessable()->assertJsonValidationErrors('x');
+    }
+
     public function test_shown_invitations_are_looked_up_by_person_or_guest_kind_and_time(): void
     {
         $indexes = collect(Schema::getIndexes('assistant_nudges'))->keyBy('name');

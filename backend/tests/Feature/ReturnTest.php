@@ -131,7 +131,9 @@ class ReturnTest extends TestCase
         $this->ask($this->item($part), ['reason' => 'DAMAGED'])->assertUnprocessable()->assertJsonValidationErrors(['images']);
         $id = $this->ask($this->item($part), ['reason' => 'DAMAGED', 'images' => [UploadedFile::fake()->image('vo.jpg')]])->assertCreated()
             ->assertJsonPath('data.fee_payer', 'SELLER')->assertJsonPath('data.fee_amount', '0.00')->assertJsonPath('data.refund_amount', '500000.00')
-            ->assertJsonCount(1, 'data.evidence_urls')->json('data.id');
+            ->assertJsonCount(1, 'data.evidence_urls')
+            // Relative, so the browser asks the same site with its session cookie.
+            ->assertJsonPath('data.evidence_urls.0', fn (string $url): bool => preg_match('#^/api/v1/returns/\d+/evidence/0$#', $url) === 1)->json('data.id');
         $path = ReturnRequest::findOrFail($id)->evidence[0];
         Storage::disk('local')->assertExists($path);
         $this->get('/api/v1/returns/'.$id.'/evidence/0')->assertOk();
@@ -140,6 +142,10 @@ class ReturnTest extends TestCase
         $this->login($this->seller);
         $this->get('/api/v1/returns/'.$id.'/evidence/0')->assertOk();
         $this->get('/api/v1/returns/'.$id.'/evidence/1')->assertNotFound();
+        // An image tag without a session gets 401, not a server error.
+        $this->app['session']->flush();
+        Auth::forgetGuards();
+        $this->withHeaders(['Accept' => 'image/avif,image/webp,*/*'])->get('/api/v1/returns/'.$id.'/evidence/0')->assertUnauthorized();
     }
 
     public function test_full_cash_on_delivery_return_restocks_and_refunds(): void

@@ -103,35 +103,37 @@ onMounted(load)
               title="Chưa có đơn hàng."
               description="Các đơn mua gần đây sẽ xuất hiện tại đây."
             />
-            <table v-else class="lte-table">
-              <thead>
-                <tr>
-                  <th scope="col">Mã đơn</th>
-                  <th scope="col" class="lte-hide-sm">Người mua</th>
-                  <th scope="col" class="is-end">Tổng tiền</th>
-                  <th scope="col">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="order in data.recent_orders" :key="order.id" data-recent-order>
-                  <td>
-                    <RouterLink
-                      :to="{ path: '/admin/orders', query: { order: order.id } }"
-                      class="admin-order-code"
-                      >{{ order.order_code }}</RouterLink
-                    >
-                  </td>
-                  <td class="lte-hide-sm">{{ order.buyer.name }}</td>
-                  <td class="is-end lte-money">{{ formatPrice(order.total_amount) }}</td>
-                  <td>
-                    <StatusBadge
-                      :status="order.overall_status"
-                      :label="orderStatuses[order.overall_status]"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div v-else class="table-responsive">
+              <table class="lte-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Mã đơn</th>
+                    <th scope="col" class="lte-hide-sm">Người mua</th>
+                    <th scope="col" class="is-end">Tổng tiền</th>
+                    <th scope="col">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="order in data.recent_orders" :key="order.id" data-recent-order>
+                    <td>
+                      <RouterLink
+                        :to="{ path: '/admin/orders', query: { order: order.id } }"
+                        class="admin-order-code"
+                        >{{ order.order_code }}</RouterLink
+                      >
+                    </td>
+                    <td class="lte-hide-sm">{{ order.buyer.name }}</td>
+                    <td class="is-end lte-money">{{ formatPrice(order.total_amount) }}</td>
+                    <td>
+                      <StatusBadge
+                        :status="order.overall_status"
+                        :label="orderStatuses[order.overall_status]"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <template #footer>
               <RouterLink to="/admin/orders" class="lte-footer-link"
                 >Xem tất cả đơn <AppIcon name="arrow-right" :size="14"

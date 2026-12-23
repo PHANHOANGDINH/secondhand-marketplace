@@ -102,6 +102,8 @@ onMounted(() => load())
 }
 .returns-list {
   display: grid;
+  /* Cards as wide as the page, never as wide as a long order code. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 </style>

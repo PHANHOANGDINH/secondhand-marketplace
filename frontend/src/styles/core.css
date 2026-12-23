@@ -481,6 +481,11 @@ nav[aria-label='Phân trang'] > span {
 }
 
 /* Tables: compact rows and a header that stays visible inside long lists. */
+/* A scrolling table holds the screen-reader labels of its icon buttons (absolutely placed);
+   without this they sit outside the scroll and widen the whole page on a phone. */
+.table-responsive {
+  position: relative;
+}
 .table > :not(caption) > * > * {
   padding: 0.6rem 0.75rem;
 }

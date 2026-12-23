@@ -56,7 +56,7 @@ class ReturnRequestResource extends JsonResource
             'fee_amount' => $this->fee_amount,
             'refund_amount' => $this->refund_amount,
             'refund_account' => $this->when($this->role !== 'buyer', fn () => $this->refund_account),
-            'evidence_urls' => array_map(fn (int $index): string => url('/api/v1/returns/'.$this->id.'/evidence/'.$index), array_keys($this->evidence ?? [])),
+            'evidence_urls' => array_map(fn (int $index): string => '/api/v1/returns/'.$this->id.'/evidence/'.$index, array_keys($this->evidence ?? [])),
             'respond_by' => $this->respond_by?->toISOString(),
             'seller_note' => $this->seller_note,
             'dispute_reason' => $this->dispute_reason,

@@ -25,6 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
         $middleware->statefulApi();
+        // The site has no server login page: a guest on the API (an image tag, a file link) gets 401, not a redirect.
+        $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/');
         $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/payments/zalopay/callback')]);
         $middleware->preventRequestForgery(except: ['api/v1/payments/zalopay/callback']);
     })

@@ -51,6 +51,8 @@ const search = () =>
 <style scoped>
 .not-found {
   display: grid;
+  /* One column no wider than the card: the search field's natural width would widen it on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
   gap: var(--space-4);

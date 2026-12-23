@@ -793,6 +793,52 @@ class ListingServicesTest extends TestCase
         $this->assertSame(1, $this->refundCalls());
     }
 
+    public function test_a_free_auction_credit_given_back_in_the_next_month_stays_in_its_own_month(): void
+    {
+        // 22:00 on 31/12 in Vietnam: the auction takes December's free credit and opens at 01:00 on 1/1.
+        $this->travelTo('2026-12-31 15:00:00');
+        [$one, $two, $three] = [$this->listing(), $this->listing(), $this->listing()];
+        $december = $this->openAuction($one, 180)->assertCreated()->assertJsonPath('data.status', 'SCHEDULED')->json('data.id');
+        $this->assertSame('2026-12', AuctionCredit::where('auction_id', $december)->value('month'));
+
+        // 00:30 on 1/1, before it opens, it is cancelled: the credit goes back to December, not to January.
+        $this->travelTo('2026-12-31 17:30:00');
+        $this->postJson("/api/v1/seller/auctions/{$december}/cancel")->assertOk();
+        $this->assertSame(['month' => '2027-01', 'free_left' => 1], array_intersect_key($this->credits(), ['month' => 1, 'free_left' => 1]));
+        $credit = AuctionCredit::where('kind', 'FREE')->where('month', '2026-12')->sole();
+        $this->assertSame([null, null], [$credit->auction_id, $credit->used_at]);
+        $this->assertTrue(AuditLog::where('action', 'auction_credit.released')->where('entity_id', $credit->id)->exists());
+
+        // January has its own one; December's is not used again.
+        $this->openAuction($two)->assertCreated();
+        $this->openAuction($three)->assertConflict();
+        $this->assertSame(0, $this->credits()['free_left']);
+        $this->assertNull($credit->fresh()->auction_id);
+    }
+
+    public function test_sample_purchases_made_without_zalopay_are_kept_but_never_counted_in_revenue_or_statistics(): void
+    {
+        $this->travelTo('2026-12-10 03:00:00');
+        $price = $this->package('BUMP_1')->price;
+        $real = $this->buy('BUMP_1', $this->listing());
+        $sample = $this->buy('BUMP_1', $this->listing());
+        // As the sample data was made: a MAU_ reference, marked as sample.
+        $sample->purchase->payment->forceFill(['transaction_reference' => 'MAU_261210_'.$this->shop->id.'_1', 'is_sample' => true])->save();
+
+        $this->admin();
+        $this->getJson('/api/v1/admin/finance?month=2026-12')->assertOk()
+            ->assertJsonPath('data.services.revenue', $price)->assertJsonPath('data.services.purchases', 1)
+            ->assertJsonPath('data.services.packages.0.count', 1)->assertJsonPath('data.services.packages.0.revenue', $price)
+            ->assertJsonPath('data.services.days.9.count', 1)->assertJsonPath('data.services.months.11.revenue', $price)
+            ->assertJsonPath('data.services.buyers', 1)->assertJsonPath('data.services.bumped_listings', 1);
+        $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.service_revenue_month', $price)
+            ->assertJsonPath('data.service_purchases_month', 1)->assertJsonPath('data.service_revenue_series.11.count', 1);
+        // The records stay: both purchases are still listed, and both bumps still run.
+        $listed = collect($this->getJson('/api/v1/admin/service-purchases?month=2026-12')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([(string) $real->service_purchase_id, (string) $sample->service_purchase_id], $listed);
+        $this->assertSame(2, ServicePayment::count());
+    }
+
     public function test_passi_offers_another_listing_after_an_unanswered_one_paid_first_and_never_twice_a_visit(): void
     {
         $plain = $this->listing(['name' => 'Máy ảnh thường', 'price' => '500000.00']);

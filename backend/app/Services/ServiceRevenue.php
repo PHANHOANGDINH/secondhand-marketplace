@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Doanh thu dịch vụ tin đăng: nguồn thu duy nhất của sàn.
  *
- * Counted on the day ZaloPay confirmed the money (Vietnam date); refunded purchases are left out. DECIMAL sums from
- * the database, BCMath here.
+ * Counted on the day ZaloPay confirmed the money (Vietnam date); refunded purchases and sample data (payments marked
+ * is_sample, the MAU_... purchases made without ZaloPay) are left out. DECIMAL sums from the database, BCMath here.
  */
 class ServiceRevenue
 {
@@ -34,7 +34,8 @@ class ServiceRevenue
         })->sort(fn (array $a, array $b): int => bccomp($b['revenue'], $a['revenue'], 2) ?: strcmp($a['code'], $b['code']))->values()->all();
         $sellers = Shop::where('status', ShopStatus::ACTIVE)->count();
         $buyers = $rows->pluck('shop_id')->unique()->count();
-        $bumped = ListingBoost::where('type', ServicePackageType::BUMP)->whereHas('purchase', fn ($query) => $query->where('status', ServicePurchase::PAID))
+        $bumped = ListingBoost::where('type', ServicePackageType::BUMP)
+            ->whereHas('purchase', fn ($query) => $query->where('status', ServicePurchase::PAID)->whereDoesntHave('payment', fn ($payment) => $payment->where('is_sample', true)))
             ->where('created_at', '>=', $this->bound($start))->where('created_at', '<', $this->bound($end))->distinct()->count('product_id');
 
         return ['month' => $month, 'revenue' => $sum($rows), 'purchases' => $rows->count(), 'packages' => $packages,
@@ -73,6 +74,7 @@ class ServiceRevenue
     private function paid(CarbonImmutable $from, CarbonImmutable $to)
     {
         return DB::table('service_purchases')->join('service_payments', 'service_payments.id', '=', 'service_purchases.payment_id')->where('service_purchases.status', ServicePurchase::PAID)
+            ->where('service_payments.is_sample', false)
             ->where('service_payments.paid_at', '>=', $this->bound($from))->where('service_payments.paid_at', '<', $this->bound($to))
             ->select('service_purchases.id', 'service_purchases.shop_id', 'service_purchases.amount', 'service_purchases.snapshot', 'service_payments.paid_at');
     }

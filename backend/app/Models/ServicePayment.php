@@ -20,7 +20,7 @@ class ServicePayment extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'gateway_app_id' => 'integer', 'gateway_app_time' => 'integer', 'gateway_requested_at' => 'datetime', 'paid_at' => 'datetime', 'expires_at' => 'datetime'];
+        return ['amount' => 'decimal:2', 'gateway_app_id' => 'integer', 'gateway_app_time' => 'integer', 'is_sample' => 'boolean', 'gateway_requested_at' => 'datetime', 'paid_at' => 'datetime', 'expires_at' => 'datetime'];
     }
 
     public function purchase(): HasOne

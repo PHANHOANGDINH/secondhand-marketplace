@@ -59,6 +59,8 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // Unset locally (MySQL default). TiDB sets READ COMMITTED so reads after a row lock see committed rows, as on MySQL.
+            'isolation_level' => env('DB_ISOLATION_LEVEL'),
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

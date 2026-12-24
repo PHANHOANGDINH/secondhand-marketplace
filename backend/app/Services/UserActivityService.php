@@ -29,7 +29,8 @@ class UserActivityService
         }
         $keyword = $action === UserActivityAction::SEARCH ? $keyword : null;
         DB::transaction(function () use ($user, $action, $targetId, $keyword): void {
-            if (! User::whereKey($user->id)->lockForUpdate()->exists()) {
+            // first(), not exists(): TiDB does not take the row lock inside an EXISTS subquery (error 9007 under concurrency).
+            if (! User::whereKey($user->id)->lockForUpdate()->first()) {
                 return;
             }
             $newest = fn () => UserActivity::where('user_id', $user->id)->orderByDesc('created_at')->orderByDesc('id');

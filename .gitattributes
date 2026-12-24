@@ -2,3 +2,5 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 deploy/** text eol=lf
+# Demo media copied into the image: binary, never convert line endings.
+deploy/storage-seed/** -text binary

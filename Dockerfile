@@ -50,6 +50,8 @@ RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --pr
 
 COPY backend/ ./
 COPY --from=frontend /app/dist /var/www/frontend
+# Demo product photos and videos (local storage is not in git; Render free has no persistent disk).
+COPY deploy/storage-seed/ storage/app/public/
 
 RUN composer dump-autoload --optimize --no-dev \
     && php artisan package:discover --ansi \

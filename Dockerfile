@@ -1,4 +1,4 @@
-# Production image for one container: nginx (public port 8080) serves the built Vue app and passes
+# Production image for one container: nginx (public port $PORT, default 8080) serves the built Vue app and passes
 # /api, /sanctum, /up to PHP-FPM; /app and /apps go to Reverb on 127.0.0.1:6001; the scheduler runs beside them.
 # Build: docker build -t passdi-web --build-arg VITE_REVERB_APP_KEY=... --build-arg VITE_REVERB_HOST=<domain> .
 # Secrets are runtime environment variables only, never build args (VITE_* values end up in public JavaScript).

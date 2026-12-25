@@ -6,6 +6,8 @@ return [
     'key2' => env('ZALOPAY_KEY2'),
     'create_url' => env('ZALOPAY_CREATE_URL', 'https://sb-openapi.zalopay.vn/v2/create'),
     'query_url' => env('ZALOPAY_QUERY_URL', 'https://sb-openapi.zalopay.vn/v2/query'),
+    // Demo deployments may keep the sandbox gateway while APP_ENV is production; off by default.
+    'allow_sandbox_in_production' => (bool) env('ZALOPAY_ALLOW_SANDBOX', false),
     // Refunds of listing services; any other value means refunds are recorded by hand.
     'refund_url' => env('ZALOPAY_REFUND_URL', 'https://sb-openapi.zalopay.vn/v2/refund'),
     // Where ZaloPay sends the buyer back: the frontend result page (it re-checks the status with the server).

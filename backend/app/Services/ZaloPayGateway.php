@@ -21,7 +21,7 @@ class ZaloPayGateway
             abort_unless(in_array(config("zalopay.{$operation}_url"), ["https://sb-openapi.zalopay.vn/v2/$operation", "https://openapi.zalopay.vn/v2/$operation"], true), 503, 'Invalid ZaloPay endpoint configuration.');
         }
         abort_unless(parse_url(config('zalopay.create_url'), PHP_URL_HOST) === parse_url(config('zalopay.query_url'), PHP_URL_HOST), 503, 'Mismatched gateway environments.');
-        abort_if(app()->isProduction() && str_contains(config('zalopay.create_url'), 'sb-openapi.'), 503, 'Sandbox payments are disabled in production.');
+        abort_if(app()->isProduction() && ! config('zalopay.allow_sandbox_in_production') && str_contains(config('zalopay.create_url'), 'sb-openapi.'), 503, 'Sandbox payments are disabled in production.');
         abort_unless(config('zalopay.expire_seconds') >= 300 && config('zalopay.expire_seconds') <= 2592000, 503, 'Invalid payment expiry configuration.');
     }
 
@@ -105,7 +105,7 @@ class ZaloPayGateway
         return ctype_digit((string) config('zalopay.app_id')) && config('zalopay.key1') && $payment->gateway_transaction_id !== null
             && $payment->gateway_app_id === (int) config('zalopay.app_id')
             && in_array($url, ['https://sb-openapi.zalopay.vn/v2/refund', 'https://openapi.zalopay.vn/v2/refund'], true)
-            && ! (app()->isProduction() && str_contains($url, 'sb-openapi.'));
+            && ! (app()->isProduction() && ! config('zalopay.allow_sandbox_in_production') && str_contains($url, 'sb-openapi.'));
     }
 
     /**
